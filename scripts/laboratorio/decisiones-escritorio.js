@@ -300,9 +300,15 @@ async (page) => {
   debe((await estado.textContent()) === "No se ha mandado.", `deshecho (${await estado.textContent()})`);
   debe((await llamadasDe("decision_responder")).length === 0, "deshecho no llega a Rust");
 
-  // 6. Se manda, se teclea en el panel 3 y se apunta como entregada.
+  // 6. Se manda, se teclea en el panel 3 y se apunta como entregada. Con
+  //    «Mandar ya», sin esperar los cinco segundos (Munir, 2026-11-29: «tengo
+  //    que esperar 5 segundos siempre»); que se manda sola al acabar la cuenta
+  //    lo mira el paso de la imagen abierta, más abajo.
   await boton.click();
-  await page.waitForTimeout(6000);
+  const ya = page.locator(".dec-pie-botones button", { hasText: /^Mandar ya$/ });
+  debe((await ya.count()) === 1 && (await boton.textContent()) === "Deshacer (5)", "en la cuenta atrás, «Mandar ya» junto a «Deshacer»");
+  await ya.click();
+  await page.waitForTimeout(600);
   const resp = await llamadasDe("decision_responder");
   debe(resp.length === 1 && resp[0].elecciones.A?.opcion === 2 && resp[0].elecciones.A?.texto === undefined
     && /despliega/.test(resp[0].elecciones.B?.texto ?? "") && resp[0].elecciones.B?.opcion === undefined,

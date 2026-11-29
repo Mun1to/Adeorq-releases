@@ -1,4 +1,30 @@
 {
+  "0.9.272": [
+    {
+      "vista": "cabina",
+      "donde": ["[data-tab=\"cabina\"]"],
+      "es": {
+        "titulo": "Se ve en qué terminal estás",
+        "texto": "La terminal que eliges lleva su contorno claro también mientras trabaja, termina o te necesita, y la que tiene el ratón encima, uno más suave."
+      },
+      "en": {
+        "titulo": "You can see which terminal you are in",
+        "texto": "The terminal you pick keeps its light outline while it works, finishes or needs you, and the one under your mouse gets a softer one."
+      }
+    },
+    {
+      "vista": "decisiones",
+      "donde": [".dec-lista"],
+      "es": {
+        "titulo": "Mandar ya, sin esperar",
+        "texto": "Al enviar una respuesta sale «Mandar ya» junto a «Deshacer»: se manda en el acto, sin esperar los cinco segundos. También en el móvil."
+      },
+      "en": {
+        "titulo": "Send now, no waiting",
+        "texto": "When you send an answer, «Send now» shows up next to «Undo»: it goes at once, without the five-second wait. On the phone too."
+      }
+    }
+  ],
   "0.9.271": [
     {
       "vista": "cuentas",

@@ -307,6 +307,9 @@ async (page) => {
     await page.click("#enviar-dec");
     await page.waitForTimeout(300);
     en.cuenta = { atras: await caja("#paso-atras"), otro: await caja("#enviar-dec") };
+    // «Mandar ya» sale junto a «Deshacer» durante la cuenta (2026-11-29), y cabe.
+    const ya = await caja("#ya-dec");
+    debe(ya?.texto === "Mandar ya" && ya.renglones === 1 && ya.h >= 44, `a ${ancho} px, durante la cuenta, «Mandar ya» se ve en un renglón y se puede tocar (${JSON.stringify(ya)})`);
     const deLado = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
     // Se deshace: este tramo mide, no manda.
     await page.waitForTimeout(700);
@@ -325,6 +328,30 @@ async (page) => {
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => localStorage.removeItem("adeorq-movil-ajustes"));
+
+  // ── «Mandar ya»: la manda sin esperar los cinco segundos ──
+  await tramo("«Mandar ya»", async () => {
+    const id = await abrir(DOS);
+    await page.click(opcion("A", 1));
+    await page.waitForTimeout(1300);
+    await page.click(opcion("B", 1));
+    await page.waitForSelector("#dec-repaso .dec-fila");
+    await page.waitForFunction(() => !document.getElementById("enviar-dec").disabled, null, { timeout: 4000 });
+    await page.click("#enviar-dec");
+    // Pasada la espera contra el doble toque, que es la misma de «Deshacer».
+    await page.waitForTimeout(900);
+    const FOTO = globalThis.process?.env?.FOTO;
+    if (FOTO) await page.screenshot({ path: `${FOTO}/mandar-ya.png` });
+    const t0 = Date.now();
+    await page.click("#ya-dec");
+    let s = null;
+    for (let i = 0; i < 20 && !s?.respuesta; i++) {
+      await page.waitForTimeout(100);
+      s = await enServidor(id);
+    }
+    const tardo = Date.now() - t0;
+    debe(Boolean(s?.respuesta) && tardo < 2500, `«Mandar ya» la manda sin esperar al final de la cuenta (${tardo} ms, ${JSON.stringify(s?.respuesta ?? null)})`);
+  });
 
   // Lo que dejó la revisión de la 0.9.261. Toques de ratón en puntos medidos antes, como el dedo.
   const punto = async (sel) => {

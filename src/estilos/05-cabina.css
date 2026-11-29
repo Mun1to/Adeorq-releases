@@ -1152,6 +1152,30 @@ html[data-panes="tarjetas"] .pane[data-focused="true"] {
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text) 55%, transparent);
 }
 
+/* Con estado, que es lo normal (trabajando, terminó, te necesita), el estado
+   se queda sus 2 px de fuera y el contorno claro va justo por dentro, en el
+   píxel que le queda al aro: sin esto, elegir una terminal con estado solo le
+   cambiaba la cabecera del 32 al 46 % de su color, y Munir no veía cuál era
+   (2026-11-29; `scripts/laboratorio/terminal-elegida.js` lo mide). No pasa de
+   los 3 px del aro: el cuarto es el aire que deja la terminal. */
+.grid > .pane[data-focused="true"][data-estado] > .pane-aro {
+  box-shadow:
+    inset 0 0 0 2px var(--aro),
+    inset 0 0 0 3px color-mix(in srgb, var(--text) 80%, transparent);
+}
+
+/* Con el ratón encima de una que no es la elegida, el mismo contorno, flojo. */
+.grid > .pane:not([data-focused="true"]):hover > .pane-aro {
+  display: block;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text) 25%, transparent);
+}
+
+.grid > .pane:not([data-focused="true"])[data-estado]:hover > .pane-aro {
+  box-shadow:
+    inset 0 0 0 2px var(--aro),
+    inset 0 0 0 3px color-mix(in srgb, var(--text) 40%, transparent);
+}
+
 .pane[data-estado="necesita"] {
   --aro: var(--estado-necesita);
 }

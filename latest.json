@@ -1,11 +1,11 @@
 {
-  "version": "0.9.271",
-  "notes": "Perfil Cuentas trae En la web: en que webs tiene sesion el navegador de tus agentes, con Anadir y Quitar. Los enlaces de las terminales se abren en tu navegador. El contador de la pestana elegida se ve en los temas claros.",
-  "pub_date": "2026-11-28T02:12:45Z",
+  "version": "0.9.272",
+  "notes": "Se ve en que terminal estas tambien con estado, y Mandar ya en Decisiones sin esperar la cuenta atras",
+  "pub_date": "2026-11-29T00:34:34Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzNCMms3Rjl5NFF6cTBmdVl0OUczSmdpYms2WjVQZ21odm0vMmxNNlg4dzJhclJsNFY4YlVka0sxUlNlUU9qL1RScmhLa3kyK0s3SjdZZTZZYUQya0FrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1ODMxOTU3CWZpbGU6QWRlb3JxXzAuOS4yNzFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yNzEKeC9jQjlnWEhlblN0ZHpVY0dTVU1yeER4K3p2bWV3dG50Wk1lYjMvckhGZVNHZXUzOW9ZMnVKWmxPRS90V01VQWgyc1ZjQkFtSVZzRi8xY2k2eGpIRHc9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.271/Adeorq_0.9.271_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzBkZlNTTkNvQW45aU5hTWg2VFVvTEpJQ0liYnBZUTBVNTR4VjlvckJ4YkxkQ25taDJwcCtFWjFvZy84UGxHRjRGKzhGTU9vbDlZeWhZT05WTDFNU2dRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTEyNDYzCWZpbGU6QWRlb3JxXzAuOS4yNzJfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yNzIKNEpsaTlFZVlnaFdTUmIxbWthb1phK1RudUtFeGZWTm1WZkJ1S3Q4WVptd0dpd29UejY5dEt5a1VKcVU0dmZpaWZuazYvbnFYTFpVL2RiVlk4cnliQkE9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.272/Adeorq_0.9.272_x64-setup.exe"
     }
   }
 }

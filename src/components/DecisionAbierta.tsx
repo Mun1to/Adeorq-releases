@@ -291,6 +291,14 @@ export default function DecisionAbierta({
     setQuedan(null);
   };
 
+  /** «Mandar ya»: sin esperar al final de la cuenta atrás (Munir, 2026-11-29:
+      «tengo que esperar 5 segundos siempre»). «Deshacer» sigue al lado. */
+  const mandarYa = () => {
+    if (reloj.current == null) return;
+    parar();
+    void mandar(ultima.current);
+  };
+
   const pulsar = () => {
     if (reloj.current != null) {
       parar();
@@ -502,6 +510,11 @@ export default function DecisionAbierta({
                   </button>
                   {posponer}
                 </>
+              )}
+              {quedan != null && !mandando && (
+                <button className="np-btn" onClick={() => mandarYa()}>
+                  {t("Mandar ya")}
+                </button>
               )}
               <button
                 ref={enviarRef}

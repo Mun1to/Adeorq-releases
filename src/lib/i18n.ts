@@ -2995,6 +2995,7 @@ const EN: Record<string, string> = {
   "Faltan las preguntas {lista} y {ultima}.": "Questions {lista} and {ultima} still need an answer.",
   "Se manda en {n} s.": "Sending in {n} s.",
   "Deshacer ({n})": "Undo ({n})",
+  "Mandar ya": "Send now",
   "Mandando…": "Sending…",
   "Enviar respuesta": "Send answer",
   "No se ha mandado.": "Not sent.",

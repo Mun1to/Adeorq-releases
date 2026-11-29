@@ -1155,6 +1155,10 @@
   .paso-atras:disabled { opacity: 0.5; cursor: default; }
   .estado-envio { margin: 0 4px 8px; font-size: calc(15px * var(--z)); }
   .estado-envio:empty { display: none; }
+  /* «Mandar ya», durante la cuenta: en su fila, encima, para que «Atrás» y
+     «Deshacer» no se muevan ni se partan (a 360 px con la letra grande no caben
+     tres en una). */
+  .ya-dec { display: block; width: 100%; min-height: 50px; margin-bottom: 10px; }
 
   /* ── 11. Emparejar ── */
   .emparejar { max-width: 420px; margin: 8vh auto 0; padding: 0 20px; display: grid; gap: 14px; }
@@ -1740,6 +1744,7 @@ const EN = {
   "Faltan las preguntas {lista} y {ultima}.": "Questions {lista} and {ultima} still need an answer.",
   "No se ha mandado.": "Not sent.",
   "Deshacer ({n})": "Undo ({n})",
+  "Mandar ya": "Send now",
   "Se manda en {n} s.": "Sending in {n} s.",
   "Se manda en {n} s. Para cambiarla, pulsa Deshacer.": "Sending in {n} s. To change it, press Undo.",
   "Se están mandando": "Being sent",
@@ -5585,6 +5590,7 @@ async function pintarDecision(recien = false, sabida = null) {
       <main class="cuerpo" id="decision"></main>
       <footer class="caja" id="pie-dec" hidden>
         <p class="estado-envio" id="estado-envio" role="status" aria-live="polite"></p>
+        <button class="boton ya-dec" id="ya-dec" type="button" hidden>${tr("Mandar ya")}</button>
         <div class="pie-paso" id="pie-paso">
           <button class="paso-atras" id="paso-atras" type="button" hidden>${tr("Atrás")}</button>
           <button class="boton" id="paso-sig" type="button" hidden>${tr("Siguiente")}</button>
@@ -5754,6 +5760,7 @@ async function pintarDecision(recien = false, sabida = null) {
 
   const pie = aqui("#pie-dec");
   const boton = aqui("#enviar-dec");
+  const yaB = aqui("#ya-dec");
   const estado = aqui("#estado-envio");
   const atrasB = aqui("#paso-atras");
   const sigB = aqui("#paso-sig");
@@ -5881,6 +5888,7 @@ async function pintarDecision(recien = false, sabida = null) {
     for (const hijo of c.children) hijo.inert = bloqueada;
     c.toggleAttribute("data-bloqueada", bloqueada);
     boton.textContent = !envio ? tr("Enviar respuesta") : envio.mandando ? tr("Mandando…") : tr("Deshacer ({n})", { n: envio.quedan });
+    yaB.hidden = !envio || envio.mandando;
     boton.disabled = descartando || Boolean(envio?.mandando) || (!envio && (!completa(el) || Date.now() < botonDesde || (enRepaso() && Date.now() < desde)));
     estado.textContent = fraseDec(s) || (envio || !enRepaso() || !f.length ? ""
       : f.length === 1 ? tr("Falta la pregunta {q}.", { q: f[0] })
@@ -6045,6 +6053,13 @@ async function pintarDecision(recien = false, sabida = null) {
     if (!completa(el)) return;
     empezarEnvio(s, el);
     pintarPie();
+  });
+  /* «Mandar ya», sin esperar al final de la cuenta (Munir, 2026-11-29: «tengo que
+     esperar 5 segundos siempre»). Con la misma espera que «Deshacer»: nace donde
+     estaba «Enviar», y un doble toque no la manda sin querer. */
+  yaB.addEventListener("click", () => {
+    if (!s.envio || s.envio.mandando || Date.now() - s.envio.empezo < DESHACER_TRAS) return;
+    mandarEnvio(s);
   });
   /* Sigue abierta, pero ha cambiado quién la espera (se cerró su terminal, le
      escribiste desde el PC): el aviso y dónde cae la respuesta se ponen al día

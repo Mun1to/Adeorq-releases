@@ -1,0 +1,1483 @@
+/* «La mezcla», segunda mitad. Las fichas (`--tj-*`), los botones, las
+   pestañas y los campos comunes están en `46-mezcla-comandos-cuentas.css`, que
+   cuenta qué es la mezcla y de dónde sale cada pantalla. */
+
+/* ==========================================================================
+   DECISIONES (de «Lista en tarjetas»): la lista a la izquierda en su
+   tarjeta, de arriba abajo; la decisión en la suya, centrada en su hueco y
+   del alto de lo que lleva, con las preguntas, sus opciones y la barra
+   dentro. Entre las dos, su foto.
+   ========================================================================== */
+:root .app .dec .dec-cuerpo {
+  gap: 18px;
+  padding: 18px;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+/* La lista: su tarjeta (el cristal, al final de la hoja). */
+:root .app .dec .dec-lista {
+  width: 372px;
+  margin: 0;
+  padding: 16px 14px 18px;
+  gap: 4px;
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r);
+}
+
+@media (max-width: 1500px) {
+  :root .app .dec .dec-lista {
+    width: 340px;
+  }
+}
+
+:root .app .dec .dec-head {
+  padding: 6px 10px 6px;
+}
+
+:root .app .dec .dec-head h1 {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+:root .app .dec .dec-head p {
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+:root .app .dec .dec-lista-eti {
+  min-height: 0;
+  margin: 14px 0 4px;
+  padding: 0 10px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* La fila de la lista, entera (dos renglones antes que un «…»); la elegida,
+   con la fila de la familia: su fondo y su raya a la izquierda. */
+:root .app .dec .dec-fila {
+  gap: 3px;
+  padding: 9px 10px 9px 14px;
+  border: 0;
+  border-radius: 0 var(--tj-r-btn) var(--tj-r-btn) 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root .app .dec .dec-fila:hover {
+  background: var(--tj-fila);
+}
+
+:root .app .dec .dec-fila[data-on="true"],
+:root .app .dec .dec-fila[data-on="true"]:hover {
+  background: var(--tj-fila);
+  box-shadow: inset 3px 0 0 var(--tj-raya);
+}
+
+:root .app .dec .dec-fila-titulo {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--text);
+  text-wrap: pretty;
+}
+
+:root .app .dec .dec-fila-de {
+  font-size: 13.5px;
+  color: var(--tj-gris);
+  white-space: normal;
+}
+
+:root .app .dec .dec-pleg-cab {
+  font-size: 15px;
+  color: var(--text);
+}
+
+/* El detalle: la tarjeta, centrada en su hueco y del alto de lo que lleva;
+   si no cabe, rueda por dentro y la barra se queda al pie. */
+:root .app .dec .dec-doc {
+  justify-content: safe center;
+  align-items: center;
+  overflow: hidden;
+  padding: 0;
+  background: none;
+}
+
+:root .app .dec .dec-abierta {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1320px;
+  max-height: 100%;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 2px solid var(--tj-linea-fuerte);
+  border-radius: var(--tj-r);
+}
+
+:root .app .dec .dec-abierta[data-decision] {
+  flex: 0 1 auto;
+}
+
+:root .app .dec .dec-hoja {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 30px 40px 24px;
+  overflow-y: auto;
+}
+
+/* La cabecera de la pregunta va dentro de la tarjeta: sin caja propia. */
+:root .app .dec .dec-abierta-cab {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 26px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+:root .app .dec .dec-abierta-cab h2 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+:root .app .dec .dec-de {
+  font-size: 14px;
+  color: var(--tj-gris);
+}
+
+:root .app .dec .dec-vigencia {
+  font-size: 16px;
+  font-weight: 650;
+}
+
+:root .app .dec .dec-contexto {
+  max-width: 90ch;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+:root .app .dec .dec-pregunta {
+  margin: 0 0 26px;
+  padding: 0;
+  border: 0;
+}
+
+:root .app .dec .dec-pregunta legend {
+  margin-bottom: 10px;
+  gap: 10px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+:root .app .dec .dec-letra {
+  color: var(--tj-raya);
+}
+
+/* Las opciones sin foto: una fila cada una, con su marca, la opción y lo que
+   pasa en el mismo renglón. La elegida, con la fila de la familia. */
+:root .app .dec .dec-opciones:not(:has(.dec-foto)) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+:root .app .dec .dec-opciones:not(:has(.dec-foto)) .dec-opcion {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  min-height: 0;
+  margin: 0 -16px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 0 var(--tj-r-btn) var(--tj-r-btn) 0;
+  background: none;
+  cursor: pointer;
+}
+
+:root .app .dec .dec-opciones:not(:has(.dec-foto)) .dec-opcion-txt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 18px;
+}
+
+/* Las opciones con foto: tres columnas, con su marca, su nombre y su frase
+   encima de la foto; sin marco alrededor de cada opción, que sería una caja
+   dentro de la tarjeta. */
+:root .app .dec .dec-opciones:has(.dec-foto) {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px;
+}
+
+:root .app .dec .dec-opciones:has(.dec-foto) .dec-opcion {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: 10px 12px;
+  margin: 0 -10px;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--tj-r-btn);
+  background: none;
+  cursor: pointer;
+}
+
+:root .app .dec .dec-opciones:has(.dec-foto) .dec-opcion > :is(.dec-opcion-txt, .dec-foto) {
+  grid-column: 1 / -1;
+}
+
+:root .app .dec .dec-opciones:has(.dec-foto) .dec-opcion-txt {
+  display: grid;
+  gap: 4px;
+}
+
+:root .app .dec .dec-opcion:hover {
+  background: var(--tj-fila);
+}
+
+:root .app .dec .dec-opcion[data-marcada="true"],
+:root .app .dec .dec-opcion[data-marcada="true"]:hover {
+  background: var(--tj-fila);
+  box-shadow: inset 3px 0 0 var(--tj-raya);
+}
+
+:root .app .dec .dec-opcion > input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--tj-raya);
+}
+
+:root .app .dec .dec-num {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--tj-gris);
+}
+
+:root .app .dec .dec-opcion-linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+:root .app .dec .dec-opcion-linea > b {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+:root .app .dec .dec-rec {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tj-raya);
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 650;
+}
+
+:root .app .dec .dec-opcion-txt > small {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+/* La foto, el contenido de la opción: a todo el ancho de su columna, con su
+   filo fino, y el del acento en la elegida. Una foto de pie no encoge la caja:
+   cabe entera dentro, con su alto tope. */
+:root .app .dec .dec-opcion > .dec-foto {
+  position: static;
+  justify-self: stretch;
+  width: 100%;
+  max-width: none;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--tj-r-btn);
+  background: none;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--tj-linea);
+  transform: none;
+}
+
+:root .app .dec .dec-opcion > .dec-foto > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 420px;
+  object-fit: contain;
+}
+
+:root .app .dec .dec-opcion[data-marcada="true"] > .dec-foto {
+  box-shadow: 0 0 0 2px var(--tj-raya);
+}
+
+/* «Otra cosa»: un campo dentro de la tarjeta, sin cristal propio. */
+:root .app .dec .dec-libre {
+  margin-top: 10px;
+  min-height: 52px;
+  padding: 12px 16px;
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r-btn);
+  background: transparent;
+  font-size: 15px;
+  resize: none;
+}
+
+:root .app .dec .dec-libre:focus {
+  border-color: var(--tj-raya);
+}
+
+/* La barra, dentro de la tarjeta y al pie, con la raya de la familia
+   encima. */
+:root .app .dec .dec-barra {
+  position: static;
+  margin: 0;
+  padding: 14px 40px;
+  border: 0;
+  border-top: 2px solid var(--tj-linea);
+  border-radius: 0;
+  background: none;
+}
+
+:root .app .dec .dec-resumen-q,
+:root .app .dec .dec-estado {
+  font-size: 15px;
+  color: var(--text);
+}
+
+:root .app .dec .dec-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Una idea, un plan de Adeo o una sesión parada: la misma tarjeta, con su
+   nombre grande y los botones dentro. */
+:root .app .dec .dec-doc > .dec-abierta:not([data-decision]) {
+  max-width: 1100px;
+  padding: 34px 40px;
+}
+
+:root .app .dec .dec-propuesta {
+  margin: 4px 0 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  text-wrap: balance;
+}
+
+:root .app .dec .dec-abierta:not([data-decision]) .dec-acciones {
+  margin: 0;
+  padding: 0;
+}
+
+/* Sin nada pendiente: suelta sobre la foto, con su sombra ceñida. */
+:root .app .dec .dec-calma {
+  margin: auto;
+  text-shadow: var(--tj-halo);
+}
+
+/* ==========================================================================
+   CHAT (de «Lista de cristal»): la lista, la conversación y las skills sobre
+   UNA hoja de cristal, con el desenfoque una sola vez; la lista y las skills,
+   un punto más de cristal (solo tono). Con las pestañas, las filas, los
+   campos y los botones de las otras cuatro pantallas.
+   ========================================================================== */
+:root .app .chat-view {
+  grid-template-columns: 400px minmax(0, 1fr) auto;
+  gap: 0;
+  padding: 0;
+  background: var(--tj-cristal-hoja);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge);
+}
+
+@media (max-width: 1500px) {
+  :root .app .chat-view {
+    grid-template-columns: 340px minmax(0, 1fr) auto;
+  }
+}
+
+:root .app .chat-view > .chat-lista {
+  gap: 10px;
+  padding: 12px 12px;
+  border: 0;
+  border-right: 2px solid var(--tj-linea);
+  border-radius: 0;
+  background: var(--tj-cristal-mas);
+  box-shadow: none;
+}
+
+/* El hilo, sin superficie propia: es la hoja. */
+:root .app .chat-view > .chat-hilo {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:root .app .chat-view .lateral {
+  margin: 0;
+  border: 0;
+  border-left: 2px solid var(--tj-linea);
+  border-radius: 0;
+  background: var(--tj-cristal-mas);
+  box-shadow: none;
+}
+
+:root .app .chat-view .franja {
+  background: var(--tj-cristal-mas);
+}
+
+:root .app .chat-view .lateral .skills-hint:first-child {
+  display: none;
+}
+
+:root .app .chat-view .lateral-head {
+  border-bottom: 0;
+}
+
+:root .app .chat-view .lateral-title {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+:root .app .chat-view:has(.lateral[data-cara="skills"] .skills-list:not(:has(.skill))) .lateral {
+  display: none;
+}
+
+/* Las pestañas (Adeo, Sesiones; las de las sesiones que abre Adeo; «Limpio
+   · Terminal»), con su raya de la familia. */
+:root .app .chat-view .chat-pestanas {
+  gap: 24px;
+  padding: 0 4px;
+  border-bottom: 2px solid var(--tj-linea);
+}
+
+:root .app .chat-view .chat-pestana {
+  margin-bottom: -2px;
+  gap: 8px;
+  font-size: 17px;
+}
+
+:root .app .chat-view .cj-pestanas {
+  gap: 22px;
+  padding: 0 24px;
+  border-bottom: 2px solid var(--tj-linea);
+}
+
+:root .app .chat-view .cj-pestana {
+  min-height: 44px;
+  margin-bottom: -2px;
+  padding: 6px 2px;
+  font-size: 15px;
+}
+
+:root .app .chat-view .cj-pestanas-raya {
+  display: none;
+}
+
+:root .app .chat-view .chat-modo {
+  gap: 18px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+:root .app .chat-view .chat-modo-b {
+  min-height: 36px;
+  padding: 4px 2px;
+  border-radius: 0;
+  background: none;
+  color: var(--tj-gris);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+:root .app .chat-view .chat-modo-b[data-on] {
+  background: none;
+  color: var(--text);
+  box-shadow: inset 0 -3px 0 var(--tj-raya);
+}
+
+:root .app .chat-view .chat-modo-b:hover {
+  background: none;
+  color: var(--text);
+}
+
+/* «Hablar con Adeo», el segundo escalón: el principal es mandar. */
+:root .app .chat-view .cj-nueva,
+:root .app .chat-view .chat-nueva {
+  min-height: 40px;
+  border: 2px solid var(--tj-linea-fuerte);
+  border-radius: var(--tj-r-btn);
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 650;
+  box-shadow: none;
+}
+
+:root .app .chat-view .cj-nueva:hover,
+:root .app .chat-view .chat-nueva:hover {
+  border-color: var(--text);
+  background: var(--tj-fila);
+}
+
+:root .app .chat-view .chat-lista .finder {
+  background: var(--tj-campo);
+}
+
+:root .app .chat-view .chat-cajon-tit {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* Cada conversación, una fila de la familia en UNA línea con cuánto hace a
+   la derecha; la elegida, con su fondo y su raya. */
+:root .app .chat-view .chat-fila {
+  min-height: 38px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 0 var(--tj-r-btn) var(--tj-r-btn) 0;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+}
+
+:root .app .chat-view .chat-fila:hover {
+  background: var(--tj-fila);
+}
+
+:root .app .chat-view .chat-fila[data-on="true"],
+:root .app .chat-view .chat-fila[data-on="true"]:hover {
+  background: var(--tj-fila);
+  color: var(--text);
+  box-shadow: inset 3px 0 0 var(--tj-raya);
+}
+
+:root .app .chat-view .chat-fila-tit,
+:root .app .chat-view .chat-fila[data-on="true"] .chat-fila-tit {
+  font-size: 15px;
+  color: var(--text);
+}
+
+:root .app .chat-view .chat-fila[data-on="true"] .chat-fila-tit {
+  font-weight: 700;
+}
+
+:root .app .chat-view .chat-fila-der,
+:root .app .chat-view .chat-fila[data-on="true"] .chat-fila-der {
+  font-size: 14px;
+  color: var(--tj-gris);
+}
+
+/* El pie de la lista (el repo y la cuenta): filas sueltas. */
+:root .app .chat-view :is(.chat-git, .chat-yo) {
+  border: 0;
+  border-radius: var(--tj-r-btn);
+  background: transparent;
+}
+
+:root .app .chat-view .chat-yo:not(:disabled):hover {
+  background: var(--tj-fila);
+}
+
+/* La conversación. */
+:root .app .chat-view .chat-cabecera {
+  padding: 18px 24px 12px;
+  border-bottom: 0;
+}
+
+:root .app .chat-view .chat-cabecera :is(h1, h2, strong, .chat-cab-tit) {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+/* Lo que va dentro del hilo sobre la hoja (las sesiones que abre Adeo y tus
+   mensajes): la tarjeta de la familia con el punto más de cristal, sin otro
+   desenfoque. */
+:root .app .chat-view .cj-trabajo {
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r);
+  background: var(--tj-cristal-mas);
+  box-shadow: none;
+}
+
+:root .app .chat-view .cj-trabajo:not(:disabled):hover {
+  border-color: var(--tj-linea-fuerte);
+  background: var(--tj-cristal-mas);
+  box-shadow: none;
+}
+
+:root .app .chat-view .chat-turno[data-rol="tu"] .chat-burbuja {
+  border-color: var(--tj-linea);
+  background: var(--tj-cristal-mas);
+}
+
+/* La caja de escribir: un campo de la familia, un punto más hondo. */
+:root .app .chat-view .chat-caja {
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r);
+  background: var(--tj-campo);
+  box-shadow: none;
+}
+
+:root .app .chat-view .chat-caja:focus-within {
+  border-color: var(--tj-linea-fuerte);
+}
+
+:root .app .chat-view .chat-input {
+  font-size: 15.5px;
+}
+
+:root .app .chat-view .chat-pastillas {
+  border-top: 0;
+}
+
+/* Mandar: el único relleno de la pantalla. */
+:root .app .chat-view .chat-enviar {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: var(--tj-r-btn);
+  background: var(--tj-lleno);
+  color: var(--tj-sobre-lleno);
+}
+
+:root .app .chat-view .chat-enviar:not(:disabled):hover {
+  background: var(--tj-lleno-2);
+}
+
+/* Los mandos de debajo de la caja, en texto; el puesto, con la letra del
+   acento. */
+:root .app .chat-view .chat-pastilla,
+:root .app .chat-view .chat-pastilla-fuerte {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+:root .app .chat-view .chat-pastilla[data-on="true"],
+:root .app .chat-view .chat-pastilla[data-on="true"]:hover {
+  border: 0;
+  background: transparent;
+  color: var(--tj-raya);
+  font-weight: 650;
+}
+
+:root .app .chat-view .chat-pastilla:hover {
+  background: var(--tj-fila);
+}
+
+/* ==========================================================================
+   AGENDA: los proyectos por su nombre, en una fila de pestañas; delante una
+   tarjeta grande «Hoy» con lo que te espera, y al lado el mes.
+   ========================================================================== */
+:root .app .panel.agenda.ag-marco {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: start;
+  row-gap: 22px;
+  padding: 24px 48px 32px;
+}
+
+/* Los proyectos, por su nombre (las iniciales no dicen cuál es cuál). */
+:root .app .panel.agenda.ag-marco .ag-rail {
+  position: static;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 26px;
+  width: auto;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+  border-bottom: 2px solid var(--tj-linea);
+}
+
+:root .app .panel.agenda.ag-marco .ag-rail > .ag-proyecto {
+  margin-bottom: -2px;
+  cursor: pointer;
+}
+
+/* Dos tarjetas en una fila: «Hoy» y el mes, a la misma altura. */
+:root .app .panel.agenda.ag-marco .ag-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(400px, 1fr);
+  column-gap: 20px;
+  min-height: 0;
+  padding: 0;
+}
+
+/* La tarjeta «Hoy» (`.ag-hoy`): la fecha, lo que te espera y tus objetivos
+   del día, uno debajo de otro. El mes, al lado, se estira a su alto. */
+:root .app .panel.agenda.ag-marco .ag-hoy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r);
+  background: var(--tj-tarjeta);
+}
+
+:root .app .panel.agenda.ag-marco .ag-dia {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding: 26px 30px 4px;
+  border: 0;
+  background: none;
+}
+
+:root .app .panel.agenda.ag-marco .ag-dia h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+:root .app .panel.agenda.ag-marco .ag-dia h1::first-letter {
+  text-transform: uppercase;
+}
+
+:root .app .panel.agenda.ag-marco .ag-cifras {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  align-content: start;
+  gap: 10px 32px;
+  position: relative;
+  margin: 0;
+  padding: 10px 30px 12px;
+  border: 0;
+  background: none;
+}
+
+/* Tus objetivos de hoy, dentro de la tarjeta y siempre (`<Objetivos compacto />`):
+   su título como el del mes, y la lista con la letra de las cifras. */
+:root .app .panel.agenda.ag-marco .ag-hoy-obj {
+  padding: 8px 30px 22px;
+}
+
+:root .app .panel.agenda.ag-marco .ag-hoy-obj > h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+:root .app .panel.agenda.ag-marco .ag-hoy-obj .objetivos-compacto {
+  padding: 0;
+}
+
+:root .app .panel.agenda.ag-marco .ag-hoy-obj :is(.obj-list, .obj-add, .obj-atras) {
+  margin-inline: -10px;
+}
+
+:root .app .panel.agenda.ag-marco .ag-hoy-obj .obj-text {
+  font-size: 15.5px;
+}
+
+/* Las cifras, sin caja: el número grande y lo que quiere decir debajo. */
+:root .app .panel.agenda.ag-marco .ag-cifra {
+  display: grid;
+  grid-template-columns: none;
+  align-content: start;
+  justify-items: start;
+  gap: 6px;
+  min-height: 0;
+  padding: 12px 12px 14px;
+  margin: 0 -12px;
+  border: 0;
+  border-radius: var(--tj-r-btn);
+  background: transparent;
+  text-align: left;
+  opacity: 1;
+  box-shadow: none;
+}
+
+:root .app .panel.agenda.ag-marco .ag-cifra:hover {
+  background: var(--tj-fila);
+  border: 0;
+  transform: none;
+}
+
+:root .app .panel.agenda.ag-marco .ag-n {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+:root .app .panel.agenda.ag-marco .ag-q {
+  display: grid;
+  gap: 3px;
+  font-size: 15.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+:root .app .panel.agenda.ag-marco .ag-q > small {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--tj-gris);
+}
+
+/* Lo primero que te espera, protagonista: a todo el ancho de la tarjeta. */
+:root .app .panel.agenda.ag-marco .ag-cifra:first-child {
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 22px;
+  padding: 16px 12px 20px;
+}
+
+:root .app .panel.agenda.ag-marco .ag-cifra:first-child .ag-n {
+  font-size: 84px;
+}
+
+:root .app .panel.agenda.ag-marco .ag-cifra:first-child .ag-q {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+:root .app .panel.agenda.ag-marco .ag-cifra:first-child .ag-q > small {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+:root .app .panel.agenda.ag-marco .ag-cifra[data-viva="true"] .ag-n {
+  color: var(--ask);
+}
+
+/* El mes, pequeño, al lado. */
+:root .app .panel.agenda.ag-marco .ag-cal {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 18px 20px 20px;
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r);
+  background: var(--tj-tarjeta);
+  backdrop-filter: none;
+}
+
+:root .app .panel.agenda.ag-marco .ag-cal-cab {
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+:root .app .panel.agenda.ag-marco .ag-cal-cab h2 {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+:root .app .panel.agenda.ag-marco .ag-cal-cab h2::first-letter {
+  text-transform: uppercase;
+}
+
+/* Los días (de «Lista en tarjetas»): una casilla de cristal por día, un
+   punto más clara que la tarjeta y con su hueco alrededor, el número arriba a
+   la izquierda y lo hecho debajo. Las casillas llenan el alto de la tarjeta,
+   que es el de «Hoy». Sin desenfoque propio: ya están sobre el de su tarjeta. */
+:root .app .panel.agenda.ag-marco .ag-cal-dias,
+:root .app .panel.agenda.ag-marco .ag-cal-rejilla {
+  gap: 4px;
+}
+
+:root .app .panel.agenda.ag-marco .ag-cal-inicial {
+  padding-bottom: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--tj-gris);
+  text-align: center;
+}
+
+:root .app .panel.agenda.ag-marco .ag-cal-rejilla {
+  flex: 1;
+  grid-auto-rows: minmax(52px, 1fr);
+}
+
+:root .app .panel.agenda.ag-marco .ag-cal-celda {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 2px;
+  min-height: 0;
+  padding: 6px 8px;
+  border: 2px solid transparent;
+  border-radius: var(--tj-r-btn);
+  background: var(--tj-casilla);
+}
+
+:root .app .panel.agenda.ag-marco .ag-cal-celda:hover {
+  background: var(--tj-casilla-2);
+}
+
+:root .app .panel.agenda.ag-marco .ag-cal-celda[data-fuera="true"] {
+  opacity: 1;
+  background: none;
+}
+
+:root .app .panel.agenda.ag-marco .ag-cal-num {
+  width: auto;
+  font-size: 15px;
+  font-weight: 650;
+  text-align: left;
+  color: var(--text);
+}
+
+:root .app .panel.agenda.ag-marco .ag-cal-celda[data-fuera="true"] .ag-cal-num {
+  color: var(--tj-gris);
+  font-weight: 500;
+}
+
+/* Hoy: su filo del acento y un fondo un punto más claro. */
+:root .app .panel.agenda.ag-marco .ag-cal-celda[data-hoy="true"] {
+  border-color: var(--tj-raya);
+  background: color-mix(in srgb, var(--tj-raya) 16%, transparent);
+}
+
+:root .app .panel.agenda.ag-marco .ag-cal-celda[data-hoy="true"] .ag-cal-num {
+  color: var(--text);
+  font-weight: 800;
+}
+
+/* Lo hecho de cada día, como texto: «2/2» sin pastilla. */
+:root .app .panel.agenda.ag-marco .ag-cal-obj {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tj-gris);
+}
+
+:root .app .panel.agenda.ag-marco .ag-cal-obj[data-todo="false"] {
+  color: var(--ask);
+  font-weight: 700;
+}
+
+:root .app .panel.agenda.ag-marco .ag-cal-ventana {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* En su pantalla de 1920, todo un escalón más grande: lo que a 1440 está
+   bien, a 1920 queda pequeño en medio del hueco. */
+@media (min-width: 1700px) {
+  :root .app .panel.agenda.ag-marco .ag-cuerpo {
+    grid-template-columns: minmax(0, 1.2fr) minmax(520px, 1fr);
+    column-gap: 24px;
+  }
+
+  :root .app .panel.agenda.ag-marco .ag-dia h1 {
+    font-size: 32px;
+  }
+
+  :root .app .panel.agenda.ag-marco .ag-n {
+    font-size: 56px;
+  }
+
+  :root .app .panel.agenda.ag-marco .ag-cifra:first-child .ag-n {
+    font-size: 104px;
+  }
+
+  :root .app .panel.agenda.ag-marco .ag-cifra:first-child .ag-q {
+    font-size: 26px;
+  }
+
+  :root .app .panel.agenda.ag-marco .ag-q {
+    font-size: 17px;
+  }
+
+  :root .app .panel.agenda.ag-marco .ag-q > small {
+    font-size: 15px;
+  }
+
+  :root .app .panel.agenda.ag-marco .ag-cal-rejilla {
+    grid-auto-rows: minmax(72px, 1fr);
+  }
+
+  :root .app .panel.agenda.ag-marco .ag-cal-num {
+    font-size: 17px;
+  }
+
+  :root .app .panel.agenda.ag-marco .ag-cal-obj {
+    font-size: 14px;
+  }
+}
+
+/* A 1440 por 900, con los objetivos dentro, la tarjeta «Hoy» llegaba al borde
+   de abajo: se recoge el aire de dentro, no la letra. */
+@media (max-width: 1699px) {
+  :root .app .panel.agenda.ag-marco .ag-dia {
+    padding-top: 22px;
+  }
+
+  :root .app .panel.agenda.ag-marco .ag-cifras {
+    padding-top: 4px;
+    padding-bottom: 6px;
+  }
+
+  :root .app .panel.agenda.ag-marco .ag-cifra {
+    padding-top: 8px;
+    padding-bottom: 10px;
+  }
+
+  :root .app .panel.agenda.ag-marco .ag-cifra:first-child {
+    padding-top: 8px;
+    padding-bottom: 12px;
+  }
+
+  :root .app .panel.agenda.ag-marco .ag-hoy-obj {
+    padding-top: 6px;
+    padding-bottom: 16px;
+  }
+}
+
+/* Las vistas de dentro de la Agenda (sesiones, encargos, metas, un día):
+   la misma cabecera y la misma tarjeta. */
+:root .app .panel.agenda:not(.ag-marco) {
+  background: var(--tj-degradado);
+  backdrop-filter: none;
+  text-shadow: var(--tj-halo);
+}
+
+:root .app .panel.agenda:not(.ag-marco) > .ag-dia h1 {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+:root .app .panel.agenda:not(.ag-marco) {
+  padding: 28px 48px 40px;
+}
+
+:root .app .panel.agenda:not(.ag-marco) > .ag-dia {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 22px;
+}
+
+/* «Volver», el tercer escalón: texto con su flecha. */
+:root .app .panel.agenda:not(.ag-marco) > .ag-dia > .ag-volver {
+  min-height: 38px;
+  padding: 6px 10px 6px 6px;
+  border: 0;
+  background: transparent;
+}
+
+:root .app .panel.agenda:not(.ag-marco) > .ag-dia > .ag-volver:hover {
+  border: 0;
+  background: var(--tj-fila);
+}
+
+:root .app .panel.agenda:not(.ag-marco) .panel-card {
+  max-width: none;
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r);
+  background: var(--tj-tarjeta);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+/* Tus sesiones: una tarjeta por sesión, tres por fila. Lo que te espera,
+   con su palabra en ámbar; ni pastillas ni raya de color a la izquierda. */
+:root .app .panel.agenda:not(.ag-marco) .agenda-card:has(> .ag-ses) {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+:root .app .panel.agenda:not(.ag-marco) .agenda-card:has(> .ag-ses) > :is(h2, .card-hint) {
+  display: none;
+}
+
+/* En filas que se reparten el ancho: la última, si queda sola, ocupa la
+   fila entera en vez de dejarla coja. */
+:root .app .panel.agenda .ag-ses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:root .app .panel.agenda .ag-ses > li {
+  display: flex;
+  flex: 1 1 380px;
+}
+
+:root .app .panel.agenda .ag-ses-row {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 0;
+  padding: 18px 20px 18px;
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r);
+  background: var(--tj-tarjeta);
+  box-shadow: none;
+  text-align: left;
+}
+
+:root .app .panel.agenda .ag-ses-row:hover {
+  border-color: var(--tj-linea-fuerte);
+  background: var(--tj-tarjeta);
+}
+
+:root .app .panel.agenda .ag-ses-row > .pavatar-mini {
+  display: none;
+}
+
+:root .app .panel.agenda .ag-ses-cuerpo {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+:root .app .panel.agenda .ag-ses-cab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "proj ago"
+    "tit tit"
+    "estado estado";
+  row-gap: 4px;
+}
+
+:root .app .panel.agenda .ag-ses-proj {
+  grid-area: proj;
+  font-size: 14px;
+  color: var(--tj-gris);
+}
+
+:root .app .panel.agenda .ag-ses-ago {
+  grid-area: ago;
+  font-size: 14px;
+  color: var(--tj-gris);
+}
+
+:root .app .panel.agenda .ag-ses-tit {
+  grid-area: tit;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+  white-space: normal;
+}
+
+:root .app .panel.agenda .ag-ses-estado {
+  grid-area: estado;
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+:root .app .panel.agenda .ag-ses-row[data-urge="true"] .ag-ses-estado {
+  color: var(--ask);
+}
+
+:root .app .panel.agenda :is(.ag-ses-necesita, .ag-ses-encargo) {
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text);
+  white-space: normal;
+}
+
+/* Los encargos programados: la explicación fuera, el botón de crear el
+   principal, y cada encargo su tarjeta, de tres en tres. */
+:root .app .panel.agenda:not(.ag-marco) .prog {
+  display: grid;
+  gap: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+:root .app .panel.agenda .prog-que {
+  display: none;
+}
+
+:root .app .panel.agenda .prog-nuevo {
+  justify-self: start;
+}
+
+:root .app .panel.agenda .prog-lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:root .app .panel.agenda .prog-encargo {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+:root .app .panel.agenda .prog-fila {
+  flex: 1 1 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 20px 22px 16px;
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r);
+  background: var(--tj-tarjeta);
+  box-shadow: none;
+}
+
+:root .app .panel.agenda .prog-cab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 4px;
+}
+
+:root .app .panel.agenda .prog-nombre {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+:root .app .panel.agenda .prog-cuando {
+  grid-row: 2;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tj-raya);
+}
+
+:root .app .panel.agenda .prog-ultimas {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  align-self: start;
+}
+
+:root .app .panel.agenda .prog-encargo {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text);
+}
+
+:root .app .panel.agenda .prog-pie {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 auto;
+  font-size: 14px;
+  color: var(--tj-gris);
+}
+
+:root .app .panel.agenda .prog-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+:root .app .panel.agenda .prog-acciones > .mini:not(:first-child) {
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  font-size: 14.5px;
+}
+
+:root .app .panel.agenda .prog-acciones > .mini:not(:first-child):hover {
+  border: 0;
+  background: var(--tj-fila);
+}
+
+/* Los objetivos de un día: la fecha en caja normal, sin mayúsculas
+   espaciadas. */
+:root .app .panel.agenda .objetivos {
+  max-width: 980px;
+  padding: 22px 26px;
+}
+
+/* «Objetivos de hoy» ya es el título de la pantalla: la tarjeta lleva la
+   fecha de nombre (`h2.obj-date`, lo pone el componente). */
+:root .app .panel.agenda .obj-date {
+  display: block;
+  margin: 0;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+:root .app .panel.agenda .obj-date::first-letter {
+  text-transform: uppercase;
+}
+
+:root .app .panel.agenda .obj-text {
+  font-size: 16px;
+}
+
+/* El día abierto, con la forma de la tarjeta «Hoy»: a la izquierda la fecha
+   y lo hecho en grande; a la derecha la lista, para que la tarjeta no se
+   quede con media anchura vacía. */
+:root .app .panel.agenda:not(.ag-marco) .objetivos {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(0, 2.2fr);
+  column-gap: 48px;
+  row-gap: 10px;
+  align-content: start;
+  max-width: none;
+  padding: 28px 34px 26px;
+}
+
+:root .app .panel.agenda:not(.ag-marco) .objetivos > * {
+  grid-column: 2;
+}
+
+:root .app .panel.agenda:not(.ag-marco) .objetivos > .obj-head {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+}
+
+/* La raya de avance, justo debajo de la cifra que cuenta. */
+:root .app .panel.agenda:not(.ag-marco) .objetivos > .obj-barra {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: start;
+  width: 100%;
+  margin: 4px 0 0;
+}
+
+:root .app .panel.agenda:not(.ag-marco) .objetivos > .obj-list {
+  grid-row: 1;
+}
+
+:root .app .panel.agenda .obj-date {
+  font-size: 26px;
+}
+
+/* Lo hecho, como cifra: grande, con lo que quiere decir debajo. */
+:root .app .panel.agenda:not(.ag-marco) .obj-cifra {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+:root .app .panel.agenda:not(.ag-marco) .obj-cifra > b {
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+:root .app .panel.agenda:not(.ag-marco) .obj-cifra[data-full="true"] > b {
+  color: var(--ok);
+}
+
+/* ==========================================================================
+   EL CRISTAL. Va al final para mandar sobre todo lo de arriba.
+   Cada tarjeta es una hoja de cristal de la casa: el tono del panel
+   (`--tj-cristal`), su desenfoque (`--glass-blur`) y su filo de luz arriba
+   (`--glass-edge`). UNA vez por tarjeta: lo de dentro (filas, campos, la
+   caja de escribir, las cifras) va sin fondo y sin desenfoque propio, así
+   que nunca hay cristal sobre cristal. Dentro de una tarjeta la letra va
+   limpia; fuera, con el halo de la casa. El Chat es la excepción que
+   eligió Munir: una sola hoja (en su sección, arriba), sin tarjetas.
+   ========================================================================== */
+:root .app .panel.accounts .account-card,
+:root .app .panel.accounts .set-hoja .panel-card:not(.panel-card .panel-card):not(.account-card),
+:root .app .panel.accounts .cweb-grupo,
+:root .app .panel.commands .cmd-search,
+:root .app .panel.commands .cmd-section,
+:root .app .panel.agenda.ag-marco .ag-hoy,
+:root .app .panel.agenda.ag-marco .ag-cal,
+:root .app .panel.agenda:not(.ag-marco) .panel-card:not(.panel-card .panel-card):not(.prog):not(:has(> .ag-ses)),
+:root .app .panel.agenda .ag-ses-row,
+:root .app .panel.agenda .prog-fila,
+:root .app .dec .dec-lista,
+:root .app .dec .dec-abierta {
+  background: var(--tj-cristal);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge);
+  text-shadow: none;
+}
+
+:root .app .panel.agenda .ag-ses-row:hover {
+  background: color-mix(in srgb, var(--text) 6%, var(--tj-cristal));
+}
+
+/* Lo suelto sobre la foto: la letra entera de la casa con su halo, no el
+   gris de los rótulos, que sobre una foto se pierde. */
+:root .app .panel.commands .chip-row > .choice:not([data-on="true"]):not(:hover),
+:root .app .panel.accounts .set-tab:not([data-on]):not(:hover),
+:root .app .panel.agenda.ag-marco .ag-rail > .ag-proyecto:not([data-active="true"]):not(:hover) {
+  color: var(--tj-suelta);
+}
+
+:root .app .panel.accounts > .accounts-linea em,
+:root .app .panel.accounts .cweb > .accounts-linea em,
+:root .app .panel.accounts .account-group:not([data-abierto]) .account-group-tras,
+:root .app .panel.accounts .set-tab-badge {
+  color: var(--tj-suelta);
+}
+
+:root .app .panel.accounts .account-group:not([data-abierto]) .account-group-title,
+:root .app .panel.accounts .accounts-note {
+  text-shadow: var(--tj-halo);
+}

@@ -13,7 +13,7 @@ import ProviderMark, { tieneMarca } from "./components/ProviderMark";
 import PanelView from "./components/PanelView";
 import Foreman, { type ForemanExec } from "./components/Foreman";
 import AvisoCuota from "./components/AvisoCuota";
-import Paleta from "./components/Paleta";
+import Paleta, { LupaPaleta } from "./components/Paleta";
 import AlCerrar from "./components/AlCerrar";
 import Campana from "./components/Campana";
 import PedirSecreto from "./components/PedirSecreto";
@@ -2686,7 +2686,7 @@ function App() {
           la referencia que dio Munir. Flotando en la esquina se posaba encima
           del contenido y tapaba lo que hubiera debajo; en la barra ocupa su
           sitio y no le quita nada a nadie. */}
-      {verObjetivos && (
+      {verObjetivos && view !== "agenda" && (
         <ObjetivosFlotante
           onCerrar={() => {
             localStorage.setItem(OBJETIVOS_KEY, "0");
@@ -2795,6 +2795,7 @@ ${t("En beta: funciona, pero le faltan cosas y puede cambiar")}`
             mismo hueco entre cosas, así que al crecer una se comía a la de
             al lado en vez de que el grupo entero se apretara. */}
         <div className="topbar-acciones">
+        <LupaPaleta />
         {/* Los objetivos del día, a un clic desde donde estés. Una lista del
             día que solo se ve entrando a la Agenda se mira por la mañana y se
             olvida; aquí acompaña al día. */}

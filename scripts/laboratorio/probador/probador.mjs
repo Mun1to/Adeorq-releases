@@ -1,4 +1,5 @@
-// El probador de diseños: la app compilada, con datos de mentira y su foto de
+// El probador de diseños: la app compilada, con datos de muestra (el taller de
+// Sam de `doble-muestra.js`, sobre el doble del conserje) y su foto de
 // fondo, y un cambiador 0..N encima que pone la hoja de cada dirección de diseño.
 // Es como se le enseña a Munir un rediseño: su app de verdad, navegable, y no
 // fotos con un parámetro tocado (GUSTOS-DE-DISENO.md §12, 2026-11-16: «sigen mal
@@ -87,58 +88,65 @@ function compilar() {
   if (cortado) process.exit(130);
 }
 
-// El guion de arranque de doble-conserje.js (lo que el banco mete con
-// page.addInitScript) pasado a un doble.js normal, para que la app compilada
-// arranque con datos de mentira en un navegador cualquiera, sin Playwright.
+// Los guiones de arranque de doble-conserje.js y, detrás, doble-muestra.js (lo
+// que el banco mete con page.addInitScript) pasados a un doble.js normal, para
+// que la app compilada arranque con los datos de muestra (el taller de Sam) en un
+// navegador cualquiera, sin Playwright.
 async function hacerDoble() {
-  const fuente = readFileSync(join(REPO, "scripts", "laboratorio", "doble-conserje.js"), "utf8");
-  const guion = (0, eval)(fuente);
   const trozos = [];
   const locator = () => {
     const l = { count: async () => 0, click: async () => {}, waitFor: async () => {} };
     l.first = () => l;
     return l;
   };
-  await guion({
-    setViewportSize: async () => {},
-    route: async () => {},
-    addInitScript: async (fn, arg) => trozos.push(`(${fn.toString()})(${arg === undefined ? "" : JSON.stringify(arg)});`),
-    goto: async () => {},
-    waitForTimeout: async () => {},
-    locator,
-    title: async () => "",
-    evaluate: async () => {},
-  });
+  for (const archivo of ["doble-conserje.js", "doble-muestra.js"]) {
+    const guion = (0, eval)(readFileSync(join(REPO, "scripts", "laboratorio", archivo), "utf8"));
+    await guion({
+      setViewportSize: async () => {},
+      route: async () => {},
+      addInitScript: async (fn, arg) => trozos.push(`(${fn.toString()})(${arg === undefined ? "" : JSON.stringify(arg)});`),
+      goto: async () => {},
+      waitForTimeout: async () => {},
+      locator,
+      title: async () => "",
+      evaluate: async () => {},
+    });
+  }
   let js = trozos.join("\n").replaceAll("http://localhost:1420", "");
 
-  // La Cabina con tres terminales y algo escrito en cada una.
+  // La Cabina con tres terminales y algo escrito en cada una: las tres sesiones
+  // abiertas del taller de Sam (doble-muestra.js), con sus mismos ids.
   const cmd = (id) => ["cmd.exe", "/k", `chcp 65001 >nul && claude --permission-mode acceptEdits --session-id ${id}`];
   const sembrado = JSON.stringify({
     panes: [
-      { name: "Adeorq · barra", cwd: "C:\\proyectos\\Adeorq", command: cmd("11111111-2222-4333-8444-555555555555") },
-      { name: "Adeorq · campana", cwd: "C:\\proyectos\\Adeorq", command: cmd("21111111-2222-4333-8444-555555555555") },
-      { name: "VoCript · dictado", cwd: "C:\\proyectos\\VoCript", command: cmd("31111111-2222-4333-8444-555555555555") },
+      { name: "storefront-api · descuento", cwd: "C:\\proyectos\\storefront-api", command: cmd("5a1f0c2e-7b3d-4e91-a6c4-2d8e9f013b71") },
+      { name: "landing-web · modo oscuro", cwd: "C:\\proyectos\\landing-web", command: cmd("8c3e1d47-2f6a-4b08-9d15-7e4a2c6b90f3") },
+      { name: "mobile-app · pedidos", cwd: "C:\\proyectos\\mobile-app", command: cmd("b27d9e14-5c80-4f3a-8e62-1a9f4d7c3e05") },
     ],
     cols: [{ w: 0.5, hs: [1, 1], idx: [0, 1] }, { w: 0.5, hs: [1], idx: [2] }],
     ocultos: [],
   });
   const texto =
-    "\x1b[38;5;75m●\x1b[0m He cambiado \x1b[1msrc/lib/barraQueCabe.ts\x1b[0m\r\n  y el banco pasa en los 47 anchos.\r\n\r\n" +
-    "\x1b[38;5;75m●\x1b[0m Bash(pnpm comprobar --rapido)\r\n  \x1b[38;5;244m⎿  Todo en verde: 23 comprobadores.\x1b[0m\r\n\r\n" +
+    "\x1b[38;5;75m●\x1b[0m He cambiado \x1b[1msrc/cart/total.ts\x1b[0m\r\n  y el descuento se redondea una sola vez.\r\n\r\n" +
+    "\x1b[38;5;75m●\x1b[0m Bash(pnpm test discount)\r\n  \x1b[38;5;244m⎿  Todo en verde: 4 pruebas.\x1b[0m\r\n\r\n" +
     "\x1b[38;5;215m✻\x1b[0m Pensando… \x1b[38;5;244m(12s · ↓ 1.2k tokens)\x1b[0m\r\n";
-  // La de VoCript, una consola corriente: git, una lista y unas pruebas con los
-  // dieciséis colores de siempre, que son los que cambia un tema. La de arriba
-  // va casi toda en colores fijos (256 y RGB, como Claude Code), y con ella sola
-  // dos temas de terminal se veían iguales.
+  const landing =
+    "\x1b[38;5;75m●\x1b[0m He cambiado \x1b[1msrc/components/Header.astro\x1b[0m\r\n  y el botón sigue al sistema mientras no eliges.\r\n\r\n" +
+    "\x1b[38;5;75m●\x1b[0m Bash(pnpm build)\r\n  \x1b[38;5;244m⎿  Listo: 14 páginas en 3,2 s.\x1b[0m\r\n\r\n" +
+    "\x1b[38;5;215m✻\x1b[0m Pensando… \x1b[38;5;244m(8s · ↓ 0.9k tokens)\x1b[0m\r\n";
+  // La de mobile-app, una consola corriente: git, una lista y unas pruebas con los
+  // dieciséis colores de siempre, que son los que cambia un tema. Las de Claude
+  // van casi todas en colores fijos (256 y RGB, como Claude Code), y con ellas
+  // solas dos temas de terminal se veían iguales.
   const e = (n, s) => `\x1b[${n}m${s}\x1b[0m`;
-  const ps = `${e(32, "PS")} ${e(34, "C:\\proyectos\\VoCript")}> `;
+  const ps = `${e(32, "PS")} ${e(34, "C:\\proyectos\\mobile-app")}> `;
   const consola =
     `${ps}git status -sb\r\n${e(32, "## main")}...${e(31, "origin/main")} [${e(33, "ahead 2")}]\r\n` +
-    ` ${e(31, "M")} src/dictado.ts\r\n ${e(32, "A")} src/voz/corta.ts\r\n${e(31, "??")} notas.md\r\n\r\n` +
-    `${ps}git diff --stat\r\n src/dictado.ts | 14 ${e(32, "+++++++++")}${e(31, "-----")}\r\n\r\n` +
-    `${ps}ls\r\n${e("1;34", "src")}  ${e("1;34", "docs")}  ${e("1;32", "vocript.exe")}  ${e(36, "enlace")}  ${e(35, "icono.png")}  README.md\r\n\r\n` +
-    `${ps}pnpm test\r\n ${e(32, "✓")} dictado ${e(90, "(8)")}\r\n ${e(31, "✗")} voz/corta\r\n   ${e(31, "esperaba 3 y llegó 4")}\r\n` +
-    ` ${e(33, "aviso")}: el micrófono va a 44,1 kHz\r\n\r\n ${e(1, "Pruebas")}  ${e(31, "1 fallo")} ${e(90, "|")} ${e(32, "8 bien")}\r\n\r\n` +
+    ` ${e(31, "M")} src/orders/List.tsx\r\n ${e(32, "A")} src/orders/Empty.tsx\r\n${e(31, "??")} notas.md\r\n\r\n` +
+    `${ps}git diff --stat\r\n src/orders/List.tsx | 14 ${e(32, "+++++++++")}${e(31, "-----")}\r\n\r\n` +
+    `${ps}ls\r\n${e("1;34", "src")}  ${e("1;34", "docs")}  ${e("1;32", "app.apk")}  ${e(36, "enlace")}  ${e(35, "icono.png")}  README.md\r\n\r\n` +
+    `${ps}pnpm test\r\n ${e(32, "✓")} pedidos ${e(90, "(8)")}\r\n ${e(31, "✗")} pedidos/vacío\r\n   ${e(31, "esperaba 3 y llegó 4")}\r\n` +
+    ` ${e(33, "aviso")}: la API de pruebas tarda 2,1 s\r\n\r\n ${e(1, "Pruebas")}  ${e(31, "1 fallo")} ${e(90, "|")} ${e(32, "8 bien")}\r\n\r\n` +
     ps;
   js += `
 (function () {
@@ -150,8 +158,9 @@ async function hacerDoble() {
       var a = l[1];
       if (l[0] !== "pty_spawn" || !a || hechos.has(a.id)) return;
       hechos.add(a.id);
-      var vocript = a.cwd ? String(a.cwd).indexOf("VoCript") >= 0 : hechos.size === 3;
-      var dato = vocript ? ${JSON.stringify(consola)} : ${JSON.stringify(texto)};
+      var donde = a.cwd ? String(a.cwd) : "";
+      var esConsola = donde ? donde.indexOf("mobile-app") >= 0 : hechos.size === 3;
+      var dato = esConsola ? ${JSON.stringify(consola)} : donde.indexOf("landing-web") >= 0 ? ${JSON.stringify(landing)} : ${JSON.stringify(texto)};
       setTimeout(function () { window.__emitir && window.__emitir("pty-data", { id: a.id, data: dato }); }, 600);
     });
   }, 400);

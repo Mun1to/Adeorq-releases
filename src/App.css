@@ -155,3 +155,12 @@
 
 /* Perfil › Cuentas › En la web: las sesiones del navegador de los agentes (2026-11-27). */
 @import "./estilos/45-cuentas-web.css";
+
+/* «La mezcla», el rediseño que eligió Munir para cinco pantallas (2026-11-29):
+   las piezas comunes (tarjeta de cristal, cifra, botones en tres escalones,
+   pestañas con su raya), Comandos y Cuentas. Las últimas, para mandar. */
+@import "./estilos/46-mezcla-comandos-cuentas.css";
+
+/* «La mezcla», segunda mitad: Decisiones, el Chat, la Agenda y el cristal de
+   las tarjetas, que va al final para mandar sobre todo lo de arriba. */
+@import "./estilos/47-mezcla-decisiones-chat-agenda.css";

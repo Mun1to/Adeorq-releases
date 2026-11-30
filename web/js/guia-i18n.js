@@ -189,7 +189,8 @@ window.ADEORQ_I18N_EXTRA = {
 
     /* ----------------------------------- CHAT ---------------------------- */
     'guia.chat.h': 'The Chat',
-    'guia.chat.p': 'A tab, in beta, for working by talking instead of moving between terminals. It has two parts.',
+    'guia.chat.p': 'A tab, in beta, for working by talking instead of moving between terminals. When you come ' +
+                   'in, your latest conversation with Adeo opens, or a new one if you have none yet. It has two parts.',
     'guia.chat.l1': '<b>On top, Adeo.</b> "Talk to Adeo" opens a chat with it: you say what you ' +
                     'want, it splits it into jobs and opens one session for each. The sessions show as tabs above ' +
                     'the thread (green dot: working; amber: asking you; orange: finished) and one click takes you ' +
@@ -263,7 +264,9 @@ window.ADEORQ_I18N_EXTRA = {
     'guia.agenda.h': 'The Agenda',
     'guia.agenda.p': 'It lives inside your Profile. What is coming, what you thought of and what is due. Every ' +
                      'block reads from wherever that thing already lives, without keeping a second copy of anything.',
-    'guia.agenda.l1': '<b>Today</b>: your goals for the day and all your sessions, whatever is waiting on you first.',
+    'guia.agenda.l1': '<b>Today</b>: on top, a card with the date, five figures for what is waiting on you and ' +
+                      'your goals for the day inside it, and below it the month, which marks how many you did each ' +
+                      'day. Further down, all your sessions, whatever is waiting on you first.',
     'guia.agenda.l2': '<b>Calendar</b>: things with a date because someone else set it. Each one warns you as ' +
                       'far ahead as you told it to, not on a fixed threshold.',
     'guia.agenda.l3': '<b>Ideas</b>: the live ones and the parked ones, each with the condition that would unblock it.',
@@ -285,7 +288,7 @@ window.ADEORQ_I18N_EXTRA = {
                    'yours and they are today’s, and tomorrow you start on a blank page without anyone ' +
                    'cleaning anything up.',
     'guia.obj.p2': 'They live in the Agenda, and also in a <b>floating panel</b> that opens from the target ' +
-                   'icon in the top bar and stays on top of whichever screen you are on. You can drag it by ' +
+                   'icon in the top bar and stays on top of whichever other screen you are on. You can drag it by ' +
                    'its title bar wherever suits you, fold it down to a single line with the counter still ' +
                    'visible, or send it back to its corner.',
     'guia.obj.caja': '<span class="doc-caja__titulo">An agent can tick them off.</span> ' +
@@ -311,11 +314,15 @@ window.ADEORQ_I18N_EXTRA = {
     'guia.cuentas.h': 'Accounts',
     'guia.cuentas.p': 'They live inside your Profile. An account is one login of the same program, with its own ' +
                       'configuration folder. You can have several of the same one and split the work between them.',
-    'guia.cuentas.pie': 'Accounts. Up top, how much is left of the tightest limit and which one is the default.',
-    'guia.cuentas.l1': '<b>Your accounts</b>: one card per installed program, saying whether it is connected. ' +
-                       'Claude Code, Codex and GitHub Copilot also show their session and week bars, with when ' +
-                       'they renew, at no cost; the other programs do not publish your usage on your machine, ' +
-                       'and the card says so instead of inventing a bar.',
+    'guia.cuentas.pie': 'Accounts. Each card says what you have left of each limit and when it resets.',
+    'guia.cuentas.l1': '<b>Your accounts</b>: one card per installed program, saying whether it is connected, and ' +
+                       'on top <b>Add account</b>, which asks you which program if more than one supports several. ' +
+                       'Claude Code, Codex and GitHub Copilot also show what you have left of their session and ' +
+                       'week ("62% left") and when it resets, at no cost; the other programs do not publish your ' +
+                       'usage on your machine, and their card makes up no figure.',
+    'guia.cuentas.lweb': '<b>On the web</b>: only if you have the agents’ browser. Which sites it is signed in ' +
+                         'to, with <b>Add</b> so you sign in yourself and <b>Remove</b> to sign it out by ' +
+                         'deleting its cookies. LinkedIn, Stripe and banks are blocked.',
     'guia.cuentas.l2': '<b>API keys</b>: the other way to pay for what a program consumes: by tokens instead ' +
                        'of with your subscription. The key is kept in your system’s key store (see ' +
                        '<a href="#donde-guarda">Where your things live</a>) and never comes back to the screen: ' +
@@ -699,7 +706,7 @@ window.ADEORQ_I18N_EXTRA = {
     'guia.atajos.a5': 'Peek under streaming mode',
     'guia.atajos.a6': 'Close whatever is open on top',
     'guia.atajos.a7': 'The palette: type to jump to any tab, open terminal or project, or run any of these ' +
-                      'shortcuts. It works inside a terminal too',
+                      'shortcuts. It works inside a terminal too, and the magnifier in the top bar opens it as well',
     'guia.atajos.a8': 'Open a file of the project by its name (inside a terminal that key belongs to the program: ' +
                       'get there with Ctrl+K)',
     'guia.atajos.a9': 'New terminal, in the active one’s folder',

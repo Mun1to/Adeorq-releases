@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { listSkills, type Skill } from "../lib/pty";
-import { COMMANDS, TOOL_LABEL, type CommandDoc, type Tool } from "../lib/commands";
+import { COMMANDS, GRUPO_LABEL, GRUPOS, TOOL_LABEL, type CommandDoc, type Tool } from "../lib/commands";
 import { useT } from "../lib/i18n";
 
 interface Props {
@@ -57,15 +57,48 @@ export default function CommandsView({ onUse }: Props) {
     window.setTimeout(() => setSent(null), 1600);
   };
 
+  /* Una tarjeta: su nombre arriba y sus comandos como líneas. Se llama como
+     función y no como componente, para que no se remonte en cada render. */
+  const tarjeta = (clave: string, titulo: string, lista: CommandDoc[], cuenta: boolean) =>
+    lista.length ? (
+      <section key={clave} className="cmd-section">
+        <h2 className="cmd-section-title">
+          {titulo}
+          {cuenta && <span className="cmd-section-count">{lista.length}</span>}
+        </h2>
+        <div className="cmd-grid">
+          {lista.map((c) => (
+            <button
+              key={`${c.tool}-${c.cmd}`}
+              className="cmd-card"
+              data-tool={c.tool}
+              data-sent={sent === c.cmd}
+              disabled={!onUse}
+              onClick={() => use(c.cmd)}
+            >
+              <code className="cmd-name">{c.cmd}</code>
+              <span className="cmd-desc">{lang === "en" ? c.en : c.es}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+    ) : null;
+  const buscando = q.trim() !== "";
+
   return (
     <div className="panel commands">
       <header className="panel-hero">
-        <h1>{t("Comandos")}</h1>
-        <p>
-          {t(
-            "Todo lo que puedes escribir dentro de cada agente. Busca por lo que quieres hacer, no por cómo se llama.",
-          )}
-        </p>
+        {/* Cómo se mandan, en el globo del título y no en una frase debajo,
+            como las teclas de Decisiones («La mezcla», 2026-11-29). */}
+        <h1
+          data-tip={
+            onUse
+              ? t("Clic en un comando y se escribe en la terminal activa (tú le das Enter).")
+              : t("Abre una terminal en la Cabina y podrás mandarlos con un clic.")
+          }
+        >
+          {t("Comandos")}
+        </h1>
       </header>
 
       <div className="cmd-bar">
@@ -90,39 +123,17 @@ export default function CommandsView({ onUse }: Props) {
         </div>
       </div>
 
-      <p className="card-hint cmd-hint">
-        {onUse
-          ? t("Clic en un comando y se escribe en la terminal activa (tú le das Enter).")
-          : t("Abre una terminal en la Cabina y podrás mandarlos con un clic.")}
-      </p>
-
       <div className="cmd-sections">
         {(["claude", "agy", "skill"] as Tool[]).map((tl) => {
           const group = shown.filter((c) => c.tool === tl);
-          if (!group.length) return null;
-          return (
-            <section key={tl} className="cmd-section">
-              <h2 className="cmd-section-title">
-                {TOOL_LABEL[tl][lang]}
-                <span className="cmd-section-count">{group.length}</span>
-              </h2>
-              <div className="cmd-grid">
-                {group.map((c) => (
-                  <button
-                    key={`${c.tool}-${c.cmd}`}
-                    className="cmd-card"
-                    data-tool={c.tool}
-                    data-sent={sent === c.cmd}
-                    disabled={!onUse}
-                    onClick={() => use(c.cmd)}
-                  >
-                    <code className="cmd-name">{c.cmd}</code>
-                    <span className="cmd-desc">{lang === "en" ? c.en : c.es}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          );
+          // Con la lista de Claude entera, una tarjeta por grupo de uso
+          // (`grupo` en `lib/commands.ts`); buscando, los que encajan juntos.
+          if (tl === "claude" && !buscando) {
+            return GRUPOS.map((g) =>
+              tarjeta(`claude-${g}`, GRUPO_LABEL[g][lang], group.filter((c) => c.grupo === g), false),
+            );
+          }
+          return tarjeta(tl, TOOL_LABEL[tl][lang], group, true);
         })}
         {shown.length === 0 && (
           <p className="card-hint">{t("Nada con ese nombre. Prueba con otra palabra.")}</p>

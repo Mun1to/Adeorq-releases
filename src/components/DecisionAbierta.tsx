@@ -464,18 +464,15 @@ export default function DecisionAbierta({
               ))}
             </div>
             {(!cerrada || escrita(q.id)) && (
-              <>
-                <div className="dec-o">{t("o")}</div>
-                <textarea
-                  className="dec-libre"
-                  rows={2}
-                  value={escrita(q.id)}
-                  readOnly={cerrada}
-                  placeholder={t("Otra cosa, con tus palabras")}
-                  aria-label={t("Otra cosa para la pregunta {q}, con tus palabras", { q: q.id })}
-                  onChange={(e) => poner(q.id, { texto: e.target.value })}
-                />
-              </>
+              <textarea
+                className="dec-libre"
+                rows={2}
+                value={escrita(q.id)}
+                readOnly={cerrada}
+                placeholder={t("Otra cosa, con tus palabras")}
+                aria-label={t("Otra cosa para la pregunta {q}, con tus palabras", { q: q.id })}
+                onChange={(e) => poner(q.id, { texto: e.target.value })}
+              />
             )}
           </fieldset>
         ))}

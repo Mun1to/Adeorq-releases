@@ -109,7 +109,7 @@ al instante y las terminales se dibujan con la tarjeta gráfica.
   <text x="550" y="206" font-size="11" fill="currentColor" fill-opacity="0.55">4</text>
 </svg>
 
-1. **La barra de la app**: Adeo, las siete pestañas, tus objetivos, el Pulso, la música, el modo emisión y el orbe de Adeo.
+1. **La barra de la app**: Adeo, las siete pestañas, la lupa para buscar, tus objetivos, el Pulso, la música, el modo emisión y el orbe de Adeo.
 2. **Workspaces**: tus proyectos y, dentro, sus sesiones.
 3. **Las terminales**: cada recuadro es un agente o una consola trabajando.
 4. **La franja de la derecha**: tu uso, tus skills, los archivos del proyecto y un navegador.
@@ -169,7 +169,8 @@ De izquierda a derecha:
 | **Adeo, la mascota** | Es la campana de avisos y va sola, sin el nombre de la app al lado. Su postura dice lo más urgente que pasa, por este orden: te llama si una terminal te espera, se queda con la duda si hay una decisión esperándote, celebra si alguien terminó sin que lo hayas visto, se apura si un encargo programado se ha parado, teclea si tus agentes trabajan, baila si suena música, se queda quieta si no pasa nada y duerme si no hay ninguna terminal abierta. Si la pulsas da un brinco, y a la tercera seguida le sale un corazón. El número que lleva encima son los avisos sin ver. Al pulsarla sale **Avisos**, con qué terminal es, si «terminó» o «te espera» y hace cuánto; una fila te lleva a esa terminal. **La lista se limpia sola**: lo que te esperaba se va cuando le contestas o cierras la terminal, y lo que terminó, cuando cierras la lista o entras en esa terminal. |
 | **Las siete pestañas** | Panel, Cabina, Chat, Decisiones, Lienzo, Perfil y Ajustes. Si la ventana es estrecha se quedan en el icono y el nombre sale al pasar el ratón. Se explican en el [punto 3](#3-las-siete-pestañas). |
 | **Un número en una pestaña** | En Cabina y Lienzo, cuántas terminales tienes abiertas ahí. En Decisiones, cuántas cosas te tocan a ti (en ámbar). |
-| **Objetivos de hoy** | Un icono que abre un panel flotante con lo que quieres dejar cerrado hoy. Se arrastra donde quieras, se pliega a solo el contador (por ejemplo 2/3) y se cierra con Esc. Más en el [punto 13](#13-agenda). |
+| **La lupa** | Abre la paleta, la caja de buscar: escribes y saltas a una terminal, una pestaña o un proyecto, o lanzas una acción. Es lo mismo que Ctrl+K, y su globo te lo recuerda. Los atajos, en el [punto 24](#24-atajos-de-teclado). |
+| **Objetivos de hoy** | Un icono que abre un panel flotante con lo que quieres dejar cerrado hoy. Se arrastra donde quieras, se pliega a solo el contador (por ejemplo 2/3) y se cierra con Esc. En la Agenda no sale, porque allí ya los tienes en la tarjeta de hoy, arriba del todo. Más en el [punto 13](#13-agenda). |
 | **El Pulso** | Una píldora con tres cifras: lo que gasta Adeorq con sus agentes en CPU, en memoria (RAM) y cuántos agentes hay vivos (AG). Se pone ámbar cuando Adeorq usa un cuarto o más de la CPU o de la memoria del equipo, y roja cuando el equipo entero va al 90 % o Adeorq por sí solo pasa del 50 % de CPU. Un clic abre **Lo que gasta Adeorq**, con el detalle. Mide el árbol entero de procesos, no solo la ventana. |
 | **La tira de música** | Solo aparece si algo suena en el PC: título, artista, anterior, pausa y siguiente. El volumen se queda en el mezclador del sistema. En Linux y Mac no está. |
 | **Emisión** | El escudo para retransmitir, solo con icono. Ctrl+Mayús+E lo enciende. Detalle en el [punto 20](#20-modo-emisión). |
@@ -396,6 +397,10 @@ que dice git. Las ediciones de un subagente no salen.
 El Chat (en beta) tiene dos pestañas en su lista de la izquierda, **Adeo** y
 **Sesiones**, y abajo del todo la cuenta con la que piensa Adeo (su nombre y su plan):
 púlsala para elegir otra de tus cuentas de Claude, que pasa a ser la predeterminada.
+
+Al entrar, el centro nunca está vacío: se abre tu última conversación con Adeo, o una
+nueva con su caja si todavía no tienes ninguna. Si Adeo no está disponible en tu equipo,
+se abre tu última sesión.
 
 - **Adeo.** «Hablar con Adeo» abre un chat con él: le dices lo
   que quieres, y lo parte en trabajos y abre una sesión por cada uno. Las sesiones
@@ -783,9 +788,10 @@ carpeta, se comporta como una instalación limpia: otro inicio de sesión, otros
 límites. Eso es lo que hace Adeorq. Tu cuenta de siempre no se toca nunca; las
 demás viven en una carpeta propia dentro de Adeorq.
 
-La pantalla tiene una línea de estado («N conectadas de N instalados», el límite más
-apretado y cuál es la de siempre) y cuatro secciones: **Tus cuentas**, **Claves de
-API**, **Atajos** y **No instalados**.
+La pantalla tiene arriba el botón **Añadir cuenta**, una línea de estado («N conectadas
+de N instalados») y sus secciones: **Tus cuentas**, **En la web**,
+**Claves de API**, **Atajos** y **No instalados**. **En la web** solo sale si en tu
+equipo está el navegador de los agentes.
 
 **Qué programas conoce.** El catálogo tiene 11: Claude Code, Codex, Gemini CLI, GitHub
 Copilot, Grok, opencode, Antigravity, Cursor, Pi, Kiro CLI y Kimi Code. **Seis
@@ -809,15 +815,18 @@ relevo automático cuando te quedas sin semana: si su inicio de sesión es el de
 propia cuenta de Claude, mandarte ahí sería mandarte a la misma cuota agotada.
 
 **Qué ves en cada tarjeta.** El nombre (el de siempre lleva el nombre del programa; a
-las que añadas les pones el tuyo), el plan y si es la predeterminada. **Claude Code,
-Codex y GitHub Copilot** enseñan además sus barras de sesión y de semana con su hora
-de renovación, y sale gratis. Los demás programas no publican tu consumo en el equipo,
-así que la tarjeta lo dice en vez de inventarse una barra. Los que no dejan huella
-al iniciar sesión dicen «no se sabe».
+las que añadas les pones el tuyo, y al lado sale de qué programa es, como «Trabajo
+Claude Code»), el plan y si es la predeterminada. **Claude Code, Codex y GitHub
+Copilot** enseñan además, por cada límite (la sesión y la semana), **lo que te queda
+libre** («62 % libre») con su barra y cuándo vuelve, y sale gratis. Los demás
+programas no publican tu consumo en el equipo, así que su tarjeta no enseña ninguna
+cifra en vez de inventársela. Los que no dejan huella al iniciar sesión dicen «no se
+sabe».
 
 **Qué puedes hacer.**
 
-- **Añadir cuenta**: le pones un nombre (el que quieras, nunca tu correo, porque esta
+- **Añadir cuenta**, arriba: si tienes más de un programa que admite varias, primero
+  te pregunta cuál. Le pones un nombre (el que quieras, nunca tu correo, porque esta
   pantalla puede acabar en un directo), se le crea su carpeta y se abre una terminal
   donde el propio programa te pide el inicio de sesión.
 - **Usar por defecto**: las terminales nuevas de ese programa nacerán con esa cuenta.
@@ -830,6 +839,16 @@ al iniciar sesión dicen «no se sabe».
 - Los programas que no instalaste salen en **No instalados**, con **Descargar** (abre
   una terminal con el comando de instalación) o **Abrir su web**.
 - **Atajos** elige qué programas salen como botones al pasar el ratón por un proyecto.
+
+**En la web.** El navegador de los agentes es el Brave aparte con el que navegan tus
+agentes, y esta sección dice en qué webs de una lista corta tiene la sesión abierta:
+**Dentro**, **Fuera** o **No se sabe** (hay webs que no dejan verlo desde fuera).
+**Añadir** abre esa web en ese navegador para que entres tú: la contraseña y los
+códigos los tecleas tú, nunca un agente. **Quitar** cierra la sesión borrando las
+cookies de esa web, y pregunta antes. LinkedIn, Stripe y los bancos están bloqueados:
+no se pueden añadir y, si tienen la sesión abierta, la sección te pide que la quites.
+Las webs donde un agente puede cambiar algo en vivo (GitHub, Cloudflare, Supabase y
+Resend) llevan su aviso.
 
 **La cuenta se decide al abrir la terminal y ya no cambia**, porque el programa lee su
 carpeta una sola vez, al arrancar. Cuando una terminal no usa la principal, lleva
@@ -893,18 +912,19 @@ esa terminal. La tarjeta hace las dos cosas sola.
 ## 13. Agenda
 
 Dentro del Perfil. Lo que se te viene encima, lo que pensaste y lo que toca. La
-portada trae la fecha de hoy, cinco cifras que abren su pantalla (sesiones que te
-esperan, propuestas de tus agentes, metas activas, ideas vivas y encargos
-programados) y un calendario del mes que marca en cada día cuántos objetivos has
-hecho.
+portada es una tarjeta con la fecha de hoy, cinco cifras que abren su pantalla
+(sesiones que te esperan, propuestas de tus agentes, metas activas, ideas vivas y
+encargos programados) y tus objetivos de hoy dentro, con lo que llevas hecho en cifra
+(«1/4 hechos hoy»). Debajo va el calendario del mes, que marca en cada día cuántos
+objetivos has hecho.
 
 - **Objetivos de hoy**: qué dos o tres cosas quieres dejar cerradas hoy. No son de
   ningún proyecto: son tuyas y del día. Se marcan con un clic en la fila entera y se
   guardan como un archivo de texto por día, así que **un agente puede tacharlos**
   cuando termina lo que le pediste. Al cambiar el día nace una lista vacía y, si
   dejaste algo sin tachar, sale **Traer el que dejaste ayer**. El icono de la barra
-  de arriba los abre como panel flotante desde cualquier pestaña, con un deslizador
-  de cuánto tapa lo que hay detrás.
+  de arriba los abre como panel flotante desde cualquier otra pestaña, con un
+  deslizador de cuánto tapa lo que hay detrás.
 - **Tus sesiones**: todas ordenadas por quién te espera, con **Retomar esta sesión
   aquí**. Si has elegido un modelo local en Ajustes, cada una lleva una línea de
   qué necesita de ti.
@@ -982,6 +1002,11 @@ nada de esto funciona.
 Dentro del Perfil. La chuleta de la casa: **65 comandos** (52 de Claude Code y 13 de
 Antigravity) más tus skills (las de `~/.claude/skills`, las de tu cuenta de claude.ai
 y las de plugins).
+
+Los de Claude Code van en tarjetas por para qué sirven: **Modelo y contexto**, **La
+conversación**, **Reglas, cuenta y permisos**, **Agentes, skills y MCP**, **Revisar el
+código**, **Pull requests y ramas**, **En segundo plano**, **Investigar y pensar**,
+**Copiar y medir** e **Instalación y sesión**.
 
 - **Buscador**: busca por lo que quieres hacer, no por cómo se llama. Escribe
   «deshacer», «cuota», «contexto» o «seguridad».
@@ -1553,7 +1578,7 @@ Adeorq no usa los menús del navegador: son suyos, en tu idioma y con los atajos
 
 | Atajo | Qué hace |
 |---|---|
-| Ctrl+K | La paleta: escribe y ve a cualquier pestaña (también a las que quitaste de la cabecera), terminal abierta o proyecto, o lanza cualquiera de los atajos de abajo. Busca sin tildes y con las palabras en cualquier orden. Funciona también dentro de una terminal |
+| Ctrl+K | La paleta: escribe y ve a cualquier pestaña (también a las que quitaste de la cabecera), terminal abierta o proyecto, o lanza cualquiera de los atajos de abajo. Busca sin tildes y con las palabras en cualquier orden. Funciona también dentro de una terminal, y la abre igual la lupa de la barra de arriba |
 | Ctrl+P | Abrir un archivo del proyecto que tienes delante escribiendo parte de su nombre. Dentro de una terminal esa tecla es del programa: ahí se llega por Ctrl+K, «Abrir un archivo por su nombre» |
 | Ctrl+Mayús+T | Terminal nueva (en la carpeta de la activa) |
 | Ctrl+Mayús+→ | Partir la terminal activa a la derecha |

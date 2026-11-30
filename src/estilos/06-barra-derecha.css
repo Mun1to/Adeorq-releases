@@ -911,8 +911,7 @@
    para despegarse, o se lee a trozos según lo que tenga detrás: en Comandos la
    frase caía sobre un gato claro y desaparecía a la mitad. */
 .panel-hero h1,
-.panel-hero p,
-.cmd-hint {
+.panel-hero p {
   text-shadow: 0 1px 4px color-mix(in srgb, var(--c3-velo) 55%, transparent);
 }
 

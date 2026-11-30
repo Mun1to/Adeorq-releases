@@ -15,7 +15,7 @@ import OpenRouterCard from "./OpenRouterCard";
 import { ES_WINDOWS } from "../lib/comandos";
 import ApiKeysCard from "./ApiKeysCard";
 import { guardarAtajosProv, leerAtajosProv } from "../lib/atajosProveedor";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Secciones from "./Secciones";
 import {
   IconoAtajo,
@@ -46,6 +46,7 @@ import { enlaceOficial, PROVIDERS, providerOf, sabe, type Provider } from "../li
 import { limitesDe } from "../lib/cuota";
 import { etiquetaCorta } from "../lib/uso";
 import { useT } from "../lib/i18n";
+import { porcentaje } from "../lib/usoDelPerfil";
 import { initials } from "./ProjectAvatar";
 import { propsDeVelo } from "../lib/velo";
 import ProviderMark, { tieneMarca } from "./ProviderMark";
@@ -128,6 +129,8 @@ function tonoDe(id: string): string {
 
 /** Qué CLIs dejaste abiertos en esta pantalla. */
 const ABIERTOS_KEY = "adeorq-cuentas-abiertos";
+/** La sección de Cuentas que se ve (la recuerda `Secciones`). */
+const SECCION_KEY = "adeorq-cuentas-seccion";
 
 export default function AccountsView({
   accounts,
@@ -140,7 +143,7 @@ export default function AccountsView({
   onInstall,
   onVibecoding,
 }: Props) {
-  const { t } = useT();
+  const { t, lang } = useT();
   /** Dentro del paquete de la Microsoft Store no se lanza el instalador de
    *  otro programa (políticas 10.2.2 y 10.2.3): la lista enseña su enlace
    *  oficial. Fuera, la de siempre. */
@@ -153,6 +156,12 @@ export default function AccountsView({
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
   const [label, setLabel] = useState("");
+  /** El menú de «Añadir cuenta» de la cabecera, que pregunta de qué programa. */
+  const [eligeAlta, setEligeAlta] = useState(false);
+  const altaRef = useRef<HTMLDivElement>(null);
+  /** Para volver a «Tus cuentas» al empezar un alta desde otra sección:
+      `Secciones` lee la suya al montarse. */
+  const [vueltaSecciones, setVueltaSecciones] = useState(0);
   /**
    * Qué CLIs tienes abiertos, por id.
    *
@@ -249,30 +258,13 @@ export default function AccountsView({
   /** Las tres respuestas por las que se abre esta pantalla, sacadas de lo que
       ya se ha leído: cuántas cuentas responden, cuál es la que peor va de
       cuota y con cuál nacen las terminales. */
-  const resumen = useMemo(() => {
-    const vistos = Object.values(info);
-    const conectadas = vistos.filter((i) => i.ready).length;
-    let peor: number | null = null;
-    let peorCuenta = "";
-    for (const [id, i] of Object.entries(info)) {
-      for (const l of i.limits?.lines ?? []) {
-        if (peor == null || l.percent > peor) {
-          peor = l.percent;
-          const acc = PROVIDERS.flatMap(allOf).find((a) => a.id === id);
-          peorCuenta = acc ? `${nombreDe(acc)} · ${shortLabel(l.label, t)}` : shortLabel(l.label, t);
-        }
-      }
-    }
-    const suya = PROVIDERS.flatMap(allOf).find((a) => a.id === defaultAccount);
-    const porDefecto = suya ? nombreDe(suya) : "";
-    return {
-      conectadas,
+  const resumen = useMemo(
+    () => ({
+      conectadas: Object.values(info).filter((i) => i.ready).length,
       programas: installed?.size ?? 0,
-      peor,
-      peorCuenta,
-      porDefecto,
-    };
-  }, [info, installed, defaultAccount, allOf, nombreDe, t]);
+    }),
+    [info, installed],
+  );
 
   /** Las cuentas conectadas ahora mismo, de cualquier CLI. Es sobre lo que
       actúa «cerrar en todas», y también lo que decide si ese botón existe. */
@@ -386,6 +378,41 @@ export default function AccountsView({
     onAdd(p, name).catch((e: Error) => setError(e.message ?? String(e)));
   };
 
+  /* «Añadir cuenta» es UN botón en la cabecera («La mezcla», 2026-11-29), no
+     una tarjeta de relleno por programa: si hay más de un programa que admite
+     varias cuentas, pregunta cuál. Al elegir, ese programa se abre (si estaba
+     plegado) con su tarjeta nueva, en «Tus cuentas». */
+  const conVarias = PROVIDERS.filter((p) => installed?.has(p.id) && p.envVar);
+  const empezarAlta = (p: Provider) => {
+    setEligeAlta(false);
+    const base = abiertos ?? PROVIDERS.filter((x) => allOf(x).some((a) => info[a.id]?.ready)).map((x) => x.id);
+    if (!base.includes(p.id)) {
+      const nuevo = [...base, p.id];
+      setAbiertos(nuevo);
+      localStorage.setItem(ABIERTOS_KEY, JSON.stringify(nuevo));
+    }
+    const seccion = localStorage.getItem(SECCION_KEY);
+    if (seccion && seccion !== "cuentas") {
+      localStorage.setItem(SECCION_KEY, "cuentas");
+      setVueltaSecciones((v) => v + 1);
+    }
+    setLabel("");
+    setAdding(p.id);
+  };
+  useEffect(() => {
+    if (!eligeAlta) return;
+    const fuera = (e: MouseEvent) => {
+      if (!altaRef.current?.contains(e.target as Node)) setEligeAlta(false);
+    };
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && setEligeAlta(false);
+    document.addEventListener("mousedown", fuera);
+    document.addEventListener("keydown", tecla);
+    return () => {
+      document.removeEventListener("mousedown", fuera);
+      document.removeEventListener("keydown", tecla);
+    };
+  }, [eligeAlta]);
+
   const card = (p: Provider, acc: Account) => {
     const it = info[acc.id];
     const isDefault = acc.id === defaultAccount;
@@ -427,6 +454,9 @@ export default function AccountsView({
           ) : (
             <span className="account-name stream-hide">{nombreDe(acc)}</span>
           )}
+          {/* Las tarjetas abiertas ya no llevan encima el nombre del programa:
+              una cuenta tuya («Trabajo») dice de cuál es al lado de su nombre. */}
+          {!isMain && renaming !== acc.id && <span className="account-prog">{p.label}</span>}
         </div>
 
         {/* Las tres chapas, EN COLUMNA y por el lado derecho de la tarjeta
@@ -459,24 +489,21 @@ export default function AccountsView({
               tarjeta afirmando una cosa y su contraria (Munir, 2026-08-09, con
               Crush delante). Este tablero se construyó sobre no mentir del
               estado de nada, así que aquí toca decir que no se sabe. */}
-          <span
-            className="account-state"
-            data-ok={p.creds.length > 0 && it?.ready === true}
-            data-off={p.creds.length > 0 && it?.ready === false}
-            data-tip={
-              p.creds.length === 0
-                ? t("Este programa no deja ninguna huella en el equipo al iniciar sesión, así que Adeorq no puede saberlo sin abrirlo.")
-                : undefined
-            }
-          >
-            {p.creds.length === 0
-              ? t("no se sabe")
-              : it == null
-                ? "…"
-                : it.ready
-                  ? t("conectada")
-                  : t("sin conectar")}
-          </span>
+          {/* «Conectada» es lo normal y no se dice («La mezcla», 2026-11-29): se
+              dice solo lo que pide algo. */}
+          {!(p.creds.length > 0 && it?.ready) && (
+            <span
+              className="account-state"
+              data-off={p.creds.length > 0 && it?.ready === false}
+              data-tip={
+                p.creds.length === 0
+                  ? t("Este programa no deja ninguna huella en el equipo al iniciar sesión, así que Adeorq no puede saberlo sin abrirlo.")
+                  : undefined
+              }
+            >
+              {p.creds.length === 0 ? t("no se sabe") : it == null ? "…" : t("sin conectar")}
+            </span>
+          )}
         </div>
 
         {p.creds.length === 0 ? (
@@ -488,11 +515,7 @@ export default function AccountsView({
           <p className="account-empty">{t("Ábrelo y te lo dirá él.")}</p>
         ) : it && !it.ready ? (
           <p className="account-empty">{t("Abre una terminal aquí y haz el login.")}</p>
-        ) : !p.usage ? (
-          <p className="account-empty">
-            {t("No publica su consumo en el equipo, así que no hay barras que enseñar.")}
-          </p>
-        ) : (
+        ) : !p.usage ? null : (
           // Un límite, UN renglón: nombre, barra, cifra y cuándo se renueva.
           // Eran tres renglones cada uno (nombre y cifra arriba, la barra
           // debajo, la renovación debajo de esa), así que tres límites se
@@ -519,9 +542,14 @@ export default function AccountsView({
                     style={{ width: `${Math.min(100, l.percent)}%` }}
                   />
                 </span>
-                <strong data-hot={l.percent >= 80}>{l.percent}%</strong>
+                {/* Lo que QUEDA, no lo gastado: es lo que se mira antes de abrir
+                    otra terminal («La mezcla», 2026-11-29). */}
+                <strong data-hot={l.percent >= 80}>
+                  {porcentaje(Math.max(0, 100 - l.percent) / 100, lang)}
+                  <span className="acc-uso-libre">{t("libre")}</span>
+                </strong>
                 <span className="acc-uso-cuando">
-                  {l.resets ? l.resets.replace(/\s*\([^)]*\)\s*$/, "") : ""}
+                  {l.resets ? t("vuelve {h}", { h: l.resets.replace(/\s*\([^)]*\)\s*$/, "") }) : ""}
                 </span>
               </div>
             ))}
@@ -531,7 +559,8 @@ export default function AccountsView({
         )}
 
         <div className="account-actions">
-          <button className="mini" onClick={() => onTerminal(acc)}>
+          {/* Una acción principal por pantalla: rellena solo en la de siempre. */}
+          <button className={isDefault ? "np-btn" : "mini"} onClick={() => onTerminal(acc)}>
             {t("Terminal con esta")}
           </button>
           {/* «Por defecto» solo significa algo donde puede haber más de una
@@ -604,13 +633,37 @@ export default function AccountsView({
       <header className="panel-hero accounts-hero">
         <div>
           <h1>{t("Cuentas")}</h1>
-          <p>
-            {t(
-              "Cada cuenta es un login aparte del mismo CLI, con su propia carpeta. Las terminales nuevas de Claude nacen con la que marques como predeterminada.",
-            )}
-          </p>
         </div>
         <div className="account-actions accounts-hero-btns">
+          {conVarias.length > 0 && (
+            <div className="account-alta" ref={altaRef}>
+              <button
+                className="mini"
+                aria-haspopup={conVarias.length > 1 ? "menu" : undefined}
+                aria-expanded={conVarias.length > 1 ? eligeAlta : undefined}
+                onClick={() => (conVarias.length === 1 ? empezarAlta(conVarias[0]) : setEligeAlta((v) => !v))}
+              >
+                <span className="account-plus">+</span>
+                {t("Añadir cuenta")}
+              </button>
+              {eligeAlta && (
+                <div className="account-alta-menu" role="menu">
+                  {conVarias.map((p) => (
+                    <button key={p.id} className="account-alta-op" role="menuitem" onClick={() => empezarAlta(p)}>
+                      {tieneMarca(p.id) ? (
+                        <span className="account-dot account-dot-marca" style={{ color: p.hue }}>
+                          <ProviderMark id={p.id} />
+                        </span>
+                      ) : (
+                        <span className="account-dot" style={{ background: p.hue }} />
+                      )}
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {/* Solo con DOS o más conectadas: con una, este botón y el de su
               tarjeta hacen lo mismo, y dos caminos para lo mismo en la misma
               pantalla es una duda, no una comodidad. */}
@@ -644,29 +697,23 @@ export default function AccountsView({
           caben en una línea y ninguno es un titular: son la respuesta a «¿cómo
           voy?», que se lee de paso y no se queda mirando. Ocupaban la quinta
           parte de la pantalla para decir tres cosas que además vuelven a salir
-          más abajo, cada una en su sitio (Munir, 2026-08-09). */}
+          más abajo, cada una en su sitio (Munir, 2026-08-09).
+          Desde «La mezcla» (2026-11-29) queda UNA cifra: «el límite más
+          apretado» decía lo gastado junto a tarjetas que dicen lo que queda, y
+          «la de siempre» ya la dice su tarjeta. */}
       <p className="accounts-linea">
         <span>
           <b>{resumen.conectadas}</b>{" "}
           {resumen.conectadas === 1 ? t("conectada") : t("conectadas")}
           <em>{resumen.programas === 1 ? t("de 1 instalado") : t("de {n} instalados", { n: resumen.programas })}</em>
         </span>
-        <span data-hot={resumen.peor != null && resumen.peor >= 80 ? "" : undefined}>
-          <b>{resumen.peor != null ? `${resumen.peor}%` : "—"}</b>{" "}
-          {t("el límite más apretado")}
-          <em>{resumen.peorCuenta || t("todavía preguntando…")}</em>
-        </span>
-        <span>
-          <b className="stream-hide">{resumen.porDefecto || "—"}</b>{" "}
-          {t("es la de siempre")}
-          <em>{t("con ella nacen las terminales nuevas")}</em>
-        </span>
       </p>
 
       {error && <p className="side-error">{error}</p>}
 
       <Secciones
-        memoria="adeorq-cuentas-seccion"
+        key={vueltaSecciones}
+        memoria={SECCION_KEY}
         secciones={[
           {
             id: "cuentas",
@@ -793,21 +840,31 @@ export default function AccountsView({
      usen hooks, que es el caso; `scripts/anidado-check.mjs` lo vigila y
      `scripts/remonte-check.tsx` mide el efecto con React de verdad. */
   function SeccionCuentas() {
+    const instalados = PROVIDERS.filter((p) => installed?.has(p.id));
+    // Conectado = alguna de sus cuentas ha contestado que sí. Es el único dato
+    // que decide si una fila merece nacer abierta: los CLIs que no publican
+    // nada no tienen nada que enseñar hasta que los abras.
+    const abiertoDe = (p: Provider) =>
+      abiertos ? abiertos.includes(p.id) : allOf(p).some((a) => info[a.id]?.ready);
+    // Las tarjetas primero y los cerrados detrás, en su propia línea: ordenado
+    // aquí y no con `order` de CSS, para que el tabulador recorra la pantalla
+    // en el mismo orden en que se ve.
+    const orden = [...instalados.filter(abiertoDe), ...instalados.filter((p) => !abiertoDe(p))];
+    const primerCerrado = orden.find((p) => !abiertoDe(p));
     return (
       <>
       {/* Envuelto para poder repartir los CLIs en columnas cuando hay pantalla
           de sobra: con seis instalados, uno debajo de otro obligaba a hacer
           scroll con media ventana vacía al lado. */}
       <div className="accounts-groups">
-      {PROVIDERS.filter((p) => installed?.has(p.id)).map((p) => {
-        // Conectado = alguna de sus cuentas ha contestado que sí. Es el único
-        // dato que decide si esta fila merece nacer abierta: los CLIs que no
-        // publican nada no tienen nada que enseñar hasta que los abras.
+      {orden.map((p) => {
         const conectado = allOf(p).some((a) => info[a.id]?.ready);
         const propias = accounts.filter((a) => a.provider === p.id).length;
-        const abierto = abiertos ? abiertos.includes(p.id) : conectado;
+        const abierto = abiertoDe(p);
         return (
-        <section key={p.id} className="account-group" data-abierto={abierto || undefined}>
+        <Fragment key={p.id}>
+        {p === primerCerrado && p !== orden[0] && <i className="accounts-salto" aria-hidden="true" />}
+        <section className="account-group" data-abierto={abierto || undefined}>
           {/* La cabecera ES el interruptor, no un título con un botón al lado:
               la fila entera se pulsa, que es lo que uno intenta hacer. */}
           <button
@@ -844,64 +901,57 @@ export default function AccountsView({
               </em>
             )}
             {/* Plegado, la fila tiene que decir por sí sola si hay algo dentro,
-                o abrirlos todos para mirar es exactamente lo que quitamos. */}
-            <span className="account-group-tras">
-              {conectado
-                ? propias > 0
-                  ? t("{n} cuentas", { n: propias + 1 })
-                  : t("conectada")
-                : t("sin conectar")}
-            </span>
+                o abrirlos todos para mirar es exactamente lo que quitamos.
+                Abierto ya lo dicen sus tarjetas. */}
+            {!abierto && (
+              <span className="account-group-tras">
+                {conectado
+                  ? propias > 0
+                    ? t("{n} cuentas", { n: propias + 1 })
+                    : t("conectada")
+                  : t("sin conectar")}
+              </span>
+            )}
           </button>
           <div className="panel-grid accounts-grid">
             {allOf(p).map((acc) => card(p, acc))}
 
-            {p.envVar &&
-              (adding === p.id ? (
-                <article className="panel-card account-card account-new">
-                  <input
-                    className="finder"
-                    autoFocus
-                    placeholder={t("Cómo la llamas (p. ej. Trabajo). Nunca tu correo.")}
-                    value={label}
-                    onChange={(e) => setLabel(e.currentTarget.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") add(p);
-                      else if (e.key === "Escape") setAdding(null);
-                    }}
-                  />
-                  <p className="account-empty">
-                    {t("Se crea una carpeta suya y se abre una terminal para que hagas el login. Tu cuenta de siempre no se toca.")}
-                  </p>
-                  <div className="account-actions">
-                    <button className="np-btn" disabled={!label.trim()} onClick={() => add(p)}>
-                      {t("Crear")}
-                    </button>
-                    <button className="mini" onClick={() => setAdding(null)}>
-                      {t("Cancelar")}
-                    </button>
-                  </div>
-                </article>
-              ) : (
-                <button
-                  className="panel-card account-add"
-                  onClick={() => {
-                    setLabel("");
-                    setAdding(p.id);
+            {/* La tarjeta de la cuenta nueva, al pulsar «Añadir cuenta» arriba. */}
+            {p.envVar && adding === p.id && (
+              <article className="panel-card account-card account-new">
+                <input
+                  className="finder"
+                  autoFocus
+                  placeholder={t("Cómo la llamas (p. ej. Trabajo). Nunca tu correo.")}
+                  value={label}
+                  onChange={(e) => setLabel(e.currentTarget.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") add(p);
+                    else if (e.key === "Escape") setAdding(null);
                   }}
-                >
-                  <span className="account-plus">+</span>
-                  {t("Añadir cuenta")}
-                </button>
-              ))}
+                />
+                <p className="account-empty">
+                  {t("Se crea una carpeta suya y se abre una terminal para que hagas el login. Tu cuenta de siempre no se toca.")}
+                </p>
+                <div className="account-actions">
+                  <button className="np-btn" disabled={!label.trim()} onClick={() => add(p)}>
+                    {t("Crear")}
+                  </button>
+                  <button className="mini" onClick={() => setAdding(null)}>
+                    {t("Cancelar")}
+                  </button>
+                </div>
+              </article>
+            )}
           </div>
         </section>
+        </Fragment>
         );
       })}
       </div>
       <p className="accounts-note">
         {t(
-          "Varias cuentas TUYAS, sin problema. Turnarte cuentas de otras personas para estirar los límites incumple los términos de Anthropic y lo que te juegas es el cierre de la cuenta.",
+          "Varias cuentas tuyas, sin problema. Turnarte cuentas de otras personas para estirar los límites incumple los términos de Anthropic y lo que te juegas es el cierre de la cuenta.",
         )}
       </p>
       </>

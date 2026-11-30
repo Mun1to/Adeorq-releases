@@ -1,5 +1,6 @@
 // La paleta: Ctrl+K, escribes, Enter. Qué entradas hay y cómo se filtran está
-// en `lib/paleta.ts`, con el porqué de que exista.
+// en `lib/paleta.ts`, con el porqué de que exista. También se abre con la lupa
+// de la barra de arriba (`LupaPaleta`, al final de este archivo).
 //
 // Tiene un segundo modo, el de Ctrl+P: abrir un archivo del proyecto escribiendo
 // parte de su nombre (`lib/abrirPorNombre.ts`). Es la misma caja y las mismas
@@ -15,6 +16,7 @@ import { buscarEnArchivos, listarNombres, type Hallazgo } from "../lib/archivos"
 import { abrirEnLinea } from "../lib/irALinea";
 import { useT } from "../lib/i18n";
 import Espera from "./Espera";
+import { SearchIcon } from "./Icons";
 import { entradasDeLaPaleta, filtrarPaleta, type Entrada } from "../lib/paleta";
 import { listProjects, type Project } from "../lib/pty";
 import { VISTAS, type View } from "../lib/vistas";
@@ -36,6 +38,9 @@ type Modo = "comandos" | "archivos" | "contenido";
 
 /** El respiro entre la última tecla y buscar: un `git grep` por letra sobra. */
 const RESPIRO_MS = 250;
+
+/** Lo que manda la lupa de la barra para abrir la paleta, que vive montada aparte. */
+const ABRIR_PALETA = "adeorq:abrir-paleta";
 
 export default function Paleta({ panes, delLienzo, irA, abrirProyecto, irATerminal, raiz, abrirArchivo }: Props) {
   const { t } = useT();
@@ -82,6 +87,20 @@ export default function Paleta({ panes, delLienzo, irA, abrirProyecto, irATermin
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  // La lupa abre lo mismo que Ctrl+K. No la cierra: abierta, la paleta tapa la
+  // barra, y pulsar fuera de la caja ya la cierra.
+  useEffect(() => {
+    const abrir = () => {
+      setAbierta((v) => {
+        if (!v) antes.current = document.activeElement as HTMLElement | null;
+        return true;
+      });
+      setModo("comandos");
+    };
+    window.addEventListener(ABRIR_PALETA, abrir);
+    return () => window.removeEventListener(ABRIR_PALETA, abrir);
   }, []);
 
   // Nace vacía cada vez, y pregunta por los proyectos al abrirse y no antes:
@@ -264,5 +283,32 @@ export default function Paleta({ panes, delLienzo, irA, abrirProyecto, irATermin
         <footer className="paleta-pie">{t("↑↓ para moverte · Enter para ir · Esc para cerrar")}</footer>
       </div>
     </div>
+  );
+}
+
+/**
+ * La puerta a la vista de la paleta, en la barra de arriba junto a los objetivos.
+ * Munir la abrió por casualidad con el atajo (2026-11-29: «esto de aquí no sabía
+ * que existía, quiero que añadas una lupa por aquí»): lo que solo se abre con una
+ * tecla, para quien no la sabe, no existe. Es el mismo botón que sus vecinos
+ * (`.tab` con su `.tab-icon`) y el atajo va en el globo.
+ */
+export function LupaPaleta() {
+  const { t } = useT();
+  return (
+    <button
+      className="tab"
+      data-abrir-paleta
+      data-tip={t("Buscar terminales, pestañas, proyectos y acciones (Ctrl+K)")}
+      aria-label={t("Buscar terminales, pestañas, proyectos y acciones")}
+      // Sin quedarse el foco al pulsarla: al cerrar, la paleta se lo devuelve a
+      // quien lo tenía (la terminal donde escribías), como hace con Ctrl+K.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => window.dispatchEvent(new CustomEvent(ABRIR_PALETA))}
+    >
+      <span className="tab-icon">
+        <SearchIcon size={17} />
+      </span>
+    </button>
   );
 }

@@ -110,7 +110,7 @@ megabytes, it starts instantly and the terminals are drawn with the graphics car
   <text x="550" y="206" font-size="11" fill="currentColor" fill-opacity="0.55">4</text>
 </svg>
 
-1. **The app bar**: Adeo, the seven tabs, your goals, the Pulse, the music, streaming mode and Adeo's orb.
+1. **The app bar**: Adeo, the seven tabs, the magnifier to search, your goals, the Pulse, the music, streaming mode and Adeo's orb.
 2. **Workspaces**: your projects and, inside them, their sessions.
 3. **The terminals**: each box is an agent or a console at work.
 4. **The strip on the right**: your usage, your skills, the project's files and a browser.
@@ -171,7 +171,8 @@ From left to right:
 | **Adeo, the mascot** | It is the notification bell and stands alone, without the app's name next to it. Its pose tells you the most urgent thing going on, in this order: it calls you if a terminal is waiting for you, is left in doubt if a decision is waiting for you, celebrates if someone finished without you having seen it, frets if a scheduled order has stopped, types if your agents are working, dances if music is playing, stays still if nothing is going on and sleeps if no terminal is open. If you click it, it hops, and on the third click in a row a heart comes out. The number it carries on top is the notices you have not seen. Clicking it opens **Notifications**, with which terminal it is, whether it "finished" or "is waiting for you" and how long ago; a row takes you to that terminal. **The list empties itself**: what was waiting for you goes when you answer it or close the terminal, and what finished goes when you close the list or enter that terminal. |
 | **The seven tabs** | Dashboard, Cockpit, Chat, Decisions, Canvas, Profile and Settings. If the window is narrow they shrink to the icon and the name shows when you hover. They are explained in [section 3](#3-the-seven-tabs). |
 | **A number on a tab** | On Cockpit and Canvas, how many terminals you have open there. On Decisions, how many things are your turn (in amber). |
-| **Today's goals** | An icon that opens a floating panel with what you want to get closed today. You can drag it wherever you like, fold it down to just the counter (for example 2/3) and close it with Esc. More in [section 13](#13-agenda). |
+| **The magnifier** | Opens the palette, the search box: you type and jump to a terminal, a tab or a project, or launch an action. It is the same as Ctrl+K, and its tooltip reminds you. The shortcuts, in [section 24](#24-keyboard-shortcuts). |
+| **Today's goals** | An icon that opens a floating panel with what you want to get closed today. You can drag it wherever you like, fold it down to just the counter (for example 2/3) and close it with Esc. It does not show up in the Agenda, because there you already have them in today's card, at the very top. More in [section 13](#13-agenda). |
 | **The Pulse** | A pill with three figures: what Adeorq and its agents use in CPU, in memory (RAM) and how many agents are alive (AG). It turns amber when Adeorq uses a quarter or more of the machine's CPU or memory, and red when the whole machine is at 90% or Adeorq alone goes over 50% CPU. A click opens **What Adeorq is using**, with the detail. It measures the whole tree of processes, not just the window. |
 | **The music strip** | Only appears if something is playing on the PC: title, artist, previous, pause and next. The volume stays in the system mixer. It is not there on Linux and Mac. |
 | **Streaming** | The shield for broadcasting, icon only. Ctrl+Shift+E turns it on. Details in [section 20](#20-streaming-mode). |
@@ -409,6 +410,10 @@ not show.
 Chat (in beta) has two tabs in its list on the left, **Adeo** and **Sessions**,
 and at the very bottom the account Adeo thinks with (its name and its plan): click
 it to pick another of your Claude accounts, which becomes the default one.
+
+When you come in, the centre is never empty: your latest conversation with Adeo opens,
+or a new one with its box if you do not have any yet. If Adeo is not available on your
+machine, your latest session opens.
 
 - **Adeo.** "Talk to Adeo" opens a chat with it: you
   tell it what you want, it splits it into jobs and opens a session for each one.
@@ -809,9 +814,10 @@ folder, it behaves like a clean installation: another login, other limits. That 
 what Adeorq does. Your usual account is never touched; the others live in a folder
 of their own inside Adeorq.
 
-The screen has a status line ("N connected of N installed", the tightest limit and
-which one is the usual one) and four sections: **Your accounts**, **API keys**,
-**Shortcuts** and **Not installed**.
+The screen has the **Add account** button on top, a status line ("N connected of N
+installed") and its sections: **Your accounts**, **On the web**,
+**API keys**, **Shortcuts** and **Not installed**. **On the web** only shows up if the
+agents' browser is on your machine.
 
 **Which programs it knows.** The catalogue has 11: Claude Code, Codex, Gemini CLI,
 GitHub Copilot, Grok, opencode, Antigravity, Cursor, Pi, Kiro CLI and Kimi Code.
@@ -836,17 +842,20 @@ of your own Claude account, sending you there would be sending you to the same
 used-up quota.
 
 **What you see on each card.** The name (the usual one carries the name of the
-program; the ones you add get a name of your own), the plan and whether it is the
-default. **Claude Code, Codex and GitHub Copilot** also show their session and week
-bars with their renewal time, and it comes free. The other programs do not publish
-your consumption on the machine, so the card says so instead of making up a bar.
-The ones that leave no trace when you sign in say "unknown".
+program; the ones you add get a name of your own, and next to it you see which
+program it belongs to, like "Work Claude Code"), the plan and whether it is the
+default. **Claude Code, Codex and GitHub Copilot** also show, for each limit (the
+session and the week), **what you have left** ("62% left") with its bar and when it
+resets, and it comes free. The other programs do not publish your consumption on the
+machine, so their card shows no figure instead of making one up. The ones that leave
+no trace when you sign in say "unknown".
 
 **What you can do.**
 
-- **Add account**: you give it a name (whatever you like, never your email, because
-  this screen can end up on a live stream), its folder is created and a terminal
-  opens where the program itself asks you to sign in.
+- **Add account**, on top: if you have more than one program that supports several,
+  it first asks you which. You give it a name (whatever you like, never your email,
+  because this screen can end up on a live stream), its folder is created and a
+  terminal opens where the program itself asks you to sign in.
 - **Make it the default**: new terminals of that program will be born with that
   account.
 - **Terminal with this one**: a session with a specific account, without changing
@@ -859,6 +868,16 @@ The ones that leave no trace when you sign in say "unknown".
   (opens a terminal with the install command) or **Open its site**.
 - **Shortcuts** chooses which programs show up as buttons when you hover over a
   project.
+
+**On the web.** The agents' browser is the separate Brave your agents browse with,
+and this section says which sites from a short list it is signed in to: **Signed
+in**, **Signed out** or **Unknown** (some sites do not let you see it from outside).
+**Add** opens that site in that browser so you sign in yourself: the password and the
+codes are typed by you, never by an agent. **Remove** signs it out by deleting that
+site's cookies, and asks first. LinkedIn, Stripe and banks are blocked: they cannot
+be added and, if they are signed in, the section asks you to remove them. The sites
+where an agent can change something live (GitHub, Cloudflare, Supabase and Resend)
+carry a warning.
 
 **The account is decided when the terminal is opened and no longer changes**,
 because the program reads its folder only once, at startup. When a terminal does not
@@ -925,17 +944,19 @@ terminal. The card does both things by itself.
 ## 13. Agenda
 
 Inside the Profile. What is coming at you, what you thought of and what is due. The
-front page brings today's date, five figures that open their screen (sessions waiting
-for you, proposals from your agents, open goals, live ideas and scheduled orders) and
-a calendar of the month that marks on each day how many goals you did.
+front page is a card with today's date, five figures that open their screen
+(sessions waiting for you, proposals from your agents, open goals, live ideas and
+scheduled orders) and today's goals inside it, with what you have done as a figure
+("1/4 done today"). Below it comes the calendar of the month, which marks on each day
+how many goals you did.
 
 - **Today's goals**: which two or three things you want to get closed today. They
   belong to no project: they are yours and the day's. They are ticked with a click on
   the whole row and are saved as one text file per day, so **an agent can tick them
   off** when it finishes what you asked. When the day changes an empty list is born
   and, if you left something unticked, **Bring over the one you left yesterday**
-  appears. The icon in the top bar opens them as a floating panel from any tab, with a
-  slider for how much it covers of what is behind it.
+  appears. The icon in the top bar opens them as a floating panel from any other tab,
+  with a slider for how much it covers of what is behind it.
 - **Your sessions**: all of them sorted by who is waiting for you, with **Resume this
   session here**. If you have chosen a local model in Settings, each one carries a line
   about what it needs from you.
@@ -1015,6 +1036,11 @@ this works.
 Inside the Profile. The house cheat sheet: **65 commands** (52 from Claude Code and
 13 from Antigravity) plus your skills (those in `~/.claude/skills`, those of your
 claude.ai account and those of plugins).
+
+The Claude Code ones come in cards by what they are for: **Model and context**, **The
+conversation**, **Rules, account and permissions**, **Agents, skills and MCP**,
+**Review the code**, **Pull requests and branches**, **In the background**, **Research
+and think**, **Copy and measure** and **Setup and session**.
 
 - **Search box**: search by what you want to do, not by what it is called. Type
   "undo", "quota", "context" or "security".
@@ -1608,7 +1634,7 @@ the shortcuts written out.
 
 | Shortcut | What it does |
 |---|---|
-| Ctrl+K | The palette: type and go to any tab (also the ones you removed from the header), open terminal or project, or launch any of the shortcuts below. It searches without accents and with the words in any order. It also works inside a terminal |
+| Ctrl+K | The palette: type and go to any tab (also the ones you removed from the header), open terminal or project, or launch any of the shortcuts below. It searches without accents and with the words in any order. It also works inside a terminal, and the magnifier in the top bar opens it too |
 | Ctrl+P | Open a file of the project in front of you by typing part of its name. Inside a terminal that key belongs to the program: you get there through Ctrl+K, "Open a file by its name" |
 | Ctrl+Shift+T | New terminal (in the folder of the active one) |
 | Ctrl+Shift+→ | Split the active terminal to the right |

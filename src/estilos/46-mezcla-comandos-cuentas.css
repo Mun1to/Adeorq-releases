@@ -1,0 +1,1031 @@
+/* ==========================================================================
+   «La mezcla» (2026-11-29): lo que Munir eligió pantalla por pantalla en el
+   probador, de seis direcciones, y que se montó tal cual en la app.
+   - Comandos y Cuentas: «Tarjetas de cristal» (5) tal cual.
+   - Agenda: la tarjeta «Hoy» de la 5, y el mes con las casillas de cristal
+     de «Lista en tarjetas» (4).
+   - Decisiones: la de la 4: la lista en su tarjeta y la pregunta en otra,
+     con las opciones dentro en filas, o en tres columnas cuando llevan foto.
+   - Chat: el de «Lista de cristal» (3): la lista, la conversación y las
+     skills sobre la misma hoja de cristal, la lista con un punto más.
+   Todo con las mismas piezas: el cristal de la casa (el tono del panel que
+   se abre con «cuánto se ve», `--glass-blur` y su filo de luz), con el
+   desenfoque UNA vez por tarjeta, o por hoja en el Chat, y nunca cristal
+   sobre cristal. Sin velo encima de toda la foto: entre tarjeta y tarjeta se
+   ve su foto tal cual, y lo que va suelto encima lleva su degradado detrás.
+
+   Una sola familia de piezas para Comandos, Cuentas, Decisiones, Chat y la
+   Agenda:
+   - la TARJETA: de cristal, borde de 2 px, esquina poco redonda, sin
+     sombra. Solo para lo que es contenido de verdad, UNA por bloque y nunca
+     una por línea, y ninguna caja dentro de otra. Dentro, jerarquía fuerte:
+     el nombre, el dato grande, la frase, un botón relleno y lo demás detrás.
+   - la CIFRA: el número grande con su etiqueta debajo, sin caja.
+   - los BOTONES en tres escalones: relleno, contorno de 2 px y texto.
+   - las PESTAÑAS y los filtros en texto, con la raya de 3 px bajo la activa.
+   - la FILA de una lista: texto suelto, sin caja ni raya entre filas; la
+     elegida, en negrita con su raya a la izquierda.
+   Todo cuelga de las cinco pantallas: el resto de la app no cambia.
+   ========================================================================== */
+
+/* ── 0. Las fichas ─────────────────────────────────────────────────────── */
+:root {
+  /* El cristal: el tono del panel del tema, abierto como se abren las
+     terminales con su foto (`--pane-abre`, el mando «cuánto se ve»), y nunca
+     por debajo del 46 %, para que la letra siga mandando. */
+  --tj-cristal: color-mix(in srgb, var(--panel-solid) max(46%, calc(var(--pane-abre, 1) * 64%)), transparent);
+  --tj-tarjeta: var(--tj-cristal);
+  /* El mismo cristal, en hoja (el Chat entero: más abierto, porque es toda
+     la pantalla) y el punto más que lleva encima una columna de lista o un
+     campo: solo tono, sin otro desenfoque. */
+  --tj-cristal-hoja: color-mix(in srgb, var(--panel-solid) max(36%, calc(var(--pane-abre, 1) * 50%)), transparent);
+  --tj-cristal-mas: color-mix(in srgb, var(--panel-solid) 38%, transparent);
+  --tj-campo: color-mix(in srgb, var(--panel-solid) 55%, transparent);
+  /* Las casillas de los días: un punto más claras que su tarjeta. */
+  --tj-casilla: color-mix(in srgb, var(--c3-luz) 6%, transparent);
+  --tj-casilla-2: color-mix(in srgb, var(--c3-luz) 12%, transparent);
+  /* La letra que va suelta encima de la foto: una sombra ceñida, sin borrón
+     alrededor de cada letra; el contraste que falta lo da un degradado suave
+     detrás de la cabecera (`--tj-degradado`), no una caja. */
+  --tj-halo:
+    0 1px 2px color-mix(in srgb, var(--c3-velo) 80%, transparent),
+    0 0 1px color-mix(in srgb, var(--c3-velo) 60%, transparent);
+  --tj-degradado:
+    linear-gradient(180deg, color-mix(in srgb, var(--c3-velo) 62%, transparent) 0, color-mix(in srgb, var(--c3-velo) 36%, transparent) 220px, transparent 380px),
+    linear-gradient(0deg, color-mix(in srgb, var(--c3-velo) 50%, transparent) 0, transparent 300px);
+  --tj-suelta: color-mix(in srgb, var(--text) 88%, transparent);
+  --tj-linea: color-mix(in srgb, var(--text) 30%, var(--panel-solid));
+  --tj-linea-fuerte: color-mix(in srgb, var(--text) 62%, var(--panel-solid));
+  --tj-r: var(--r-btn, 6px);
+  --tj-r-btn: var(--r-chico, 4px);
+  --tj-gris: var(--c3-gris);
+  --tj-lleno: var(--c3-blanco);
+  --tj-lleno-2: var(--c3-blanco-2);
+  --tj-sobre-lleno: var(--c3-sobre-blanco);
+  --tj-fila: color-mix(in srgb, var(--text) 8%, transparent);
+  --tj-raya: var(--accent);
+  --tj-mono: "Cascadia Mono", Consolas, monospace;
+}
+
+/* En claro, las casillas de los días se aclaran con el velo blanco en vez
+   de oscurecerse (en claro `--c3-luz` es la letra, oscura). */
+:root[data-claro] {
+  --tj-casilla: color-mix(in srgb, var(--c3-velo) 45%, transparent);
+  --tj-casilla-2: color-mix(in srgb, var(--c3-velo) 75%, transparent);
+}
+
+/* ── 1. Su foto, sin velo: lo suelto lleva el halo de la casa ──────────── */
+:root .app > .perfil-volver:has(+ :is(.panel.commands, .panel.accounts, .panel.agenda)) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c3-velo) 62%, transparent), color-mix(in srgb, var(--c3-velo) 62%, transparent));
+  backdrop-filter: none;
+  text-shadow: var(--tj-halo);
+}
+
+:root .app > :is(.panel.commands, .panel.accounts, .panel.agenda) {
+  background: var(--tj-degradado);
+  backdrop-filter: none;
+  text-shadow: var(--tj-halo);
+}
+
+/* Fuera el desenfoque que cada cifra y cada caja de dentro traían por su
+   cuenta (se veía como un recuadro): el cristal lo ponen las tarjetas, al
+   final de la hoja, una vez cada una. */
+:where(:root .app > :is(.panel.commands, .panel.accounts, .panel.agenda), :root .app .dec .dec-cuerpo, :root .app .chat-view) *:not(.modal-overlay, .chat-menu, .chat-cuentas) {
+  backdrop-filter: none;
+}
+
+/* ── 2. La cabecera de pantalla: el título y sus botones, sin frase ────── */
+:root .app > :is(.panel.commands, .panel.accounts) > .panel-hero {
+  margin: 0 0 18px;
+}
+
+:root .app > :is(.panel.commands, .panel.accounts) > .panel-hero h1 {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  color: var(--text);
+}
+
+/* ── 3. Los botones en tres escalones ──────────────────────────────────── */
+/* El principal: relleno, sin filo ni brillo. */
+:root .app :is(.panel.accounts, .panel.agenda, .chat-view, .dec) .np-btn:not(.ghost):not(.modal-danger) {
+  min-height: 38px;
+  padding: 8px 18px;
+  border: 2px solid var(--tj-lleno);
+  border-radius: var(--tj-r-btn);
+  background: var(--tj-lleno);
+  color: var(--tj-sobre-lleno);
+  font-size: 15px;
+  font-weight: 650;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+:root .app :is(.panel.accounts, .panel.agenda, .chat-view, .dec) .np-btn:not(.ghost):not(.modal-danger):not(:disabled):hover {
+  background: var(--tj-lleno-2);
+  border-color: var(--tj-lleno-2);
+  transform: none;
+  box-shadow: none;
+}
+
+/* El segundo: contorno de 2 px, sin relleno. */
+:root .app :is(.panel.accounts, .panel.agenda, .chat-view, .dec) .mini:not(.icono) {
+  min-height: 38px;
+  padding: 7px 16px;
+  border: 2px solid var(--tj-linea-fuerte);
+  border-radius: var(--tj-r-btn);
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+:root .app :is(.panel.accounts, .panel.agenda, .chat-view, .dec) .mini:not(.icono):not(:disabled):hover {
+  border-color: var(--text);
+  background: var(--tj-fila);
+  transform: none;
+  box-shadow: none;
+}
+
+/* El tercero: texto, en la tinta de siempre, sin caja. */
+:root .app .panel.accounts .account-card .account-actions > .mini:nth-child(n + 2),
+:root .app .panel.accounts .account-add,
+:root .app .dec .dec-pie-botones > .mini:first-child,
+:root .app .dec .dec-acciones > .mini {
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--tj-r-btn);
+  background: transparent;
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+:root .app .panel.accounts .account-card .account-actions > .mini:nth-child(n + 2):hover,
+:root .app .panel.accounts .account-add:hover,
+:root .app .dec .dec-pie-botones > .mini:first-child:hover,
+:root .app .dec .dec-acciones > .mini:hover {
+  background: var(--tj-fila);
+  border: 0;
+}
+
+/* ── 4. Las pestañas y los filtros: texto con la raya de 3 px ──────────── */
+:root .app .panel.commands .chip-row > .choice,
+:root .app .panel.accounts .set-tab,
+:root .app .chat-view .chat-pestana,
+:root .app .chat-view .cj-pestana,
+:root .app .panel.agenda.ag-marco .ag-rail > .ag-proyecto {
+  position: relative;
+  min-height: 40px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tj-gris);
+  font-size: 16px;
+  font-weight: 650;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+:root .app .panel.commands .chip-row > .choice:is([data-on="true"], :hover),
+:root .app .panel.accounts .set-tab:is([data-on], :hover),
+:root .app .chat-view .chat-pestana:is([data-on="true"], :hover),
+:root .app .chat-view .cj-pestana:is([data-on="true"], :hover),
+:root .app .panel.agenda.ag-marco .ag-rail > .ag-proyecto:is([data-active="true"], :hover) {
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  transform: none;
+}
+
+:root .app .panel.commands .chip-row > .choice[data-on="true"],
+:root .app .panel.accounts .set-tab[data-on],
+:root .app .chat-view .chat-pestana[data-on="true"],
+:root .app .chat-view .cj-pestana[data-on="true"],
+:root .app .panel.agenda.ag-marco .ag-rail > .ag-proyecto[data-active="true"] {
+  box-shadow: inset 0 -3px 0 var(--tj-raya);
+}
+
+/* Fuera las rayas y pastillas que cada pestaña traía por su cuenta. */
+:root .app .panel.commands .chip-row > .choice::before,
+:root .app .panel.commands .chip-row > .choice::after,
+:root .app .panel.accounts .set-tab::before,
+:root .app .chat-view .chat-pestana::before,
+:root .app .chat-view .chat-pestana::after,
+:root .app .chat-view .cj-pestana::before,
+:root .app .chat-view .cj-pestana::after {
+  display: none;
+}
+
+:root .app .chat-view .chat-pestana[data-on="true"],
+:root .app .chat-view .cj-pestana[data-on="true"] {
+  color: var(--text);
+}
+
+/* ── 5. Los campos: borde de 2 px, del alto de un botón ────────────────── */
+:root .app :is(.panel.commands, .chat-view) .finder,
+:root .app .dec .dec-libre {
+  min-height: 40px;
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r-btn);
+  background: var(--tj-tarjeta);
+  color: var(--text);
+  font-size: 15px;
+  box-shadow: none;
+}
+
+:root .app :is(.panel.commands, .chat-view) .finder:focus,
+:root .app .dec .dec-libre:focus {
+  border-color: var(--tj-raya);
+  outline: none;
+}
+
+/* ==========================================================================
+   COMANDOS: una tarjeta por grupo de uso, con sus comandos como líneas,
+   en columnas que llenan el ancho (una columna más corta nunca deja una
+   fila coja). Lo más usado, arriba a la izquierda.
+   ========================================================================== */
+:root .app .panel.commands {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  column-gap: 24px;
+  padding: 28px 48px 40px;
+}
+
+:root .app .panel.commands > .panel-hero {
+  grid-column: 1;
+  margin: 0;
+}
+
+:root .app .panel.commands > .cmd-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  margin: 18px 0 22px;
+}
+
+:root .app .panel.commands .cmd-search {
+  width: 420px;
+  flex: none;
+}
+
+:root .app .panel.commands .chip-row {
+  gap: 24px;
+}
+
+/* Las columnas. La rejilla lleva su altura natural y rueda el panel: un
+   contenedor de columnas con el alto fijado se desborda de lado. */
+:root .app .panel.commands > .cmd-sections {
+  grid-column: 1 / -1;
+  display: block;
+  flex: none;
+  overflow: visible;
+  padding: 0;
+  column-width: 380px;
+  column-gap: 18px;
+}
+
+/* Cada grupo de uso de Claude (su `grupo` en `lib/commands.ts`), Antigravity y
+   tus skills: una tarjeta, un elemento cada una, con su nombre arriba y sus
+   comandos como líneas. El cristal, una vez por tarjeta, al final de la hoja. */
+:root .app .panel.commands .cmd-section {
+  display: block;
+  margin: 0 0 18px;
+  padding: 16px 20px 12px;
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r);
+  background: var(--tj-tarjeta);
+  break-inside: avoid;
+}
+
+/* La cabeza de la tarjeta: el nombre del grupo. */
+:root .app .panel.commands .cmd-section-title {
+  display: block;
+  margin: 0;
+  padding: 0 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+:root .app .panel.commands .cmd-section-count {
+  margin-left: 8px;
+  color: var(--tj-gris);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+:root .app .panel.commands .cmd-grid {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* Cada comando, una línea de la tarjeta: el nombre y lo que hace al lado. */
+:root .app .panel.commands .cmd-card {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 14px;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--tj-r-btn);
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  opacity: 1;
+  transform: none;
+}
+
+:root .app .panel.commands .cmd-card:hover:not(:disabled) {
+  background: var(--tj-fila);
+  transform: none;
+}
+
+:root .app .panel.commands .cmd-card:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+:root .app .panel.commands .cmd-card[data-sent="true"] {
+  background: color-mix(in srgb, var(--tj-raya) 18%, transparent);
+}
+
+:root .app .panel.commands .cmd-name {
+  font-family: var(--tj-mono);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:root .app .panel.commands .cmd-card[data-tool="agy"] {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 2px;
+}
+
+:root .app .panel.commands .cmd-card .cmd-desc {
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: var(--text);
+  opacity: 1;
+}
+
+/* Una sola tarjeta (buscando, o con un filtro que deja una): a todo el ancho,
+   con las líneas en columnas dentro, en vez de una tarjeta estrecha a la
+   izquierda y el resto vacío. */
+:root .app .panel.commands > .cmd-sections:not(:has(.cmd-section + .cmd-section)) {
+  column-width: auto;
+}
+
+:root .app .panel.commands > .cmd-sections:not(:has(.cmd-section + .cmd-section)) .cmd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  column-gap: 36px;
+}
+
+:root .app .panel.commands > .cmd-sections:not(:has(.cmd-section + .cmd-section)) .cmd-card {
+  width: auto;
+}
+
+/* ==========================================================================
+   CUENTAS: una tarjeta por cuenta, con lo que queda en grande, el plan en
+   una palabra y un botón relleno. Las cuentas de todos los programas en una
+   rejilla que llena el ancho; lo que no está conectado, en una línea al final.
+   ========================================================================== */
+:root .app .panel.accounts {
+  padding: 28px 48px 40px;
+}
+
+:root .app .panel.accounts > .accounts-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+:root .app .panel.accounts > .accounts-hero > div:first-child {
+  flex: 1;
+}
+
+/* «Cerrar todas», el tercer escalón: texto. */
+:root .app .panel.accounts .accounts-hero-btns > .mini:not(.icono) {
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+}
+
+:root .app .panel.accounts .accounts-hero-btns > .mini:not(.icono):hover {
+  border: 0;
+  background: var(--tj-fila);
+}
+
+/* La cifra de arriba: el número grande con su etiqueta debajo, sin caja. Una
+   sola (el componente ya no pinta «el límite más apretado» ni «la de
+   siempre», que dicen las tarjetas). */
+:root .app .panel.accounts > .accounts-linea {
+  display: flex;
+  gap: 56px;
+  margin: 0 0 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+:root .app .panel.accounts > .accounts-linea > span {
+  display: grid;
+  justify-items: start;
+  row-gap: 2px;
+}
+
+:root .app .panel.accounts > .accounts-linea b {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+:root .app .panel.accounts > .accounts-linea em {
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--tj-gris);
+}
+
+/* Las secciones, como pestañas encima y no como un índice en su caja. */
+:root .app .panel.accounts .set-marco {
+  display: block;
+  width: auto;
+  max-width: none;
+}
+
+:root .app .panel.accounts .set-nav {
+  position: static;
+  display: flex;
+  flex-direction: row;
+  gap: 28px;
+  width: auto;
+  margin: 0 0 22px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid var(--tj-linea);
+  border-radius: 0;
+  background: none;
+  backdrop-filter: none;
+}
+
+:root .app .panel.accounts .set-tab {
+  width: auto;
+  gap: 8px;
+  margin-bottom: -2px;
+}
+
+:root .app .panel.accounts .set-tab > svg {
+  display: none;
+}
+
+:root .app .panel.accounts .set-tab-badge {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  color: var(--tj-gris);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+:root .app .panel.accounts .set-hoja {
+  display: block;
+  width: auto;
+  max-width: none;
+}
+
+/* La rejilla: los grupos abiertos, de tres en tres tarjetas por fila, y los
+   que no están conectados en una línea al final. Ninguna fila queda coja:
+   lo que sobra en una fila se reparte el ancho. */
+:root .app .panel.accounts .accounts-groups {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+/* Lo que no está conectado va en su propia línea, después de las tarjetas:
+   el JSX los ordena y pone este salto entre unas y otros. */
+:root .app .panel.accounts .accounts-groups > .accounts-salto {
+  flex: 0 0 100%;
+  height: 0;
+}
+
+:root .app .panel.accounts .account-group {
+  position: static;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* Tres tarjetas por fila: cada una ocupa más de la cuarta parte, así que en
+   una fila caben tres y no cuatro, y la que se queda sola se estira. Un
+   programa con dos cuentas ocupa dos. */
+:root .app .panel.accounts .account-group[data-abierto] {
+  flex: 1 1 0;
+  min-width: calc(25% + 1px);
+}
+
+:root .app .panel.accounts .account-group[data-abierto]:has(.account-card ~ .account-card) {
+  flex: 2 1 18px;
+  min-width: calc(50% + 2px);
+}
+
+/* El nombre del programa ya lo lleva su tarjeta: el título de encima sobra. */
+:root .app .panel.accounts .account-group[data-abierto] > .account-group-title {
+  display: none;
+}
+
+:root .app .panel.accounts .account-group-title {
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+:root .app .panel.accounts .account-group-title:hover {
+  background: none;
+  box-shadow: none;
+}
+
+:root .app .panel.accounts .account-group[data-abierto] .account-group-title > svg:first-child,
+:root .app .panel.accounts .account-note {
+  display: none;
+}
+
+/* Lo que no está conectado: su nombre suelto, en una línea al final. */
+:root .app .panel.accounts .account-group:not([data-abierto]) {
+  flex: 0 0 auto;
+}
+
+:root .app .panel.accounts .account-group:not([data-abierto]) .account-group-title {
+  min-height: 32px;
+  font-size: 15px;
+  font-weight: 600;
+  gap: 8px;
+}
+
+:root .app .panel.accounts .account-group:not([data-abierto]) .account-group-tras {
+  margin-left: 0;
+  color: var(--tj-gris);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+:root .app .panel.accounts .account-group:not([data-abierto]) .account-group-title > svg:first-child {
+  display: none;
+}
+
+/* Sin la raya fina entre programas: los separa el hueco. */
+:root .app .panel.accounts .accounts-groups > .account-group::before {
+  display: none;
+}
+
+/* Las tarjetas de un programa, una al lado de otra, y a la misma altura. */
+:root .app .panel.accounts .account-group[data-abierto] > .accounts-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-template-columns: none;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+}
+
+/* «Añadir cuenta» no ocupa una tarjeta de relleno: es UN botón en la
+   cabecera, junto a «Cerrar todas», con contorno. Si hay más de un programa
+   que admite varias cuentas, abre debajo la lista para elegir cuál. */
+:root .app .panel.accounts .account-alta {
+  position: relative;
+}
+
+:root .app .panel.accounts .account-alta > .mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px 6px 12px;
+}
+
+:root .app .panel.accounts .account-plus {
+  font-size: 18px;
+  line-height: 1;
+}
+
+:root .app .panel.accounts .account-alta-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  gap: 2px;
+  min-width: 230px;
+  padding: 6px;
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r);
+  background: var(--popover);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--sombra-2);
+  text-shadow: none;
+}
+
+:root .app .panel.accounts .account-alta-op {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r-chico);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+:root .app .panel.accounts .account-alta-op:is(:hover, :focus-visible) {
+  background: var(--tj-fila);
+}
+
+/* La tarjeta de una cuenta. */
+:root .app .panel.accounts .account-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "top chips"
+    "datos datos"
+    "acciones acciones";
+  align-content: start;
+  align-self: stretch;
+  row-gap: 18px;
+  min-height: 0;
+  padding: 20px 22px 18px;
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r);
+  background: var(--tj-tarjeta);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+:root .app .panel.accounts .account-card[data-default="true"] {
+  border-color: var(--tj-linea-fuerte);
+}
+
+:root .app .panel.accounts .account-top {
+  grid-area: top;
+  align-self: center;
+}
+
+:root .app .panel.accounts .account-name {
+  flex: 0 1 auto;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* De qué programa es una cuenta tuya, en la letra de su etiqueta. */
+:root .app .panel.accounts .account-prog {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tj-gris);
+}
+
+/* El plan en una palabra, y «por defecto» suelto, sin chapas. */
+:root .app .panel.accounts .account-chips {
+  grid-area: chips;
+  position: static;
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 14px;
+  width: auto;
+  height: auto;
+  align-self: center;
+}
+
+:root .app .panel.accounts .account-chips > span {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+:root .app .panel.accounts .account-plan {
+  color: var(--text);
+  text-transform: capitalize;
+}
+
+:root .app .panel.accounts .account-chips > .account-plan {
+  text-transform: capitalize;
+}
+
+:root .app .panel.accounts .account-badge {
+  color: var(--tj-raya);
+}
+
+/* «Conectada» es el estado normal y el componente no lo pinta: se dice lo que
+   no lo es. */
+:root .app .panel.accounts .account-chips > .account-state[data-off="true"] {
+  color: var(--wait);
+}
+
+:root .app .panel.accounts .account-card > .account-empty {
+  grid-area: datos;
+  margin: 0;
+  font-size: 15px;
+  color: var(--text);
+}
+
+/* Lo que queda de cada límite: la cifra grande y su etiqueta debajo, en vez
+   de barras de ocho píxeles. */
+:root .app .panel.accounts .account-limits {
+  grid-area: datos;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+:root .app .panel.accounts .acc-uso {
+  display: grid;
+  grid-template-columns: none;
+  grid-template-areas:
+    "n"
+    "que"
+    "cuando";
+  justify-items: start;
+  align-content: start;
+  row-gap: 3px;
+}
+
+:root .app .panel.accounts .acc-uso-barra {
+  display: none;
+}
+
+/* Lo que queda lo calcula el componente («62 % libre»): la cifra grande y la
+   palabra a su lado, en la misma línea. */
+:root .app .panel.accounts .acc-uso > strong {
+  grid-area: n;
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+:root .app .panel.accounts .acc-uso-libre {
+  margin-left: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--tj-gris);
+}
+
+:root .app .panel.accounts .acc-uso > strong[data-hot="true"] {
+  color: var(--wait);
+}
+
+:root .app .panel.accounts .acc-uso-que {
+  grid-area: que;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text);
+  white-space: normal;
+}
+
+:root .app .panel.accounts .acc-uso-cuando {
+  grid-area: cuando;
+  font-size: 14px;
+  color: var(--tj-gris);
+  white-space: normal;
+}
+
+/* A 1440 la tarjeta mide un tercio menos: la cifra baja un escalón para que
+   tres límites quepan en su fila sin tocarse. */
+@media (max-width: 1699px) {
+  :root .app .panel.accounts .account-limits {
+    gap: 12px;
+  }
+
+  :root .app .panel.accounts .acc-uso > strong {
+    font-size: 31px;
+  }
+
+  :root .app .panel.accounts .acc-uso-libre {
+    margin-left: 4px;
+    font-size: 13px;
+  }
+
+  :root .app .panel.accounts .account-card .account-actions > .mini:nth-child(n + 2) {
+    padding: 6px 6px;
+    font-size: 14px;
+  }
+}
+
+:root .app .panel.accounts .account-limits > .account-empty {
+  grid-column: 1 / -1;
+  font-size: 15px;
+  color: var(--text);
+}
+
+:root .app .panel.accounts .account-card > .account-actions {
+  grid-area: acciones;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 6px;
+}
+
+:root .app .panel.accounts .account-card .account-actions > :first-child {
+  margin-right: 6px;
+}
+
+/* Una acción principal por pantalla: la cuenta por defecto lleva «Terminal
+   con esta» relleno (`np-btn`, lo pone el componente); en las demás va con
+   contorno, y «Usar por defecto» y lo demás, en texto. */
+:root .app .panel.accounts .account-card .account-actions > .mini:first-child {
+  min-height: 38px;
+  padding: 7px 16px;
+  border: 2px solid var(--tj-linea-fuerte);
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+:root .app .panel.accounts .account-card .account-actions > .mini:first-child:hover {
+  border-color: var(--text);
+  background: var(--tj-fila);
+}
+
+:root .app .panel.accounts .account-card .account-actions > .menu-warn {
+  color: var(--mal);
+}
+
+/* La nota del final, suelta y en tinta entera. */
+:root .app .panel.accounts .accounts-note {
+  max-width: 78ch;
+  margin: 26px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 14.5px;
+}
+
+/* Las otras secciones (Claves, Atajos, No instalados, En la web): sus
+   tarjetas con la misma pieza. */
+:root .app .panel.accounts .set-hoja > .panel-card,
+:root .app .panel.accounts .set-hoja .panel-card:not(.account-card):not(.account-add) {
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r);
+  background: var(--tj-tarjeta);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+:root .app .panel.accounts .accounts-faltan .accounts-grid {
+  display: grid;
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 18px;
+  margin: 0;
+}
+
+/* Lo que no está instalado se lee igual que lo demás: sin apagar. */
+:root .app .panel.accounts .account-missing {
+  opacity: 1;
+}
+
+/* Sin chapas: la orden de instalar y el final de una clave, en su letra y
+   sueltos. */
+:root .app .panel.accounts .account-missing code,
+:root .app .panel.accounts .set-hoja .account-badge:not(.account-chips > *) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+}
+
+/* En la web: sus cifras sueltas, y una tarjeta por grupo (Cuentas, Webs en
+   vivo, Bloqueadas), dos por fila. */
+:root .app .panel.accounts .cweb > .accounts-linea {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 56px;
+  margin: 0 0 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+:root .app .panel.accounts .cweb > .accounts-linea > span {
+  display: grid;
+  justify-items: start;
+  row-gap: 2px;
+}
+
+:root .app .panel.accounts .cweb > .accounts-linea b {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+:root .app .panel.accounts .cweb > .accounts-linea em {
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--tj-gris);
+}
+
+:root .app .panel.accounts .cweb-lista {
+  padding: 0;
+}
+
+:root .app .panel.accounts .cweb-lista::after {
+  display: none;
+}
+
+:root .app .panel.accounts .cweb-grupo {
+  flex: 1 1 0;
+  min-width: calc(34% + 1px);
+  margin: 0;
+  padding: 18px 20px 14px;
+  border: 2px solid var(--tj-linea);
+  border-radius: var(--tj-r);
+  background: var(--tj-tarjeta);
+}
+
+:root .app .panel.accounts .cweb-grupo + .cweb-grupo {
+  margin-top: 0;
+}
+
+:root .app .panel.accounts .cweb-titulo {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+:root .app .panel.accounts .cweb-nota {
+  margin: 0 0 18px;
+}

@@ -473,7 +473,8 @@
     <section id="chat">
       <h2 data-i18n="guia.chat.h">El Chat<a class="doc-ancla" href="#chat" aria-label="Enlace a esta sección">#</a></h2>
       <p data-i18n="guia.chat.p">
-        Una pestaña, en beta, para trabajar hablando en vez de entre terminales. Tiene dos partes.
+        Una pestaña, en beta, para trabajar hablando en vez de entre terminales. Al entrar se abre
+        tu última conversación con Adeo, o una nueva si aún no tienes ninguna. Tiene dos partes.
       </p>
       <ul class="doc-lista">
         <li data-i18n-html="guia.chat.l1">
@@ -610,7 +611,11 @@
         bloque lee de donde esa cosa ya vive, sin guardar una segunda copia de nada.
       </p>
       <ul class="doc-lista">
-        <li data-i18n-html="guia.agenda.l1"><b>Hoy</b>: tus objetivos del día y todas tus sesiones, lo que te espera primero.</li>
+        <li data-i18n-html="guia.agenda.l1">
+          <b>Hoy</b>: arriba, una tarjeta con la fecha, cinco cifras de lo que te espera y tus
+          objetivos del día dentro, y debajo el mes, que marca cuántos hiciste cada día. Más
+          abajo, todas tus sesiones, lo que te espera primero.
+        </li>
         <li data-i18n-html="guia.agenda.l2">
           <b>Calendario</b>: lo que tiene fecha porque la pone otro. Cada cosa avisa con la
           antelación que tú le pusiste, no con un umbral fijo.
@@ -649,7 +654,7 @@
       </p>
       <p data-i18n-html="guia.obj.p2">
         Están en la Agenda, y también en un <b>panel flotante</b> que se abre desde el icono de
-        diana de la barra superior y se queda sobre la pantalla en la que estés. Lo puedes
+        diana de la barra superior y se queda sobre cualquier otra pantalla en la que estés. Lo puedes
         arrastrar por su barra de título hasta donde te convenga, plegarlo para que ocupe sólo
         una línea con el contador a la vista, o devolverlo a su esquina.
       </p>
@@ -712,17 +717,23 @@
 
       <figure class="doc-figura">
         <img src="assets/screens/es/accounts.png" data-captura="accounts" width="1920" height="1080" loading="lazy" decoding="async"
-             alt="La pantalla de Cuentas: cuántas hay conectadas, cuál es el límite más apretado y cuál es la predeterminada">
+             alt="La pantalla de Cuentas: cuántas hay conectadas y, en cada tarjeta, lo que queda libre de cada límite">
         <figcaption data-i18n="guia.cuentas.pie">
-          Cuentas. Arriba, cuánto queda del límite más apretado y cuál manda por defecto.
+          Cuentas. Cada tarjeta dice lo que te queda libre de cada límite y cuándo vuelve.
         </figcaption>
       </figure>
       <ul class="doc-lista">
         <li data-i18n-html="guia.cuentas.l1">
-          <b>Tus cuentas</b>: una tarjeta por programa instalado, diciendo si está conectada.
-          Claude Code, Codex y GitHub Copilot enseñan además sus barras de sesión y de semana,
-          con la hora a la que se renuevan, y sale gratis; los demás programas no publican tu
-          consumo en el equipo, y la tarjeta lo dice en vez de inventarse una barra.
+          <b>Tus cuentas</b>: una tarjeta por programa instalado, diciendo si está conectada, y
+          arriba <b>Añadir cuenta</b>, que te pregunta de qué programa si hay más de uno que admite
+          varias. Claude Code, Codex y GitHub Copilot enseñan además lo que te queda libre de su
+          sesión y de su semana («62 % libre») y cuándo vuelve, y sale gratis; los demás programas
+          no publican tu consumo en el equipo, y su tarjeta no se inventa ninguna cifra.
+        </li>
+        <li data-i18n-html="guia.cuentas.lweb">
+          <b>En la web</b>: solo si tienes el navegador de los agentes. En qué webs tiene la sesión
+          abierta, con <b>Añadir</b> para que entres tú y <b>Quitar</b> para cerrarla borrando sus
+          cookies. LinkedIn, Stripe y los bancos están bloqueados.
         </li>
         <li data-i18n-html="guia.cuentas.l2">
           <b>Claves de API</b>: la otra forma de pagar lo que consume un programa: por tokens en
@@ -1372,7 +1383,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr><td><kbd>Ctrl</kbd> + <kbd>K</kbd></td><td data-i18n="guia.atajos.a7">La paleta: escribe y ve a cualquier pestaña, terminal abierta o proyecto, o lanza cualquiera de estos atajos. Funciona también dentro de una terminal</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>K</kbd></td><td data-i18n="guia.atajos.a7">La paleta: escribe y ve a cualquier pestaña, terminal abierta o proyecto, o lanza cualquiera de estos atajos. Funciona también dentro de una terminal, y la abre igual la lupa de la barra de arriba</td></tr>
             <tr><td><kbd>Ctrl</kbd> + <kbd>P</kbd></td><td data-i18n="guia.atajos.a8">Abrir un archivo del proyecto por su nombre (dentro de una terminal esa tecla es del programa: ahí, por Ctrl+K)</td></tr>
             <tr><td><kbd>Ctrl</kbd> + <kbd data-i18n="guia.tecla.mayus">Mayús</kbd> + <kbd>T</kbd></td><td data-i18n="guia.atajos.a9">Terminal nueva, en la carpeta de la activa</td></tr>
             <tr><td><kbd>Ctrl</kbd> + <kbd data-i18n="guia.tecla.mayus">Mayús</kbd> + <kbd>→</kbd></td><td data-i18n="guia.atajos.a10">Partir la terminal activa a la derecha</td></tr>

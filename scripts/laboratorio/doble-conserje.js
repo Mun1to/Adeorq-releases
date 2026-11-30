@@ -20,7 +20,8 @@
 // el panel 1 de ESTA prueba no se tome por suyo).
 //
 // Cada comando queda en `window.__llamadas` para afirmar qué se invocó. Lo que
-// no dobla lo rechaza, y la app ya lo aguanta.
+// no dobla lo rechaza, y la app ya lo aguanta. Con `doble-muestra.js` cargado
+// detrás, las pantallas salen llenas con el taller de Sam (el probador lo hace).
 //
 // ⚠ Cargarlo DOS veces en la misma página suma los dos guiones de arranque y el
 // segundo no puede redefinir `__TAURI_INTERNALS__`: se mide con el viejo sin
@@ -40,6 +41,8 @@ async (page) => {
     if (estilo) localStorage.setItem("adeorq-aspecto", estilo);
 
     const convs = {};
+    // A la vista para `doble-muestra.js`, que cambia las sembradas por las de su taller.
+    window.__conversaciones = convs;
     // Segundos, como `conserje.rs`: la primera de hace una hora, y cada una un
     // día y medio más vieja, para ver «hace 1 h», «hace 2 d» y una fecha.
     const ahora = Math.floor(Date.now() / 1000);

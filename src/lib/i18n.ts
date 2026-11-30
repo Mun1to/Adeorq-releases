@@ -214,6 +214,8 @@ const EN: Record<string, string> = {
     "Agenda",
   // Los objetivos del día.
   "Objetivos de hoy": "Today's goals",
+  // La cifra del día abierto en la Agenda: «1/4 hechos hoy».
+  "hechos hoy": "done today",
   "Tus objetivos de hoy": "Your goals for today",
   // El pulso: lo que Adeorq le cuesta al equipo.
   "Lo que Adeorq está gastando en tu equipo": "What Adeorq is costing your machine",
@@ -993,6 +995,9 @@ const EN: Record<string, string> = {
   "Preguntando a Claude…": "Asking Claude…",
   "Ver la tarjeta entera en la terminal": "See the full card in the terminal",
   "se renueva": "renews",
+  // Perfil › Cuentas: lo que queda de cada límite («62 % libre») y cuándo vuelve.
+  libre: "left",
+  "vuelve {h}": "resets {h}",
   // Cuándo se renueva, dicho como lo diría una persona. Las claves salen de
   // `lib/uso.ts`; la tarjeta del CLI viene siempre en inglés y sus fechas se
   // reescriben enteras, que es lo que dejaba «se renueva Aug 26, 9am».
@@ -1605,8 +1610,6 @@ const EN: Record<string, string> = {
 
   // Accounts (META 6)
   Cuentas: "Accounts",
-  "Cada cuenta es un login aparte del mismo CLI, con su propia carpeta. Las terminales nuevas de Claude nacen con la que marques como predeterminada.":
-    "Each account is a separate login of the same CLI, with a folder of its own. New Claude terminals are born with whichever one you set as default.",
   "una sola cuenta": "one account only",
   "No he encontrado forma de moverle la carpeta de configuración, así que solo puede tener una cuenta.":
     "I found no way to move its config folder, so it can only have one account.",
@@ -1688,8 +1691,8 @@ const EN: Record<string, string> = {
     "The agents' browser signs you out of {w}: no agent will be able to use it. To use it again, add it back.",
   "Para borrarla, el navegador de los agentes se abre un momento.":
     "To remove it, the agents' browser opens for a moment.",
-  "Varias cuentas TUYAS, sin problema. Turnarte cuentas de otras personas para estirar los límites incumple los términos de Anthropic y lo que te juegas es el cierre de la cuenta.":
-    "Several accounts of YOUR OWN, no problem. Rotating other people's accounts to stretch limits breaks Anthropic's terms, and what you risk is losing the account.",
+  "Varias cuentas tuyas, sin problema. Turnarte cuentas de otras personas para estirar los límites incumple los términos de Anthropic y lo que te juegas es el cierre de la cuenta.":
+    "Several accounts of your own, no problem. Rotating other people's accounts to stretch limits breaks Anthropic's terms, and what you risk is losing the account.",
 
   // Streaming shield. The advice is per rule: masking happens before the pane
   // paints, so nothing reached the stream, and a Windows path is not a
@@ -2088,6 +2091,8 @@ const EN: Record<string, string> = {
     "Read the Adeorq guide, which is at {ruta}, and teach me how to use the app. Before explaining anything, ask me what I want to do with it; then explain only that part, step by step, calling each button by the name it has in the guide. Do not change any file.",
 
   // La paleta de comandos (Ctrl+K)
+  "Buscar terminales, pestañas, proyectos y acciones (Ctrl+K)": "Search terminals, tabs, projects and actions (Ctrl+K)",
+  "Buscar terminales, pestañas, proyectos y acciones": "Search terminals, tabs, projects and actions",
   "Qué quieres hacer": "What do you want to do",
   "Buscar un comando": "Search for a command",
   "No encuentro eso.": "Nothing matches that.",

@@ -461,7 +461,9 @@ async (page) => {
     const dec = document.querySelector(".dec").getBoundingClientRect();
     return { lista: est(".dec-lista"), cuerpo: { izq: cuerpo.left - dec.left, der: dec.right - cuerpo.right, abajo: dec.bottom - cuerpo.bottom } };
   });
-  debe(caras.lista.borde === "0px" && caras.lista.radio === "0px", `la lista sin recuadro (${JSON.stringify(caras.lista)})`);
+  // «La mezcla» (2026-11-29, la eligió Munir): la lista va en su tarjeta de
+  // cristal, con el borde de 2 px de la familia, y la pregunta en otra.
+  debe(caras.lista.borde === "2px", `la lista, en su tarjeta (${JSON.stringify(caras.lista)})`);
   debe(caras.cuerpo.izq === 0 && caras.cuerpo.der === 0 && caras.cuerpo.abajo === 0, `de borde a borde (${JSON.stringify(caras.cuerpo)})`);
   await page.screenshot({ path: `${CAPTURAS}/dec-lista.png` });
 

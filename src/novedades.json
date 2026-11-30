@@ -1,4 +1,17 @@
 {
+  "0.9.273": [
+    {
+      "donde": ["[data-abrir-paleta]"],
+      "es": {
+        "titulo": "Una lupa para buscarlo todo",
+        "texto": "La lupa de arriba abre la caja de buscar: escribe y salta a una terminal, una pestaña o un proyecto, o lanza una acción. Con el teclado, Ctrl+K."
+      },
+      "en": {
+        "titulo": "A magnifier to find anything",
+        "texto": "The magnifier at the top opens the search box: type and jump to a terminal, a tab or a project, or run an action. From the keyboard, Ctrl+K."
+      }
+    }
+  ],
   "0.9.272": [
     {
       "vista": "cabina",

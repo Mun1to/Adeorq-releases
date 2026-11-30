@@ -66,7 +66,7 @@ import {
   type ConserjeExec,
 } from "./Conserje";
 import Mascota from "./Mascota";
-import { claveDe, conserjeSesion, conserjeSoltar, nuevoId, paneDe, pedidoPendiente, type Ficha, type Trabajo } from "../lib/conserje";
+import { claveDe, conserjeLista, conserjeSesion, conserjeSoltar, nuevoId, paneDe, pedidoPendiente, type Ficha, type Trabajo } from "../lib/conserje";
 import { abrirEnlacesFuera } from "../lib/enlacesFuera";
 import { alPegarEnCaja } from "../lib/pegarImagen";
 import {
@@ -298,6 +298,30 @@ export default function ChatView({
   useEffect(() => {
     releer();
   }, [releer]);
+
+  /* Al entrar, el centro nunca está vacío («La mezcla», 2026-11-29): se abre la
+     última conversación con Adeo, o una nueva con su caja si todavía no hay
+     ninguna; sin Adeo, la última sesión. Una vez, y sin pisar lo que hayas
+     abierto tú mientras llegaba la lista. */
+  const yaEntro = useRef(conserjeId !== null);
+  useEffect(() => {
+    if (yaEntro.current || !conserjeExec) return;
+    yaEntro.current = true;
+    void conserjeLista()
+      .then((lista) => {
+        if (abiertaRef.current) return;
+        const ultima = lista.reduce<Ficha | null>((a, f) => (!a || f.cuando > a.cuando ? f : a), null);
+        setConserjeId((ahora) => ahora ?? (ultima ? ultima.id : nuevoId()));
+      })
+      .catch(() => {});
+  }, [conserjeExec]);
+  useEffect(() => {
+    if (yaEntro.current || conserjeExec || !sesiones.length) return;
+    yaEntro.current = true;
+    const ultima = sesiones[0];
+    setCliente(ultima.fuente ?? "claude");
+    setAbierta((ahora) => ahora ?? ultima);
+  }, [conserjeExec, sesiones]);
 
   // El plan de cada cuenta, para el pie. Se lee de sus credenciales sin tocar
   // los tokens.
@@ -1032,11 +1056,6 @@ ${v}` : txt));
           <div className="chat-elige">
             <ChatIcon size={22} />
             <p className="chat-elige-tit">{t("Elige una conversación a la izquierda.")}</p>
-            <p className="chat-elige-sub">
-              {t(
-                "Son tus sesiones de siempre, las mismas de la Cabina: aquí se leen como una conversación en vez de como una consola, y lo que escribas va a la misma terminal.",
-              )}
-            </p>
           </div>
         )}
       </main>

@@ -99,13 +99,20 @@ export default function Objetivos({ compacto = false }: Props) {
 
   return (
     <section className={compacto ? "objetivos objetivos-compacto" : "panel-card objetivos"}>
+      {/* Solo se pinta entero en la Agenda, cuyo título ya dice «Objetivos de
+          hoy»: la tarjeta se llama por la fecha, y lo hecho va como cifra con
+          su etiqueta («1/4 hechos hoy»), no en el anillo del flotante. */}
       {!compacto && (
         <header className="obj-head">
-          <div className="obj-title">
-            <h2>{t("Objetivos de hoy")}</h2>
-            <span className="obj-date">{titulo}</span>
-          </div>
-          {goals.length > 0 && <Progreso hechos={hechos} total={goals.length} pct={pct} />}
+          <h2 className="obj-date">{titulo}</h2>
+          {goals.length > 0 && (
+            <p className="obj-cifra" data-full={hechos === goals.length}>
+              <b>
+                {hechos}/{goals.length}
+              </b>
+              {t("hechos hoy")}
+            </p>
+          )}
         </header>
       )}
 

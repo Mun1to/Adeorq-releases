@@ -67,7 +67,6 @@ import {
   type GoalCount,
 } from "../lib/goals";
 import { abrirEnlacesFuera } from "../lib/enlacesFuera";
-import { hueOf } from "../lib/colors";
 import { mesDe, mesVecino, rejillaDelMes } from "../lib/calendario";
 import type { Account, SessionInfo } from "../lib/pty";
 
@@ -640,95 +639,94 @@ export default function AgendaView({ current, onOpenProject, modeloLocal, onResu
      pide ancho, así que las dos cosas se arreglan con la misma forma. */
   return (
     <div className="panel agenda ag-marco">
-      {/* Las marcas son LAS MISMAS piezas que la tira de la cabina
-          (`.project-logo` + `.pavatar-xl` + `--c`), no una copia parecida:
-          «igualito, eh» (Munir, 2026-08-11). Compartiendo clase no se pueden
-          separar mañana, que es lo que le pasó a la anterior. */}
-      <aside className="ag-rail">
-        <button
-          className="project-logo"
-          data-active={!project}
-          style={{ ["--c" as string]: "var(--accent)" }}
-          onClick={() => setProject(null)}
-          data-tip={t("Todo el ecosistema")}
-        >
-          <span className="pick-all"><DiamondIcon size={20} /></span>
+      {/* Los proyectos por su nombre, como pestañas de texto («La mezcla»,
+          2026-11-29): las iniciales de un avatar no dicen cuál es cuál. */}
+      <nav className="ag-rail">
+        <button className="ag-proyecto" data-active={!project} onClick={() => setProject(null)}>
+          {t("Todo el ecosistema")}
         </button>
         {projects.map((p) => (
           <button
             key={p.path}
-            className="project-logo"
+            className="ag-proyecto stream-hide"
             data-active={project === p.name}
-            style={{ ["--c" as string]: hueOf(p.name) }}
             onClick={() => setProject(project === p.name ? null : p.name)}
-            data-tip={shownName(p.name)}
           >
-            <ProjectAvatar name={p.name} src={icons[p.path]} className="pavatar-xl" />
+            {shownName(p.name)}
           </button>
         ))}
-      </aside>
+      </nav>
 
       <div className="ag-cuerpo">
-        <div className="ag-dia">
-          <h1>{fechaLarga(lang)}</h1>
-          {project && (
-            <button className="mini" onClick={() => onOpenProject(project)}>
-              {t("Ir a sus sesiones")}
-            </button>
-          )}
-        </div>
-
-        <div className="ag-cifras">
-          <Cifra
-            n={esperando}
-            viva
-            que={t("sesiones te esperan")}
-            pie={esperando ? t("te preguntan algo o esperan tu OK") : t("ninguna te espera")}
-            onClick={() => setModo("sesiones")}
-          />
-          <Cifra
-            n={notes.length}
-            que={t("propuestas de tus agentes")}
-            pie={
-              notes.length
-                ? `${pasos === 1 ? t("1 paso") : t("{n} pasos", { n: pasos })} · ${
-                    notes.length - pasos === 1 ? t("1 idea") : t("{n} ideas", { n: notes.length - pasos })
-                  }`
-                : t("nada apuntado")
-            }
-            onClick={() => onPropuestas?.()}
-          />
-          <Cifra
-            n={metasVivas}
-            que={t("metas activas")}
-            pie={project ? shownName(project) : t("elige un proyecto")}
-            onClick={() => setModo("metas")}
-          />
-          {/* Las ideas viven en la brújula: sin ella (la Tienda) no hay cifra. */}
-          {!enTienda && (
+        {/* La tarjeta «Hoy»: la fecha, lo que te espera y tus objetivos del día,
+            dentro y siempre. Por eso el panel flotante no sale en la Agenda. */}
+        <section className="ag-hoy">
+          <div className="ag-dia">
+            <h1>{fechaLarga(lang)}</h1>
+            {project && (
+              <button className="mini" onClick={() => onOpenProject(project)}>
+                {t("Ir a sus sesiones")}
+              </button>
+            )}
+          </div>
+  
+          <div className="ag-cifras">
             <Cifra
-              n={projectIdeas.length}
-              que={t("ideas vivas")}
-              pie={link !== "in" ? t("brújula sin conectar") : t("en tu brújula")}
-              onClick={() => setModo("ideas")}
+              n={esperando}
+              viva
+              que={t("sesiones te esperan")}
+              pie={esperando ? t("te preguntan algo o esperan tu OK") : t("ninguna te espera")}
+              onClick={() => setModo("sesiones")}
             />
-          )}
-          <Cifra
-            n={programados?.encargos.length ?? 0}
-            viva={parados > 0}
-            que={t("encargos programados")}
-            pie={
-              parados
-                ? parados === 1
-                  ? t("1 parado por el freno")
-                  : t("{n} parados por el freno", { n: parados })
-                : siguiente
-                  ? t("el siguiente, {c}", { c: cuandoFalta(siguiente.cuando, new Date(), t) })
-                  : t("se lanzan solos a su hora")
-            }
-            onClick={() => setModo("programados")}
-          />
-        </div>
+            <Cifra
+              n={notes.length}
+              que={t("propuestas de tus agentes")}
+              pie={
+                notes.length
+                  ? `${pasos === 1 ? t("1 paso") : t("{n} pasos", { n: pasos })} · ${
+                      notes.length - pasos === 1 ? t("1 idea") : t("{n} ideas", { n: notes.length - pasos })
+                    }`
+                  : t("nada apuntado")
+              }
+              onClick={() => onPropuestas?.()}
+            />
+            <Cifra
+              n={metasVivas}
+              que={t("metas activas")}
+              pie={project ? shownName(project) : t("elige un proyecto")}
+              onClick={() => setModo("metas")}
+            />
+            {/* Las ideas viven en la brújula: sin ella (la Tienda) no hay cifra. */}
+            {!enTienda && (
+              <Cifra
+                n={projectIdeas.length}
+                que={t("ideas vivas")}
+                pie={link !== "in" ? t("brújula sin conectar") : t("en tu brújula")}
+                onClick={() => setModo("ideas")}
+              />
+            )}
+            <Cifra
+              n={programados?.encargos.length ?? 0}
+              viva={parados > 0}
+              que={t("encargos programados")}
+              pie={
+                parados
+                  ? parados === 1
+                    ? t("1 parado por el freno")
+                    : t("{n} parados por el freno", { n: parados })
+                  : siguiente
+                    ? t("el siguiente, {c}", { c: cuandoFalta(siguiente.cuando, new Date(), t) })
+                    : t("se lanzan solos a su hora")
+              }
+              onClick={() => setModo("programados")}
+            />
+          </div>
+  
+          <div className="ag-hoy-obj">
+            <h2>{t("Objetivos de hoy")}</h2>
+            <Objetivos compacto />
+          </div>
+        </section>
 
         {Calendario()}
       </div>

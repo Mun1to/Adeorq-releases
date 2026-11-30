@@ -1,11 +1,11 @@
 {
-  "version": "0.9.272",
-  "notes": "Se ve en que terminal estas tambien con estado, y Mandar ya en Decisiones sin esperar la cuenta atras",
-  "pub_date": "2026-11-29T00:34:34Z",
+  "version": "0.9.273",
+  "notes": "Rediseno de Comandos, Cuentas, Decisiones, Chat y Agenda, y una lupa arriba para buscarlo todo",
+  "pub_date": "2026-11-30T00:42:18Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzBkZlNTTkNvQW45aU5hTWg2VFVvTEpJQ0liYnBZUTBVNTR4VjlvckJ4YkxkQ25taDJwcCtFWjFvZy84UGxHRjRGKzhGTU9vbDlZeWhZT05WTDFNU2dRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTEyNDYzCWZpbGU6QWRlb3JxXzAuOS4yNzJfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yNzIKNEpsaTlFZVlnaFdTUmIxbWthb1phK1RudUtFeGZWTm1WZkJ1S3Q4WVptd0dpd29UejY5dEt5a1VKcVU0dmZpaWZuazYvbnFYTFpVL2RiVlk4cnliQkE9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.272/Adeorq_0.9.272_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNL3pnVjJhdDJ4SmUvcWpLRXZ5Nk9KYzBydXJhQ3dDNUdxTVR1ZTlYUWZ5TDNPeFJPRXJTaUxPU2g2eUV3RkNNRzFLVDNNQ0lFK1Z2cG5tRStCaWh5QVFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTk5MzI3CWZpbGU6QWRlb3JxXzAuOS4yNzNfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yNzMKNmkrMzJSSlBhcjlLV2Znd2RZWThkbVlmVnp6b0JaTVoxbk1oSThEQ3lxOWhNSjdSMVJCcUdZVzBkOExnN3VVMlBHMWVkL2thcDkxTHBQNzlzZnJ0RFE9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.273/Adeorq_0.9.273_x64-setup.exe"
     }
   }
 }

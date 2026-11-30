@@ -488,7 +488,9 @@ export default function DecisionesView({ decisiones, irATerminal, irA, onVolver,
       <div className="dec-cuerpo">
         <nav className="dec-lista" aria-label={t("Decisiones")}>
           <header className="dec-head">
-            <h1>{t("Decisiones")}</h1>
+            {/* Las teclas, en el globo del título y no en una frase al pie de la
+                lista («La mezcla», 2026-11-29). */}
+            <h1 data-tip={t("Pulsa ? para ver las teclas.")}>{t("Decisiones")}</h1>
             <p>{tocan === 0 ? t("Nada te toca") : tocan === 1 ? t("1 te toca") : t("{n} te tocan", { n: String(tocan) })}</p>
           </header>
           {PARTES.map((parte) => {
@@ -510,7 +512,6 @@ export default function DecisionesView({ decisiones, irATerminal, irA, onVolver,
                   <div className="dec-pleg" data-abierto={anteriores} inert={!anteriores}>
                     <div>
                       {dentro.map(filaDeLista)}
-                      <p className="dec-lista-nota">{t("Lo que ya pasó se borra solo a la semana.")}</p>
                     </div>
                   </div>
                 </section>
@@ -523,7 +524,6 @@ export default function DecisionesView({ decisiones, irATerminal, irA, onVolver,
               </section>
             );
           })}
-          <p className="dec-lista-nota">{t("Pulsa ? para ver las teclas.")}</p>
         </nav>
         <section className="dec-doc">
           {/* Con su id de clave: cada cosa empieza con su borrador y sin la

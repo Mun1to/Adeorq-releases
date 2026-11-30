@@ -735,12 +735,22 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  /* Un margen al borde para la ventana que no cabe (ver `.modal`). */
+  padding: 16px;
   background: var(--velo);
   backdrop-filter: blur(3px);
 }
 
+/* Nunca más alta que la pantalla: lo que no cabe rueda DENTRO. Sin tope, el
+   velo la centraba igual y se salía por arriba y por abajo a la vez, con el
+   título pegado al borde y el botón de abajo fuera de alcance («Abrir una
+   sesión» a 1920x1032, Munir, 2026-11-30). Banco:
+   `scripts/laboratorio/ventanas-caben.js`. */
 .modal {
   width: min(480px, calc(100vw - 60px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--popover);
   backdrop-filter: var(--glass-blur);
   border: 1px solid var(--border-strong);
@@ -872,11 +882,35 @@
 /* ── Opening a session by hand ──────────────────────────────────────────────
    Two steps, where and with what, so the cockpit can start work without going
    through the Dashboard and without dictating a job to the Foreman. */
+/* 760 y no 520: en su monitor el paso 2 de Claude Code (diez clientes, dos
+   cuentas, las cajas) cabe entero sin rodar, y en una pantalla grande la
+   ventana crece en vez de quedarse encogida en medio. Donde no cabe, rueda
+   su cuerpo y no ella: el título y los botones se quedan a la vista. */
 .wizard {
-  width: min(520px, calc(100vw - 60px));
+  width: min(760px, calc(100vw - 60px));
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow: hidden;
+}
+
+.wiz-cuerpo {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  /* Que el anillo de foco de una opción pegada al borde no salga cortado. */
+  margin: 0 -6px;
+  padding: 2px 6px;
+}
+
+/* Al faltar sitio rueda el cuerpo entero, sin aplastar nada: una lista que
+   rueda sola (`overflow: auto`) se encogería hasta desaparecer. */
+.wiz-cuerpo > * {
+  flex-shrink: 0;
 }
 
 .wiz-head {

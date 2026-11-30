@@ -117,7 +117,7 @@ const servidor = http.createServer((pet, res) => {
     // La sugerencia en gris de Claude Code también lleva las herramientas: no es un turno.
     if (/^\s*\[SUGGESTION MODE/.test(texto)) return error();
     api.textos.push(texto);
-    const caso = Object.keys(PREGUNTAS).find((k) => texto.includes(k)) ?? ["lab-permiso", "lab-texto"].find((k) => texto.includes(k));
+    const caso = Object.keys(PREGUNTAS).find((k) => texto.includes(k)) ?? ["lab-permiso", "lab-texto", "lab-enmienda"].find((k) => texto.includes(k));
     // Lo demás (la respuesta a una pregunta en texto, por ejemplo) se contesta sin más.
     if (!caso) return sse([{ type: "text", text: "Recibido." }], "end_turn");
     api.vistos.push(texto.slice(-200));
@@ -126,6 +126,7 @@ const servidor = http.createServer((pet, res) => {
     if (caso === "lab-texto") return sse([{ type: "text", text: "Tengo dos caminos para el scroll:\n\n1. Arreglarlo ya con el parche corto\n2. Dejarlo para mañana y medirlo antes\n\n¿Cuál prefieres?" }], "end_turn");
     // Un `echo` solo lo deja pasar sin preguntar: crear una carpeta sí pregunta.
     if (caso === "lab-permiso") return sse([{ type: "tool_use", id, name: "Bash", input: { command: "mkdir lab-permiso && echo lab-permiso-hecho", description: "Crea una carpeta de prueba" } }], "tool_use");
+    if (caso === "lab-enmienda") return sse([{ type: "tool_use", id, name: "Bash", input: { command: "mkdir lab-enmienda && echo lab-enmienda-hecho", description: "Crea otra carpeta de prueba" } }], "tool_use");
     return sse([{ type: "tool_use", id, name: "AskUserQuestion", input: { questions: PREGUNTAS[caso] } }], "tool_use");
   });
 });
@@ -333,7 +334,7 @@ process.stdin.on("data", (d) => fs.appendFileSync(${JSON.stringify(LOG)}, d.toSt
     await dormir(1200);
   };
 
-  const PASOS = new Set((process.env.PASOS || "1,2,3,4,5,6,7,8").split(","));
+  const PASOS = new Set((process.env.PASOS || "1,2,3,4,5,6,7,8,9,10").split(","));
   const toca = (n) => PASOS.has(String(n));
 
   // ─── 1. Una pregunta de una opción, en el chat de su terminal ─────────────
@@ -646,6 +647,68 @@ process.stdin.on("data", (d) => fs.appendFileSync(${JSON.stringify(LOG)}, d.toSt
     // Y se contesta con su botón, que es lo que pide el aviso.
     await page.tap('#ahora .opciones-menu button[data-num="1"]');
     debe(/="Brisa"/.test(respuestaDe(await resultadoDe(t9))), "y luego se contesta con su botón");
+  }
+  // ─── 9. Un permiso con la opción abierta para enmendar ────────────────────
+  // Orquio, 2026-11-30: Munir pulsó «Modo» (Shift+Tab) con un permiso delante.
+  // Claude Code 2.1.332 no cambia de modo ahí: abre la opción 1 como caja de texto
+  // («Yes, tell Claude what to do next»), y cada número que mandó el móvil después
+  // se escribió dentro («Yes, 11111111122221221112312212») sin elegir nada.
+  if (toca(9)) {
+    console.log("\n── 9. Un permiso con la opción 1 abierta para enmendar");
+    await alChat();
+    for (let i = 0; i < 6 && !/manual mode on/i.test(await pantalla(claude)); i++) {
+      await teclear(claude, "\x1b[Z");
+      await dormir(700);
+    }
+    const modoSeVe = () => page.evaluate(() => { const b = document.getElementById("modo"); return Boolean(b && !b.hidden); });
+    await dormir(3500);
+    const modoAntes = await modoSeVe();
+    const t = await preguntar("lab-enmienda", "Do you want to proceed?");
+    const m = await esperarPregunta("#ahora", "Do you want to proceed?");
+    debe(Boolean(m), "el móvil enseña el permiso");
+    await dormir(3500);
+    const modoDurante = await modoSeVe();
+    if (modoAntes) debe(!modoDurante, "«Modo» se ve sin pregunta y se esconde con el permiso delante");
+    else console.log("      «Modo» no se ve aquí ni sin pregunta: lo de esconderlo no se mide en este laboratorio");
+    // «Modo» desde un móvil que aún no ha visto el permiso (lo mira cada 3 s): la
+    // ventana mira la pantalla de ahora y no lo manda.
+    const modo = await fetch(`${B}/api/terminal/tecla`, {
+      method: "POST",
+      headers: { ...AUT, "Content-Type": "application/json" },
+      body: JSON.stringify({ panel: claude, arranque, tecla: "shift+tab" }),
+    }).then(async (r) => ({ estado: r.status, cuerpo: await r.text() }));
+    await dormir(800);
+    debe(!/tell Claude what to do/.test(await pantalla(claude)) && /cambiar de modo/.test(modo.cuerpo), "«Modo» con el permiso delante no se manda, y se dice por qué", JSON.stringify(modo));
+    // Como pasó: Shift+Tab llega a la terminal y abre la caja de la opción 1. Si ya
+    // la abrió el «Modo» de arriba, otro la cerraría: va y viene.
+    if (!/tell Claude what to do/.test(await pantalla(claude))) await teclear(claude, "\x1b[Z");
+    const abierta = await hasta(async () => /tell Claude what to do next/.test(await pantalla(claude)), 8000, 200);
+    debe(Boolean(abierta), "Shift+Tab abre la opción 1 para enmendar (lo que se mide)", (await pantalla(claude)).split("\n").filter((l) => /\d\.\s/.test(l)).join(" | "));
+    await fotografiar("permiso-enmienda");
+    const m2 = await esperarPregunta("#ahora", "Do you want to proceed?");
+    if (m2) {
+      await page.tap('#ahora .opciones-menu button[data-num="1"]');
+      const r = await resultadoDe(t);
+      debe(/lab-enmienda-hecho/.test(respuestaDe(r)) && !r?.error, "el «1» del móvil da el permiso aunque la caja estuviera abierta", respuestaDe(r));
+      const tras = await pantalla(claude);
+      debe(!/Yes, 1/.test(tras), "y no deja el número escrito en la opción", tras.split("\n").filter((l) => /Yes/.test(l)).join(" | "));
+    } else debe(false, "el móvil sigue enseñando el permiso con la caja abierta", JSON.stringify(await menuEnElMovil("#ahora")));
+  }
+  // ─── 10. Lo mismo, contestado por un agente con send_command ──────────────
+  if (toca(10)) {
+    console.log("\n── 10. El mismo permiso, contestado por send_command");
+    for (let i = 0; i < 6 && !/manual mode on/i.test(await pantalla(claude)); i++) {
+      await teclear(claude, "\x1b[Z");
+      await dormir(700);
+    }
+    const t = await preguntar("lab-enmienda", "Do you want to proceed?");
+    await teclear(claude, "\x1b[Z");
+    const abierta = await hasta(async () => /tell Claude what to do next/.test(await pantalla(claude)), 8000, 200);
+    debe(Boolean(abierta), "la opción 1 queda abierta para enmendar");
+    const dicho = await agente.llamar("send_command", { paneId: claude, command: "1", submit: false });
+    const r = await resultadoDe(t);
+    debe(/lab-enmienda-hecho/.test(respuestaDe(r)) && !r?.error, "el «1» de send_command da el permiso", `${respuestaDe(r)} · send_command: ${dicho.texto ?? JSON.stringify(dicho)}`);
+    debe(/elegida la opción 1/.test(dicho.texto ?? ""), "y dice que la eligió con flechas e Intro", dicho.texto);
   }
   debe(!erroresDePagina.length, "la página no tira errores", erroresDePagina.join(" | "));
   // Claude Code se va por las buenas.

@@ -1,11 +1,11 @@
 {
-  "version": "0.9.273",
-  "notes": "Rediseno de Comandos, Cuentas, Decisiones, Chat y Agenda, y una lupa arriba para buscarlo todo",
-  "pub_date": "2026-11-30T00:42:18Z",
+  "version": "0.9.274",
+  "notes": "Arreglos: contestar desde el movil ya no se queda escrito en la terminal, ninguna ventana se sale de la pantalla (Abrir una sesion cabe entera) y la barra del Lienzo cabe en un portatil",
+  "pub_date": "2026-11-30T19:13:16Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNL3pnVjJhdDJ4SmUvcWpLRXZ5Nk9KYzBydXJhQ3dDNUdxTVR1ZTlYUWZ5TDNPeFJPRXJTaUxPU2g2eUV3RkNNRzFLVDNNQ0lFK1Z2cG5tRStCaWh5QVFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTk5MzI3CWZpbGU6QWRlb3JxXzAuOS4yNzNfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yNzMKNmkrMzJSSlBhcjlLV2Znd2RZWThkbVlmVnp6b0JaTVoxbk1oSThEQ3lxOWhNSjdSMVJCcUdZVzBkOExnN3VVMlBHMWVkL2thcDkxTHBQNzlzZnJ0RFE9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.273/Adeorq_0.9.273_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNL3dwZ1MvdDZpSTMxUGJvU0ljb1ZMYU5ITnBadVV3Sy9haUlqZklhRDJMR3ZtbzE5WG9UMVljdUtGSHppb2h4VW0wSk9IR1JuWlhhREFnSmlTdEs0d1FrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDY1OTg3CWZpbGU6QWRlb3JxXzAuOS4yNzRfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yNzQKTUZJSjNQbUdWdGI4YnZzbGZTUkFXa2NwemdURTFKVk11RU5pYWpQTnBBMnBvdENYdWVTcERNajlpNkVNRGY1MUVhVWhpRHJHa0UwS0RoUE9TTWV3REE9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.274/Adeorq_0.9.274_x64-setup.exe"
     }
   }
 }

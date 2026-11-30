@@ -19,6 +19,7 @@ import { useEffect } from "react";
 import { marcarDelegada, type DetalleTraspaso, type FaseTraspaso } from "./contexto";
 import { apuntarDelegada, olvidarDelegada } from "./delegadas";
 import { confiarCarpeta, listProjects, mainAccount, mcpReply, onPedidoMcp, shadowDisponible, shadowPendiente, type Account, type PaneStatus } from "./pty";
+import { elegirEnPanel } from "./elegirEnPanel";
 import { raiz } from "./perfil";
 import { apuntarCopia, copiaDe, copiaPorCarpeta, dondeNace, notaDeCopia, parteDeCopia, porQueNoSeCierra, proyectoDe } from "./copiaAparte";
 import { pantallaDe } from "./terminales";
@@ -214,6 +215,19 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
           const id = Number(p.paneId);
           const filas = Number.isFinite(id) ? pantallaDe(id) : null;
           responder(filas ? { datos: { filas } } : { error: `No tengo pintada la terminal ${p.paneId}.` });
+          return;
+        }
+        // El número de un menú que manda `send_command`: con flechas e Intro,
+        // mirando la pantalla, como el móvil y la barra de preguntas. Con la
+        // opción del cursor abierta para enmendar, el número se escribía dentro.
+        if (p.clase === "elegir") {
+          const id = Number(p.paneId);
+          const opcion = String(p.opcion ?? "");
+          if (!Number.isInteger(id) || !/^[1-9]$/.test(opcion)) {
+            responder({ error: "Falta la terminal o la opción." });
+            return;
+          }
+          responder({ datos: { resultado: await elegirEnPanel(id, opcion) } });
           return;
         }
         // El nombre, el modelo y el estado de cada panel, que Rust no sabe:

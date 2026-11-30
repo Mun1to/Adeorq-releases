@@ -96,6 +96,7 @@ import { sessionIdOf } from "../lib/comandos";
 import { propsDeVelo } from "../lib/velo";
 import { proveedorDe, sabe } from "../lib/providers";
 import { olvidarTerminal, registrarTerminal } from "../lib/terminales";
+import { elegirEnPanel } from "../lib/elegirEnPanel";
 import { contextoAlaVista, enPantalla, esperaEnSuCaja, finDesconocidoEnPantalla, nivelDeContexto, trabajaEnPantalla, useContextoDeSesion, useTraspaso, useTraspasoDelMovil } from "../lib/contexto";
 import { trabajoDeFondoEnPantalla } from "../lib/vueltaArriba";
 import { apuntarFin, engancharFinDeTurno, type LeerTrabajo } from "../lib/finDeTurno";
@@ -894,9 +895,10 @@ export default function TerminalPane({
   }, [onStatus, id, name, cwd, command, tecleado, exited, ask, needsLogin, brain, ctx, agents.live, sidAprendido, kind]);
 
   const answerAsk = (n: string, enter: boolean) => {
-    void writePty(id, enter ? `${n}\r` : n).catch(() => {});
     setAsk(null);
     dismissedAskRef.current = Date.now();
+    // Con flechas e Intro (`elegirEnMenu`); donde no se ve un menú así, su número.
+    void elegirEnPanel(id, n).then((r) => (r === "no-es-menu" ? writePty(id, enter ? `${n}\r` : n) : undefined)).catch(() => {});
   };
 
   useEffect(() => {

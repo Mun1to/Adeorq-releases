@@ -34,6 +34,23 @@
   background: var(--topbar);
 }
 
+/* Cuando no cabe (lo decide `lib/barraDelLienzoCabe.ts` midiéndola): primero
+   se van los rótulos que repiten el dibujo, que siguen en el globo y para el
+   lector de pantalla; y si aun así no cabe, una segunda fila. */
+.canvas-bar:is([data-apretada="1"], [data-apretada="2"]) .cb-txt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.canvas-bar[data-apretada="2"] {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
 /* Un grupo de la barra se lee como grupo por el hueco y las rayas (`.cb-div`),
    no por un recuadro: lo llevaba, con borde y luz arriba, y el detector de
    cárceles lo caza (Munir, 2026-10-17: «Estoy ya hasta los cojones de las
@@ -323,8 +340,9 @@
   /* ⚠ POR DEBAJO DE LA BARRA. `.canvas-wrap` empieza arriba del todo, así que un
      `top` pequeño mete el panel encima de los botones del lienzo y los tapa
      (Munir, 2026-08-09, con «Terminal» y «Antigravity» medio comidos). Este
-     número es el alto de `.canvas-bar` más un dedo de aire. */
-  top: 56px;
+     número es el alto de `.canvas-bar` (`--alto-barra`, que la barra mide y
+     crece si se parte en dos filas) más un dedo de aire. */
+  top: calc(var(--alto-barra, 47px) + 9px);
   z-index: 6;
   width: 186px;
   max-height: calc(100% - 68px);

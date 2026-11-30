@@ -409,503 +409,504 @@ export default function NewSession({
           )}
         </header>
 
-        {step === "retomar" ? (
-          <>
-            <p className="modal-text modal-dim">
-              {t("Tus conversaciones, las de esta semana y las de antes. Las que marques aparecen en la barra de la izquierda, listas para abrirlas cuando quieras.")}
-            </p>
-            {/* El buscador y, a su lado, volver a leer el historial. El
-                escaneo se hacía UNA vez al entrar aquí, así que una sesión
-                abierta en otra ventana mientras este cuadro estaba puesto no
-                salía por ningún lado y había que cerrar y volver a entrar
-                (Munir, 2026-08-14). Al lado del buscador y no en la línea de
-                los otros dos botones: ahí ya hay dos, y un tercero devuelve esa
-                fila al baile contra el borde derecho que se arregló el día 12. */}
-            <div className="ret-busca">
-              <input
-                className="finder"
-                placeholder={t("Buscar por título, proyecto o carpeta")}
-                value={busca}
-                autoFocus
-                onChange={(e) => setBusca(e.currentTarget.value)}
-              />
-              <button
-                className="mini ret-recargar"
-                disabled={releyendo}
-                data-tip={t("Vuelve a leer el historial de tus clientes, por si abriste algo desde que entraste aquí")}
-                onClick={leerSesiones}
-              >
-                <RefreshIcon size={13} />
-                <Ocupado activo={releyendo} mientras={t("Buscando…")}>
-                  {t("Buscar otra vez")}
-                </Ocupado>
-              </button>
-            </div>
-
-            {sesiones === null ? (
-              <Espera activo className="wiz-none">
-                {t("Leyendo tus sesiones…")}
-              </Espera>
-            ) : (
-              <>
-                <div className="ret-cuenta">
-                  <span>
-                    {marcadas.length === 1
-                      ? t("1 elegida de {total}", { total: visibles.length })
-                      : marcadas.length
-                        ? t("{n} elegidas de {total}", {
-                            n: marcadas.length,
-                            total: visibles.length,
-                          })
-                        : visibles.length === 1
-                          ? t("1 sesión")
-                          : t("{n} sesiones", { n: visibles.length })}
-                    {/* Cuántas de esas ya las tienes puestas: dicho aquí, el
-                        número de arriba deja de parecer que sobran.
-
-                        Y cuando no falta NINGUNA se dice con todas las letras,
-                        porque si no lo único que se ve es el botón grande en
-                        gris, que se lee como una avería y no como un «ya está
-                        todo». Pasa a menudo desde que el recuento sabe que una
-                        sesión de esta semana ya sale sola en la barra.
-
-                        Corto, y no «ya las tienes todas en Adeorq»: esta línea
-                        comparte renglón con dos botones, y con la frase larga
-                        se partía en dos y los mandaba a bailar contra el borde
-                        derecho (Munir, 2026-08-12). Aquí dentro se sabe que
-                        estamos en Adeorq. */}
-                    {cuantasYa > 0 && (
-                      <span className="ret-ya-n">
-                        {traibles.length === 0
-                          ? t("· ya las tienes todas")
-                          : t("· {n} ya en Adeorq", { n: cuantasYa })}
-                      </span>
-                    )}
-                  </span>
-                  {/* Verbos, no sustantivos. Se llamaban «Las 8 que no tengo» y
-                      «Ninguna», que en una línea gris de estadísticas se leen
-                      como dos contadores más y no como dos botones (Munir,
-                      2026-08-06). El número se fue al botón grande, que es
-                      quien de verdad las trae. */}
-                  <span className="ret-todas">
-                    <button
-                      className="mini"
-                      disabled={!traibles.length}
-                      onClick={() => setElegidas(new Set(traibles.map((s) => s.id)))}
-                    >
-                      {t("Marcar las que no tengo")}
-                    </button>
-                    <button
-                      className="mini"
-                      disabled={!elegidas.size}
-                      onClick={() => setElegidas(new Set())}
-                    >
-                      {t("Quitar las marcas")}
-                    </button>
-                  </span>
-                </div>
-
-                <ul className="wiz-list ret-lista">
-                  {visibles.map((s) => {
-                    const por = motivo.get(s.id) ?? null;
-                    const ya = por !== null;
-                    return (
-                      <li key={s.id}>
-                        {/* Las que ya tienes se quedan a la vista, en dorado y
-                            sin casilla: esconderlas dejaría el mismo hueco sin
-                            explicación y volverías a buscarlas creyendo que el
-                            buscador no las encuentra. */}
-                        <label className="ret-item" data-on={elegidas.has(s.id)} data-ya={ya}>
-                          <input
-                            type="checkbox"
-                            checked={elegidas.has(s.id)}
-                            disabled={ya}
-                            onChange={() => marcar(s.id)}
-                          />
-                          {tieneMarca(s.fuente ?? "claude") && (
-                            <span className="ret-marca">
-                              <ProviderMark id={s.fuente ?? "claude"} />
-                            </span>
-                          )}
-                          <span className="ret-txt">
-                            <span className="ret-tit">{s.title}</span>
-                            <span className="ret-pie">
-                              {/* En su propio elemento para poder recortarlo:
-                                  un proyecto de nombre largo empujaba la
-                                  pastilla fuera de la fila. */}
-                              <span className="ret-donde">
-                                {s.project} · {s.ago}
-                              </span>
-                              {/* Y se dice POR QUÉ ya la tienes, que son tres
-                                  cosas distintas y antes las tres ponían «ya la
-                                  tienes»: con eso, ver una sesión de ayer
-                                  marcada como que ya la tenías parecía un fallo
-                                  del buscador en vez de la regla de la semana
-                                  haciendo su trabajo. */}
-                              {por === "abierta" ? (
-                                <span className="ret-ya">{t("en un panel")}</span>
-                              ) : por === "traida" ? (
-                                <span className="ret-ya">{t("en la barra")}</span>
-                              ) : por === "reciente" ? (
-                                <span className="ret-ya">{t("de esta semana")}</span>
-                              ) : (
-                                /* Que esté viva se dice AQUÍ y no después:
-                                   abrir una que ya corre en otro sitio bloquea
-                                   a las dos, y hasta ahora el aviso llegaba de
-                                   una en una y se pisaba a sí mismo. */
-                                s.live && <span className="ret-viva">{t("abierta ahora")}</span>
-                              )}
-                            </span>
-                          </span>
-                        </label>
-                      </li>
-                    );
-                  })}
-                  {!visibles.length && (
-                    <li className="wiz-none">
-                      {busca.trim()
-                        ? t("Ninguna sesión con eso.")
-                        : t("Todavía no hay sesiones que retomar.")}
-                    </li>
-                  )}
-                </ul>
-
-                {/* Traer NO abre nada. Antes sí, y por eso hacía falta avisar
-                    de los gigas: ciento veintidós conversaciones eran ciento
-                    veintidós CLIs de 200 MB. Ahora van a la barra y se abren de
-                    una en una, cuando tú quieras, así que la única pregunta que
-                    queda es cuántas van a aparecer ahí. */}
-                {porTraer > tope && (
-                  <p className="ret-aviso">
-                    {t("Van a la barra de la izquierda, no se abre ninguna terminal. Las abres tú desde ahí, una a una.")}
-                  </p>
-                )}
-              </>
-            )}
-
-            <div className="modal-actions">
-              <button className="mini volver modal-cancel" onClick={() => setStep(1)}>
-                <ChevronIcon size={13} izq />
-                {t("Atrás")}
-              </button>
-              {/* Encendido aunque no hayas marcado nada: sin marcas trae las
-                  que te faltan, que es lo que se venía a hacer. Antes salía
-                  apagado y el único botón con pinta de botón no hacía nada.
-                  Y dice A DÓNDE van, que es lo que lo distingue de abrirlas. */}
-              <button className="np-btn" disabled={!porTraer} onClick={retomar}>
-                {porTraer > 1
-                  ? t("Ponerlas en la barra ({n})", { n: porTraer })
-                  : t("Ponerla en la barra")}
-              </button>
-            </div>
-          </>
-        ) : step === 1 ? (
-          <>
-            <p className="modal-text modal-dim">
-              {t("La carpeta donde va a trabajar. Puede ser una que ya tengas, una del disco o una nueva.")}
-            </p>
-            <input
-              className="finder"
-              placeholder={t("Filtrar proyectos")}
-              value={filter}
-              autoFocus
-              onChange={(e) => setFilter(e.currentTarget.value)}
-            />
-            <ul className="wiz-list">
-              {shown.map((p) => (
-                <li key={p.path}>
-                  <button
-                    className="wiz-item"
-                    data-on={place?.path === p.path}
-                    onClick={() => {
-                      setPlace({ name: p.name, path: p.path });
-                      setStep(2);
-                    }}
-                  >
-                    <ProjectAvatar name={p.name} />
-                    <span className="wiz-item-name">{p.name}</span>
-                    {p.hasGit && <span className="wiz-git">git</span>}
-                  </button>
-                </li>
-              ))}
-              {shown.length === 0 && (
-                <li className="wiz-none">
-                  {/* Sin ningún proyecto todavía la lista vacía parecía un
-                      fallo de búsqueda. Aquí no falta nada: es que se trabaja
-                      con carpetas sueltas hasta que decidas lo contrario. */}
-                  {projects.length === 0 && !filter.trim()
-                    ? t("Todavía no hay proyectos. Abre una carpeta del disco o una suelta.")
-                    : t("Ningún proyecto con ese nombre.")}
-                </li>
-              )}
-            </ul>
-            {creating ? (
-              <div className="np-row">
+        {/* Lo de cada paso rueda aquí dentro; el título y los botones, quietos. */}
+        <div className="wiz-cuerpo">
+          {step === "retomar" ? (
+            <>
+              <p className="modal-text modal-dim">
+                {t("Tus conversaciones, las de esta semana y las de antes. Las que marques aparecen en la barra de la izquierda, listas para abrirlas cuando quieras.")}
+              </p>
+              {/* El buscador y, a su lado, volver a leer el historial. El
+                  escaneo se hacía UNA vez al entrar aquí, así que una sesión
+                  abierta en otra ventana mientras este cuadro estaba puesto no
+                  salía por ningún lado y había que cerrar y volver a entrar
+                  (Munir, 2026-08-14). Al lado del buscador y no en la línea de
+                  los otros dos botones: ahí ya hay dos, y un tercero devuelve esa
+                  fila al baile contra el borde derecho que se arregló el día 12. */}
+              <div className="ret-busca">
                 <input
                   className="finder"
-                  placeholder={t("Nombre del proyecto nuevo")}
-                  value={newName}
+                  placeholder={t("Buscar por título, proyecto o carpeta")}
+                  value={busca}
                   autoFocus
-                  onChange={(e) => setNewName(e.currentTarget.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void create();
-                    else if (e.key === "Escape") setCreating(false);
-                  }}
+                  onChange={(e) => setBusca(e.currentTarget.value)}
                 />
-                <button className="np-btn" disabled={busy || !newName.trim()} onClick={() => void create()}>
-                  {busy ? t("Creando…") : t("Crear")}
+                <button
+                  className="mini ret-recargar"
+                  disabled={releyendo}
+                  data-tip={t("Vuelve a leer el historial de tus clientes, por si abriste algo desde que entraste aquí")}
+                  onClick={leerSesiones}
+                >
+                  <RefreshIcon size={13} />
+                  <Ocupado activo={releyendo} mientras={t("Buscando…")}>
+                    {t("Buscar otra vez")}
+                  </Ocupado>
                 </button>
               </div>
-            ) : (
-              <div className="wiz-row">
-                <button className="mini wiz-alt" onClick={browse}>
-                  <FolderIcon size={14} /> {t("Otra carpeta del disco…")}
-                </button>
-                <button className="mini wiz-alt" onClick={() => setCreating(true)}>
-                  <PlusIcon size={14} /> {t("Proyecto nuevo…")}
-                </button>
-                {/* Sin proyecto: una terminal para lo de ahora mismo, que no es
-                    de ningún proyecto y no tiene por qué inventarse uno. Nace en
-                    tu carpeta de usuario, y como esa no está en C:\proyectos, la
-                    barra lateral la pone sola en SUELTAS (Munir, 2026-07-30). */}
-                {casa && (
-                  <button
-                    className="mini wiz-alt"
-                    data-tip={casa}
-                    onClick={() => {
-                      setPlace({ name: t("suelta"), path: casa, suelta: true });
-                      setStep(2);
-                    }}
-                  >
-                    <UnlinkIcon size={14} /> {t("Suelta, sin proyecto")}
-                  </button>
-                )}
-                {/* El otro camino: no abrir nada nuevo, sino volver a algo que
-                    ya empezaste. Es la mitad que le faltaba a este asistente. */}
-                <button className="mini wiz-alt wiz-alt-ancho" onClick={irARetomar}>
-                  <RefreshIcon size={14} /> {t("Retomar las que ya tienes…")}
-                </button>
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            <p className="modal-text modal-dim">
-              {place?.suelta ? (
-                <>
-                  {t("Qué se abre, suelto y sin proyecto, en")} <strong>{place.path}</strong>.
-                </>
+
+              {sesiones === null ? (
+                <Espera activo className="wiz-none">
+                  {t("Leyendo tus sesiones…")}
+                </Espera>
               ) : (
                 <>
-                  {t("Qué se abre en")} <strong>{place?.name}</strong>.
+                  <div className="ret-cuenta">
+                    <span>
+                      {marcadas.length === 1
+                        ? t("1 elegida de {total}", { total: visibles.length })
+                        : marcadas.length
+                          ? t("{n} elegidas de {total}", {
+                              n: marcadas.length,
+                              total: visibles.length,
+                            })
+                          : visibles.length === 1
+                            ? t("1 sesión")
+                            : t("{n} sesiones", { n: visibles.length })}
+                      {/* Cuántas de esas ya las tienes puestas: dicho aquí, el
+                          número de arriba deja de parecer que sobran.
+
+                          Y cuando no falta NINGUNA se dice con todas las letras,
+                          porque si no lo único que se ve es el botón grande en
+                          gris, que se lee como una avería y no como un «ya está
+                          todo». Pasa a menudo desde que el recuento sabe que una
+                          sesión de esta semana ya sale sola en la barra.
+
+                          Corto, y no «ya las tienes todas en Adeorq»: esta línea
+                          comparte renglón con dos botones, y con la frase larga
+                          se partía en dos y los mandaba a bailar contra el borde
+                          derecho (Munir, 2026-08-12). Aquí dentro se sabe que
+                          estamos en Adeorq. */}
+                      {cuantasYa > 0 && (
+                        <span className="ret-ya-n">
+                          {traibles.length === 0
+                            ? t("· ya las tienes todas")
+                            : t("· {n} ya en Adeorq", { n: cuantasYa })}
+                        </span>
+                      )}
+                    </span>
+                    {/* Verbos, no sustantivos. Se llamaban «Las 8 que no tengo» y
+                        «Ninguna», que en una línea gris de estadísticas se leen
+                        como dos contadores más y no como dos botones (Munir,
+                        2026-08-06). El número se fue al botón grande, que es
+                        quien de verdad las trae. */}
+                    <span className="ret-todas">
+                      <button
+                        className="mini"
+                        disabled={!traibles.length}
+                        onClick={() => setElegidas(new Set(traibles.map((s) => s.id)))}
+                      >
+                        {t("Marcar las que no tengo")}
+                      </button>
+                      <button
+                        className="mini"
+                        disabled={!elegidas.size}
+                        onClick={() => setElegidas(new Set())}
+                      >
+                        {t("Quitar las marcas")}
+                      </button>
+                    </span>
+                  </div>
+
+                  <ul className="wiz-list ret-lista">
+                    {visibles.map((s) => {
+                      const por = motivo.get(s.id) ?? null;
+                      const ya = por !== null;
+                      return (
+                        <li key={s.id}>
+                          {/* Las que ya tienes se quedan a la vista, en dorado y
+                              sin casilla: esconderlas dejaría el mismo hueco sin
+                              explicación y volverías a buscarlas creyendo que el
+                              buscador no las encuentra. */}
+                          <label className="ret-item" data-on={elegidas.has(s.id)} data-ya={ya}>
+                            <input
+                              type="checkbox"
+                              checked={elegidas.has(s.id)}
+                              disabled={ya}
+                              onChange={() => marcar(s.id)}
+                            />
+                            {tieneMarca(s.fuente ?? "claude") && (
+                              <span className="ret-marca">
+                                <ProviderMark id={s.fuente ?? "claude"} />
+                              </span>
+                            )}
+                            <span className="ret-txt">
+                              <span className="ret-tit">{s.title}</span>
+                              <span className="ret-pie">
+                                {/* En su propio elemento para poder recortarlo:
+                                    un proyecto de nombre largo empujaba la
+                                    pastilla fuera de la fila. */}
+                                <span className="ret-donde">
+                                  {s.project} · {s.ago}
+                                </span>
+                                {/* Y se dice POR QUÉ ya la tienes, que son tres
+                                    cosas distintas y antes las tres ponían «ya la
+                                    tienes»: con eso, ver una sesión de ayer
+                                    marcada como que ya la tenías parecía un fallo
+                                    del buscador en vez de la regla de la semana
+                                    haciendo su trabajo. */}
+                                {por === "abierta" ? (
+                                  <span className="ret-ya">{t("en un panel")}</span>
+                                ) : por === "traida" ? (
+                                  <span className="ret-ya">{t("en la barra")}</span>
+                                ) : por === "reciente" ? (
+                                  <span className="ret-ya">{t("de esta semana")}</span>
+                                ) : (
+                                  /* Que esté viva se dice AQUÍ y no después:
+                                     abrir una que ya corre en otro sitio bloquea
+                                     a las dos, y hasta ahora el aviso llegaba de
+                                     una en una y se pisaba a sí mismo. */
+                                  s.live && <span className="ret-viva">{t("abierta ahora")}</span>
+                                )}
+                              </span>
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                    {!visibles.length && (
+                      <li className="wiz-none">
+                        {busca.trim()
+                          ? t("Ninguna sesión con eso.")
+                          : t("Todavía no hay sesiones que retomar.")}
+                      </li>
+                    )}
+                  </ul>
+
+                  {/* Traer NO abre nada. Antes sí, y por eso hacía falta avisar
+                      de los gigas: ciento veintidós conversaciones eran ciento
+                      veintidós CLIs de 200 MB. Ahora van a la barra y se abren de
+                      una en una, cuando tú quieras, así que la única pregunta que
+                      queda es cuántas van a aparecer ahí. */}
+                  {porTraer > tope && (
+                    <p className="ret-aviso">
+                      {t("Van a la barra de la izquierda, no se abre ninguna terminal. Las abres tú desde ahí, una a una.")}
+                    </p>
+                  )}
                 </>
               )}
-            </p>
-            <div className="chip-row">
-              {tools.map((tool) => (
-                <button
-                  key={tool.id}
-                  className="choice"
-                  data-on={provider === tool.id}
-                  onClick={() => {
-                    setProvider(tool.id);
-                    setAccountId("");
-                  }}
-                >
-                  {/* La marca de CADA cliente, no solo la de Claude: en esta
-                      lista los demás salían con el nombre pelado aunque su
-                      dibujo existiera desde julio. `ProviderMark` ya devuelve
-                      null cuando no tenemos su logo, así que ninguno pinta un
-                      hueco. */}
-                  <ProviderMark id={tool.id} />
-                  {tool.label}
-                </button>
-              ))}
-            </div>
+            </>
+          ) : step === 1 ? (
+            <>
+              <p className="modal-text modal-dim">
+                {t("La carpeta donde va a trabajar. Puede ser una que ya tengas, una del disco o una nueva.")}
+              </p>
+              <input
+                className="finder"
+                placeholder={t("Filtrar proyectos")}
+                value={filter}
+                autoFocus
+                onChange={(e) => setFilter(e.currentTarget.value)}
+              />
+              <ul className="wiz-list">
+                {shown.map((p) => (
+                  <li key={p.path}>
+                    <button
+                      className="wiz-item"
+                      data-on={place?.path === p.path}
+                      onClick={() => {
+                        setPlace({ name: p.name, path: p.path });
+                        setStep(2);
+                      }}
+                    >
+                      <ProjectAvatar name={p.name} />
+                      <span className="wiz-item-name">{p.name}</span>
+                      {p.hasGit && <span className="wiz-git">git</span>}
+                    </button>
+                  </li>
+                ))}
+                {shown.length === 0 && (
+                  <li className="wiz-none">
+                    {/* Sin ningún proyecto todavía la lista vacía parecía un
+                        fallo de búsqueda. Aquí no falta nada: es que se trabaja
+                        con carpetas sueltas hasta que decidas lo contrario. */}
+                    {projects.length === 0 && !filter.trim()
+                      ? t("Todavía no hay proyectos. Abre una carpeta del disco o una suelta.")
+                      : t("Ningún proyecto con ese nombre.")}
+                  </li>
+                )}
+              </ul>
+              {creating ? (
+                <div className="np-row">
+                  <input
+                    className="finder"
+                    placeholder={t("Nombre del proyecto nuevo")}
+                    value={newName}
+                    autoFocus
+                    onChange={(e) => setNewName(e.currentTarget.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void create();
+                      else if (e.key === "Escape") setCreating(false);
+                    }}
+                  />
+                  <button className="np-btn" disabled={busy || !newName.trim()} onClick={() => void create()}>
+                    {busy ? t("Creando…") : t("Crear")}
+                  </button>
+                </div>
+              ) : (
+                <div className="wiz-row">
+                  <button className="mini wiz-alt" onClick={browse}>
+                    <FolderIcon size={14} /> {t("Otra carpeta del disco…")}
+                  </button>
+                  <button className="mini wiz-alt" onClick={() => setCreating(true)}>
+                    <PlusIcon size={14} /> {t("Proyecto nuevo…")}
+                  </button>
+                  {/* Sin proyecto: una terminal para lo de ahora mismo, que no es
+                      de ningún proyecto y no tiene por qué inventarse uno. Nace en
+                      tu carpeta de usuario, y como esa no está en C:\proyectos, la
+                      barra lateral la pone sola en SUELTAS (Munir, 2026-07-30). */}
+                  {casa && (
+                    <button
+                      className="mini wiz-alt"
+                      data-tip={casa}
+                      onClick={() => {
+                        setPlace({ name: t("suelta"), path: casa, suelta: true });
+                        setStep(2);
+                      }}
+                    >
+                      <UnlinkIcon size={14} /> {t("Suelta, sin proyecto")}
+                    </button>
+                  )}
+                  {/* El otro camino: no abrir nada nuevo, sino volver a algo que
+                      ya empezaste. Es la mitad que le faltaba a este asistente. */}
+                  <button className="mini wiz-alt wiz-alt-ancho" onClick={irARetomar}>
+                    <RefreshIcon size={14} /> {t("Retomar las que ya tienes…")}
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="modal-text modal-dim">
+                {place?.suelta ? (
+                  <>
+                    {t("Qué se abre, suelto y sin proyecto, en")} <strong>{place.path}</strong>.
+                  </>
+                ) : (
+                  <>
+                    {t("Qué se abre en")} <strong>{place?.name}</strong>.
+                  </>
+                )}
+              </p>
+              <div className="chip-row">
+                {tools.map((tool) => (
+                  <button
+                    key={tool.id}
+                    className="choice"
+                    data-on={provider === tool.id}
+                    onClick={() => {
+                      setProvider(tool.id);
+                      setAccountId("");
+                    }}
+                  >
+                    {/* La marca de CADA cliente, no solo la de Claude: en esta
+                        lista los demás salían con el nombre pelado aunque su
+                        dibujo existiera desde julio. `ProviderMark` ya devuelve
+                        null cuando no tenemos su logo, así que ninguno pinta un
+                        hueco. */}
+                    <ProviderMark id={tool.id} />
+                    {tool.label}
+                  </button>
+                ))}
+              </div>
 
-            {/* Con qué modelo de casa. Misma forma que el de Claude, porque es
-                la misma pregunta: se abre un chat y hay que decir con quién.
-                Sale la lista de lo que tienes descargado, sin escribir nada. */}
-            {provider === "ollama" && (
-              <>
-                <p className="wiz-label">{t("Modelo")}</p>
-                {locales.length > 0 ? (
+              {/* Con qué modelo de casa. Misma forma que el de Claude, porque es
+                  la misma pregunta: se abre un chat y hay que decir con quién.
+                  Sale la lista de lo que tienes descargado, sin escribir nada. */}
+              {provider === "ollama" && (
+                <>
+                  <p className="wiz-label">{t("Modelo")}</p>
+                  {locales.length > 0 ? (
+                    <div className="chip-row">
+                      {locales.map((m) => (
+                        <button
+                          key={m}
+                          className="choice"
+                          data-on={local === m}
+                          onClick={() => setLocal(m)}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    /* Tienes Ollama y ningún modelo. Se dice con el comando que lo
+                       arregla, en vez de esconder la opción y dejarte buscando por
+                       qué no está: la pantalla sabe qué falta, así que lo dice. */
+                    <p className="card-hint">
+                      {t("Tienes Ollama pero ningún modelo descargado. Bájate uno con este comando y vuelve aquí:")}{" "}
+                      <code>ollama pull qwen2.5:3b</code>
+                    </p>
+                  )}
+                  <p className="card-hint">
+                    {t("Corre en tu equipo y no gasta cuota de nadie. Es un chat: no lee ni toca tus archivos.")}
+                  </p>
+                </>
+              )}
+
+              {sabe(provider, "modelo") && (
+                <>
+                  <p className="wiz-label">{t("Modelo")}</p>
                   <div className="chip-row">
-                    {locales.map((m) => (
+                    {MODELS.map(([id, label]) => (
                       <button
-                        key={m}
+                        key={id || "default"}
                         className="choice"
-                        data-on={local === m}
-                        onClick={() => setLocal(m)}
+                        data-on={model === id}
+                        onClick={() => setModel(id)}
                       >
-                        {m}
+                        {t(label)}
                       </button>
                     ))}
                   </div>
-                ) : (
-                  /* Tienes Ollama y ningún modelo. Se dice con el comando que lo
-                     arregla, en vez de esconder la opción y dejarte buscando por
-                     qué no está: la pantalla sabe qué falta, así que lo dice. */
                   <p className="card-hint">
-                    {t("Tienes Ollama pero ningún modelo descargado. Bájate uno con este comando y vuelve aquí:")}{" "}
-                    <code>ollama pull qwen2.5:3b</code>
+                    {t("«El de siempre» respeta el que tengas puesto con /model. Dentro de la sesión se cambia igual, cuando quieras.")}
                   </p>
-                )}
-                <p className="card-hint">
-                  {t("Corre en tu equipo y no gasta cuota de nadie. Es un chat: no lee ni toca tus archivos.")}
-                </p>
-              </>
-            )}
 
-            {sabe(provider, "modelo") && (
-              <>
-                <p className="wiz-label">{t("Modelo")}</p>
-                <div className="chip-row">
-                  {MODELS.map(([id, label]) => (
+                  <p className="wiz-label">{t("Cómo empieza")}</p>
+                  <div className="chip-row">
                     <button
-                      key={id || "default"}
                       className="choice"
-                      data-on={model === id}
-                      onClick={() => setModel(id)}
+                      data-on={!planMode}
+                      onClick={() => setPlanMode(false)}
                     >
-                      {t(label)}
+                      {t("Normal")}
                     </button>
-                  ))}
-                </div>
-                <p className="card-hint">
-                  {t("«El de siempre» respeta el que tengas puesto con /model. Dentro de la sesión se cambia igual, cuando quieras.")}
-                </p>
-
-                <p className="wiz-label">{t("Cómo empieza")}</p>
-                <div className="chip-row">
-                  <button
-                    className="choice"
-                    data-on={!planMode}
-                    onClick={() => setPlanMode(false)}
-                  >
-                    {t("Normal")}
-                  </button>
-                  <button
-                    className="choice"
-                    data-on={planMode}
-                    onClick={() => setPlanMode(true)}
-                  >
-                    {t("Modo plan")}
-                  </button>
-                </div>
-                <p className="card-hint">
-                  {t(
-                    "En modo plan, Claude no toca nada: enseña un plan y espera tu OK antes de tocar el código. «Normal» abre con el modo que tengas puesto en Ajustes › Terminales.",
-                  )}
-                </p>
-              </>
-            )}
-
-            {usable.length > 0 && (
-              <>
-                <p className="wiz-label">{t("Cuenta")}</p>
-                <div className="chip-row">
-                  <button
-                    className="choice"
-                    data-on={!chosenAccount}
-                    onClick={() => setAccountId("main")}
-                  >
-                    {mainAccount(provider).label}
-                  </button>
-                  {usable.map((a) => (
                     <button
-                      key={a.id}
                       className="choice"
-                      data-on={accountId === a.id}
-                      onClick={() => setAccountId(a.id)}
+                      data-on={planMode}
+                      onClick={() => setPlanMode(true)}
                     >
-                      {a.label}
+                      {t("Modo plan")}
                     </button>
-                  ))}
-                </div>
-              </>
-            )}
-
-            {/* caja: en el PC o en un Linux nuevo que solo ve esta carpeta. */}
-            {hayCajas && cabeEnCaja(provider) && (
-              <>
-                <p className="wiz-label">{t("Dónde corre")}</p>
-                <div className="chip-row">
-                  <button className="choice" data-on={!caja} onClick={() => setCaja("")}>
-                    {t("En tu PC")}
-                  </button>
-                  {CAJAS.map((c) => (
-                    <button key={c.id} className="choice" data-on={caja === c.id} onClick={() => setCaja(c.id)}>
-                      {t("Caja {n}", { n: c.nombre })}
-                    </button>
-                  ))}
-                </div>
-                <p className="card-hint">
-                  {t(
-                    "En una caja, la terminal nace en un Linux nuevo que solo ve esta carpeta, y se tira al cerrarla. La primera vez tarda unos minutos: Docker se enciende y prepara la caja.",
-                  )}
-                </p>
-              </>
-            )}
-
-            <p className="wiz-label">{t("Cuántas a la vez")}</p>
-            <div className="chip-row">
-              {[1, 2, 4, 6, 9].filter((n) => n <= maxPanes).map((n) => (
-                <button
-                  key={n}
-                  className="choice"
-                  data-on={count === n}
-                  onClick={() => setCount(n)}
-                >
-                  {n}
-                </button>
-              ))}
-              {/* And any other number, up to his ceiling: the shortcuts are the
-                  common cases, not the whole answer. */}
-              <span className="count-any">
-                <input
-                  className="finder count-input"
-                  type="number"
-                  min={1}
-                  max={maxPanes}
-                  value={count}
-                  onChange={(e) => {
-                    const n = Number(e.currentTarget.value);
-                    if (Number.isFinite(n)) {
-                      setCount(Math.max(1, Math.min(Math.trunc(n), maxPanes)));
-                    }
-                  }}
-                />
-                <span className="count-max">{t("hasta {n}", { n: maxPanes })}</span>
-              </span>
-            </div>
-            <p className="card-hint">
-              {t(
-                "Más de una abre ese número de terminales en la misma carpeta, cada una con su propia conversación, y las coloca en rejilla. Si ya tenías terminales abiertas, estas se suman sin recolocar las tuyas.",
+                  </div>
+                  <p className="card-hint">
+                    {t(
+                      "En modo plan, Claude no toca nada: enseña un plan y espera tu OK antes de tocar el código. «Normal» abre con el modo que tengas puesto en Ajustes › Terminales.",
+                    )}
+                  </p>
+                </>
               )}
-            </p>
 
-            <p className="wiz-summary">
-              {count === 1
-                ? t("Se abrirá {tool} en {path}", { tool: toolLabel, path: place?.path ?? "" })
-                : t("Se abrirán {n} {tool} en {path}", {
-                    n: count,
-                    tool: toolLabel,
-                    path: place?.path ?? "",
-                  })}
-              {sabe(provider, "modelo") && model ? ` · ${model}` : ""}
-              {sabe(provider, "modoPlan") && planMode ? ` · ${t("modo plan")}` : ""}
-              {chosenAccount ? ` · ${chosenAccount.label}` : ""}
-              {enCaja ? ` · ${t("caja {n}", { n: nombreDeCaja(enCaja) ?? "" })}` : ""}
-            </p>
-          </>
-        )}
+              {usable.length > 0 && (
+                <>
+                  <p className="wiz-label">{t("Cuenta")}</p>
+                  <div className="chip-row">
+                    <button
+                      className="choice"
+                      data-on={!chosenAccount}
+                      onClick={() => setAccountId("main")}
+                    >
+                      {mainAccount(provider).label}
+                    </button>
+                    {usable.map((a) => (
+                      <button
+                        key={a.id}
+                        className="choice"
+                        data-on={accountId === a.id}
+                        onClick={() => setAccountId(a.id)}
+                      >
+                        {a.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
 
-        {error && <p className="np-err">{error}</p>}
+              {/* caja: en el PC o en un Linux nuevo que solo ve esta carpeta. */}
+              {hayCajas && cabeEnCaja(provider) && (
+                <>
+                  <p className="wiz-label">{t("Dónde corre")}</p>
+                  <div className="chip-row">
+                    <button className="choice" data-on={!caja} onClick={() => setCaja("")}>
+                      {t("En tu PC")}
+                    </button>
+                    {CAJAS.map((c) => (
+                      <button key={c.id} className="choice" data-on={caja === c.id} onClick={() => setCaja(c.id)}>
+                        {t("Caja {n}", { n: c.nombre })}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="card-hint">
+                    {t(
+                      "En una caja, la terminal nace en un Linux nuevo que solo ve esta carpeta, y se tira al cerrarla. La primera vez tarda unos minutos: Docker se enciende y prepara la caja.",
+                    )}
+                  </p>
+                </>
+              )}
 
-        {/* Retomar trae los suyos: sin este `!==`, saldrían dos filas de botones
-            y dos «Atrás» diciendo cosas distintas. */}
-        {step !== "retomar" && (
+              <p className="wiz-label">{t("Cuántas a la vez")}</p>
+              <div className="chip-row">
+                {[1, 2, 4, 6, 9].filter((n) => n <= maxPanes).map((n) => (
+                  <button
+                    key={n}
+                    className="choice"
+                    data-on={count === n}
+                    onClick={() => setCount(n)}
+                  >
+                    {n}
+                  </button>
+                ))}
+                {/* And any other number, up to his ceiling: the shortcuts are the
+                    common cases, not the whole answer. */}
+                <span className="count-any">
+                  <input
+                    className="finder count-input"
+                    type="number"
+                    min={1}
+                    max={maxPanes}
+                    value={count}
+                    onChange={(e) => {
+                      const n = Number(e.currentTarget.value);
+                      if (Number.isFinite(n)) {
+                        setCount(Math.max(1, Math.min(Math.trunc(n), maxPanes)));
+                      }
+                    }}
+                  />
+                  <span className="count-max">{t("hasta {n}", { n: maxPanes })}</span>
+                </span>
+              </div>
+              <p className="card-hint">
+                {t(
+                  "Más de una abre ese número de terminales en la misma carpeta, cada una con su propia conversación, y las coloca en rejilla. Si ya tenías terminales abiertas, estas se suman sin recolocar las tuyas.",
+                )}
+              </p>
+
+              <p className="wiz-summary">
+                {count === 1
+                  ? t("Se abrirá {tool} en {path}", { tool: toolLabel, path: place?.path ?? "" })
+                  : t("Se abrirán {n} {tool} en {path}", {
+                      n: count,
+                      tool: toolLabel,
+                      path: place?.path ?? "",
+                    })}
+                {sabe(provider, "modelo") && model ? ` · ${model}` : ""}
+                {sabe(provider, "modoPlan") && planMode ? ` · ${t("modo plan")}` : ""}
+                {chosenAccount ? ` · ${chosenAccount.label}` : ""}
+                {enCaja ? ` · ${t("caja {n}", { n: nombreDeCaja(enCaja) ?? "" })}` : ""}
+              </p>
+            </>
+          )}
+
+          {error && <p className="np-err">{error}</p>}
+        </div>
+
+        {step === "retomar" ? (
+          <div className="modal-actions">
+            <button className="mini volver modal-cancel" onClick={() => setStep(1)}>
+              <ChevronIcon size={13} izq />
+              {t("Atrás")}
+            </button>
+            {/* Encendido aunque no hayas marcado nada: sin marcas trae las
+                que te faltan, que es lo que se venía a hacer. Antes salía
+                apagado y el único botón con pinta de botón no hacía nada.
+                Y dice A DÓNDE van, que es lo que lo distingue de abrirlas. */}
+            <button className="np-btn" disabled={!porTraer} onClick={retomar}>
+              {porTraer > 1
+                ? t("Ponerlas en la barra ({n})", { n: porTraer })
+                : t("Ponerla en la barra")}
+            </button>
+          </div>
+        ) : (
           <div className="modal-actions">
             {/* El mismo botón hace dos cosas según el paso, así que el chevron
                 sale solo cuando de verdad se vuelve: en «Cancelar» apuntaría a

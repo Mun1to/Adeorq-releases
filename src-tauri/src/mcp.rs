@@ -2924,6 +2924,37 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                     }));
                 }
             }
+            // El número de un menú, primero con flechas e Intro mirando la pantalla
+            // (`lib/elegirEnMenu.ts`): con la opción del cursor abierta para
+            // enmendar (Tab o Shift+Tab en Claude Code 2.1.332), el número se
+            // escribía dentro y no elegía nada (Orquio, 2026-11-30). Si la ventana
+            // no ve un menú así, o no contesta, el número como siempre.
+            if ficha.pegado && crate::pty::es_tecla_de_menu(&texto) {
+                let pedido = json!({ "paneId": pane_id, "opcion": texto.trim() });
+                let resultado = pedir_a_la_ventana_con(app, "elegir", pedido, Duration::from_secs(8))
+                    .ok()
+                    .and_then(|r| r.datos?.get("resultado")?.as_str().map(str::to_string));
+                match resultado.as_deref() {
+                    Some("elegida") => {
+                        return Ok(json!({ "content": [{ "type": "text", "text": format!(
+                            "Panel {}: elegida la opción {} de su menú, con las flechas e Intro.",
+                            pane_id,
+                            texto.trim()
+                        ) }] }));
+                    }
+                    Some("atascada") => {
+                        return Ok(json!({
+                            "isError": true,
+                            "content": [{ "type": "text", "text": format!(
+                                "Panel {}: el cursor de su menú no llegó a la opción {} y no se ha pulsado Intro. Mira su pantalla con read_pane_screen.",
+                                pane_id,
+                                texto.trim()
+                            ) }]
+                        }));
+                    }
+                    _ => {}
+                }
+            }
             let mandado = mandar_texto(app, pane_id, &texto, enviar)?;
             if mandado == crate::pty::Mandado::Tecla {
                 return Ok(json!({ "content": [{ "type": "text", "text": format!(

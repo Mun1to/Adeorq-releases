@@ -73,6 +73,10 @@ export interface PedidoMcp {
   madre?: number;
   estado?: string;
   resumen?: string;
+  /** `elegir`: el número de la opción que `send_command` quiere elegir en el
+   *  menú del panel `paneId` (`lib/elegirEnMenu.ts`). Rust ya comprobó que es
+   *  una sola cifra. */
+  opcion?: string;
 }
 
 /**

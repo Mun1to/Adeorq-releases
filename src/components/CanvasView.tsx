@@ -138,6 +138,7 @@ import { chatOlvidar } from "../lib/chat";
 import { useMenu, type MenuItem } from "./Overlays";
 import type { NotifyMode } from "../lib/notify";
 import { sonar } from "../lib/sonidos";
+import { useBarraDelLienzoCabe } from "../lib/barraDelLienzoCabe";
 import type { Hit } from "../lib/redact";
 
 // META 5: the cockpit as a board. The grid stays untouched (it works and is
@@ -971,6 +972,8 @@ ${ruta}` : ruta;
    */
   const hoja = useRef<HTMLDivElement>(null);
   const raton = useRef<{ x: number; y: number } | null>(null);
+  const barraRef = useRef<HTMLDivElement>(null);
+  useBarraDelLienzoCabe(barraRef); // sin rótulos, o en dos filas, antes que un botón fuera
 
   /** Una terminal a lo grande, o de vuelta (ver `lib/ampliarPieza.ts`). */
   const ampliar = useCallback(
@@ -3138,7 +3141,7 @@ ${ruta}` : ruta;
       {/* La barra manda tres cosas distintas (dónde trabajo, con qué dibujo,
           qué le hago al tablero) y antes eran nueve botones seguidos, todos
           del mismo peso. Ahora cada cosa es un grupo y el trabajo va primero. */}
-      <div className="canvas-bar">
+      <div className="canvas-bar" ref={barraRef}>
         <div className="cb-group">
           <div className="cb-proj-wrap">
             <button
@@ -3200,7 +3203,7 @@ ${ruta}` : ruta;
             data-tip={conTecla(t("Nueva sesión de Claude Code aquí"), "claude")}
             onClick={() => spawn("claude")}
           >
-            <ProviderMark id="claude" /> Claude
+            <ProviderMark id="claude" /> <span className="cb-txt">Claude</span>
           </button>
           <button
             className="cb-spawn"
@@ -3208,7 +3211,7 @@ ${ruta}` : ruta;
             data-tip={conTecla(t("Terminal aquí"), "shell")}
             onClick={() => spawn("shell")}
           >
-            <TerminalIcon size={15} /> {t("Terminal")}
+            <TerminalIcon size={15} /> <span className="cb-txt">{t("Terminal")}</span>
           </button>
           <button
             className="cb-spawn"
@@ -3216,7 +3219,7 @@ ${ruta}` : ruta;
             data-tip={conTecla(t("Antigravity (agy) en una terminal aquí"), "agy")}
             onClick={() => spawn("agy")}
           >
-            <ProviderMark id="agy" /> Antigravity
+            <ProviderMark id="agy" /> <span className="cb-txt">Antigravity</span>
           </button>
         </div>
 
@@ -3303,7 +3306,7 @@ ${ruta}` : ruta;
             }
             onClick={() => focusedId && mandarTablero(focusedId)}
           >
-            <span aria-hidden="true">⌘</span> {t("Contar el tablero")}
+            <span aria-hidden="true">⌘</span> <span className="cb-txt">{t("Contar el tablero")}</span>
           </button>
         </div>
 
@@ -3314,7 +3317,7 @@ ${ruta}` : ruta;
               lo que hay detrás es un ARCHIVO del lienzo, guardar y abrir viven
               ahí. Antes era un «⤓» que no decía nada. */}
           <button className="cb-btn" data-tip={t("Guardar este tablero en un archivo o abrir otro")} onClick={menuLienzo}>
-            <FolderIcon size={14} /> {t("Lienzo")} <span className="cb-caret" aria-hidden="true"><ChevronIcon size={13} /></span>
+            <FolderIcon size={14} /> <span className="cb-txt">{t("Lienzo")}</span> <span className="cb-caret" aria-hidden="true"><ChevronIcon size={13} /></span>
           </button>
           <button
             className="cb-tool"

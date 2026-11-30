@@ -42,6 +42,7 @@ import { shellCommand } from "./comandos";
 import { claudeCommand, withEffort } from "./lanzar";
 import { historiaConColor, historiaDe, pantallaDe as filasDePantalla } from "./terminales";
 import { parseAsk } from "./reglasPantalla";
+import { elegirEnPanel } from "./elegirEnPanel";
 import { releerSesion } from "./contexto";
 import {
   arranqueDeAhora,
@@ -276,12 +277,30 @@ async function atenderTerminal(p: PedidoMovil, exec: ConserjeExec): Promise<Reco
     // El móvil lo ve con unos segundos de retraso; esto mira la pantalla de ahora.
     const menu = p.menu !== true ? parseAsk((filasDePantalla(panel) ?? []).join("\n")) : null;
     if (menu) return { error: "La terminal te está preguntando con un menú: elige una de sus opciones." };
+    // El número de una opción, con flechas e Intro mirando la pantalla: con la
+    // opción del cursor abierta para enmendar, el número se escribía dentro
+    // (Orquio, 2026-11-30: «Yes, 11111111122221221112312212» y el permiso sin
+    // contestar). Si no se ve un menú así, el número como siempre.
+    if (p.menu === true && /^[1-9]$/.test(texto)) {
+      const r = await elegirEnPanel(panel, texto);
+      if (r === "atascada") return { error: "No he podido llevar la terminal a esa opción: mírala en el PC." };
+      if (r === "elegida") {
+        releerSesion(st.cwd);
+        return { ok: true };
+      }
+    }
     await sendPty(panel, texto);
     releerSesion(st.cwd);
     return { ok: true };
   }
   const bytes = TECLAS[String(p.tecla)];
   if (!bytes) return { error: "Esa tecla no se manda desde el móvil." };
+  // Shift+Tab con un menú de Claude Code delante no cambia de modo: abre la
+  // opción del cursor para enmendarla, y lo que se mande después se escribe ahí
+  // (medido con la 2.1.332 el 2026-11-30, el «Modo» que se pulsó en Orquio).
+  if (p.tecla === "shift+tab" && parseAsk((filasDePantalla(panel) ?? []).join("\n"))) {
+    return { error: "La terminal te está preguntando: contéstala antes de cambiar de modo." };
+  }
   await writePty(panel, bytes);
   releerSesion(st.cwd);
   return { ok: true };

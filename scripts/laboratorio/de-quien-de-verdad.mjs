@@ -331,7 +331,9 @@ try {
     return c?.de ? c : null;
   }, 10_000);
   debe(enCabina?.de === "de: Sesión madre" && !enCabina.lienzo, `en la Cabina dice «${enCabina?.de}»`);
-  debe(enCabina?.tip === "La abrió la sesión «Sesión madre» con open_pane", `su globo: «${enCabina?.tip}»`);
+  // Sin globo propio desde el 2026-12-04: recortada, al pasar el ratón se lee
+  // entera encima (`EtiquetaEntera.tsx`, banco `etiqueta-entera.js`).
+  debe(enCabina?.tip === null, `sin globo propio: «${enCabina?.tip}»`);
   debe(/de: Sesión madre/.test(enCabina?.globo ?? ""), "y el globo del título lo repite, para cuando se estrecha");
   debe(SIN_CAJA.test(enCabina?.logo ?? "") && SIN_CAJA.test(enCabina?.proyecto ?? ""), `el logo y el proyecto, sin caja (${enCabina?.logo} · ${enCabina?.proyecto})`);
   if (enCabina) await foto("Hija en la cabina", enCabina.rect, "cabecera-cabina.png");

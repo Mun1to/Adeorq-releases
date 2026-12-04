@@ -3222,7 +3222,6 @@ const EN: Record<string, string> = {
   "Esta carpeta no usa git, no hay nada que comprobar.": "This folder does not use git, there is nothing to check.",
   "Esta terminal usa tu cuenta «{c}», no la principal": "This terminal uses your “{c}” account, not the main one",
   "de: {n}": "from: {n}",
-  "La abrió la sesión «{n}» con open_pane": "Opened by the “{n}” session with open_pane",
   "Este proyecto tiene {n} archivo con cambios sin guardar en git:":
     "This project has {n} file with changes not saved in git:",
   "Este proyecto tiene {n} archivos con cambios sin guardar en git:":

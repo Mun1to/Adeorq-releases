@@ -11,6 +11,7 @@ import { alinearAnimaciones } from "./lib/relojDeAnimaciones";
 import { aplicarAspecto, prefAspecto } from "./lib/aspecto";
 import { temaEsClaro } from "./lib/barraMac";
 import { THEME_KEY } from "./lib/i18n";
+import { quitarBuscadorDelNavegador } from "./lib/sinBuscadorDelNavegador";
 import { APAGON_KEY, apagon, aplicarApagon, TEMA_TERM_KEY } from "./lib/temasTerm";
 import "./App.css";
 
@@ -64,6 +65,8 @@ if (SU_VENTANA) {
   // sus tramos y parpadeos den el paso a la vez. También en una terminal suelta.
   vigilarParpadeo();
   alinearAnimaciones();
+  // Ctrl+F es el buscador de Adeorq, nunca la barra de Edge encima de la cabecera.
+  quitarBuscadorDelNavegador();
 }
 
 async function arrancar() {

@@ -42,6 +42,7 @@ import { borrarSesionDePanel, useSesionAgy } from "../lib/borrarSesion";
 import { useT } from "../lib/i18n";
 import { useMenu } from "./Overlays";
 import BuscarEnTerminal from "./BuscarEnTerminal";
+import EtiquetaEntera from "./EtiquetaEntera";
 import { RedactStream, type Hit } from "../lib/redact";
 import { cola, localesEn, WEB_EVENTO, type WebAvisada } from "../lib/puertos";
 import {
@@ -2455,11 +2456,7 @@ export default function TerminalPane({
               {label}
             </span>
           )}
-          {abiertaPor && (
-            <span className="pane-de" data-tip={t("La abrió la sesión «{n}» con open_pane", { n: abiertaPor })}>
-              {t("de: {n}", { n: abiertaPor })}
-            </span>
-          )}
+          {abiertaPor && <EtiquetaEntera className="pane-de" texto={t("de: {n}", { n: abiertaPor })} />}
         </div>
         {datosCabecera === "todo" && (
           <div className="ph-meta">

@@ -645,12 +645,37 @@
    de dónde vino, no cómo se llama. Se va con la memoria al estrecharse (abajo)
    y sigue entera en el globo del título. */
 .pane-de {
-  max-width: 160px;
+  /* 96 y no 160: «de: Orquio General» se comía media cabecera (Munir,
+     2026-12-04: «haz que ocupe menos»). Lo que no cabe se lee al pasar el
+     ratón, entero y encima de lo de al lado (`.etiqueta-entera`, abajo). */
+  max-width: 96px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
   color: var(--muted);
+}
+
+/* La copia entera de una etiqueta recortada (`EtiquetaEntera.tsx`). Vive en
+   `body`, porque la cabecera recorta lo que se sale, y cae justo encima de la
+   recortada: mismo tamaño de letra y su color; `left`, `top` y la escala del
+   zoom los pone el componente. Opaca, para que no se lea mezclada con el
+   medidor y el modelo que tapa. */
+.etiqueta-entera {
+  position: fixed;
+  z-index: 9989;
+  transform-origin: left center;
+  width: max-content;
+  padding: 2px 6px;
+  border-radius: var(--r-btn);
+  background: var(--popover);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--sombra-2);
+  font-size: 13px;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* EL ORDEN EN QUE UNA CABECERA ESTRECHA SUELTA LASTRE.

@@ -12,8 +12,8 @@ import type { Historia } from "./usoDelPerfil";
 // la toma de aquí en vez de pedírsela otra vez a Rust. Y si las dos piden a la
 // vez, la segunda se engancha a la que ya está en marcha.
 
-/** Solo estos dos dejan sus conversaciones donde `uso_historia` sabe leerlas. */
-const LEE = new Set(["claude", "codex"]);
+/** Solo estos dejan sus conversaciones donde `uso_historia` sabe leerlas. */
+const LEE = new Set(["claude", "codex", "copilot"]);
 
 export type CuentaQueLeer = { provider: string; dir: string };
 

@@ -50,6 +50,7 @@ import { porcentaje } from "../lib/usoDelPerfil";
 import { initials } from "./ProjectAvatar";
 import { propsDeVelo } from "../lib/velo";
 import ProviderMark, { tieneMarca } from "./ProviderMark";
+import { ResumenGasto } from "./EnQueSeVa";
 import {
   ChevronIcon,
   RefreshIcon,
@@ -622,6 +623,7 @@ export default function AccountsView({
             </>
           )}
         </div>
+        <ResumenGasto cuenta={acc} limits={it?.limits ?? null} conQuien />
       </article>
     );
   };

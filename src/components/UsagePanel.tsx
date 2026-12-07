@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  nombreDeCuenta,
-  planInfo,
-  usageReport,
-  type Account,
-  type Limits,
-  type UsageReport,
-} from "../lib/pty";
+import { nombreDeCuenta, planInfo, type Account, type Limits } from "../lib/pty";
 import { enCache, limitesDe } from "../lib/cuota";
+import { cuentasQueLeer, historiaLeida, leerHistoria } from "../lib/historiaDeUso";
+import { fechaLocal, semanaDe, type Historia, type Semana } from "../lib/usoDelPerfil";
 import { fotoRapida } from "../lib/mundo";
 import type { CuentaViva } from "../lib/router";
 import { providerOf, sabe } from "../lib/providers";
@@ -15,6 +10,7 @@ import { etiquetaCorta, hace, leerRenovacion, renovacion } from "../lib/uso";
 import { useT } from "../lib/i18n";
 import { latido } from "../lib/latido";
 import { RefreshIcon } from "./Icons";
+import { ResumenGasto } from "./EnQueSeVa";
 
 // La pestaña Uso del panel de la derecha: cuánto le queda a CADA cuenta, todas
 // a la vista y la más gastada arriba.
@@ -86,8 +82,9 @@ export default function UsagePanel({ onUsage, cuentas }: Props) {
   const [planes, setPlanes] = useState<Record<string, string>>({});
   /** Qué está instalado y con sesión (`lib/mundo.ts`); null mientras se mira. */
   const [vivas, setVivas] = useState<CuentaViva[] | null>(null);
-  /** El trabajo de la semana, de la primera cuenta que lo apunta. */
-  const [trabajo, setTrabajo] = useState<{ cuenta: Account; data: UsageReport } | null>(null);
+  /** El trabajo de la semana de la primera cuenta que deja sus conversaciones
+   *  donde se leen (`uso_historia`), contado de sus transcripts. */
+  const [trabajo, setTrabajo] = useState<{ cuenta: Account; data: Semana } | null>(null);
 
   const poner = (k: string, cambio: Partial<Lectura>) =>
     setLecturas((prev) => ({ ...prev, [k]: { ...VACIA, ...prev[k], ...cambio } }));
@@ -138,11 +135,16 @@ export default function UsagePanel({ onUsage, cuentas }: Props) {
         .then((p) => vivo && p?.subscription && setPlanes((prev) => ({ ...prev, [claveDe(c)]: p.subscription })))
         .catch(() => {});
     }
-    const primera = conArchivos[0];
+    // Antes salía del `stats-cache.json` de Claude Code, que dejó de rehacerse:
+    // enseñaba una semana de hacía meses.
+    const leibles = cuentasQueLeer(cuentas);
+    const primera = cuentas.find((c) => leibles.some((l) => l.provider === c.provider && l.dir === c.dir));
     if (primera) {
-      usageReport(primera.dir || undefined)
-        .then((data) => vivo && setTrabajo(data ? { cuenta: primera, data } : null))
-        .catch(() => {});
+      const poner = (h: Historia) =>
+        vivo && setTrabajo({ cuenta: primera, data: semanaDe(h, claveDe(primera), fechaLocal(new Date())) });
+      const ya = historiaLeida();
+      if (ya) poner(ya);
+      leerHistoria(leibles).then(poner, () => {});
     }
     return () => {
       vivo = false;
@@ -181,7 +183,7 @@ export default function UsagePanel({ onUsage, cuentas }: Props) {
 
   const ultima = Math.max(0, ...Object.values(lecturas).map((l) => l.at));
   const busy = Object.values(lecturas).some((l) => l.busy);
-  const peak = Math.max(1, ...(trabajo?.data.week ?? []).map((d) => d.tokens));
+  const peak = Math.max(1, ...(trabajo?.data.dias ?? []).map((d) => d.tokens));
 
   return (
     <div className="uso">
@@ -242,6 +244,7 @@ export default function UsagePanel({ onUsage, cuentas }: Props) {
             {!lineas.length && (
               <small className="bat-nada">{t("Preguntando a {cli}…", { cli: providerOf(c.provider).label })}</small>
             )}
+            <ResumenGasto cuenta={c} limits={l?.limits ?? null} />
           </div>
         );
       })}
@@ -269,27 +272,27 @@ export default function UsagePanel({ onUsage, cuentas }: Props) {
             <span>
               {t("Trabajo de la semana")} · {nombreDeCuenta(trabajo.cuenta.label, t)}
             </span>
-            <span className="usage-week">{short(trabajo.data.weekTokens)}</span>
+            <span className="usage-week">{short(trabajo.data.tokens)}</span>
           </div>
           <div className="usage-bars" data-tip={t("Tokens de cada uno de los últimos 7 días")}>
-            {trabajo.data.week.map((d) => (
+            {trabajo.data.dias.map((d) => (
               <span
-                key={d.date}
+                key={d.fecha}
                 className="usage-bar"
                 style={{ height: `${Math.max(6, (d.tokens / peak) * 100)}%` }}
-                data-tip={`${d.date}: ${short(d.tokens)} tokens · ${
-                  d.sessions === 1 ? t("{n} sesión", { n: d.sessions }) : t("{n} sesiones", { n: d.sessions })
+                data-tip={`${d.fecha}: ${short(d.tokens)} tokens · ${
+                  d.sesiones === 1 ? t("{n} sesión", { n: d.sesiones }) : t("{n} sesiones", { n: d.sesiones })
                 }`}
               />
             ))}
           </div>
           <div className="usage-line">
             <span>{t("sesiones")}</span>
-            <strong>{trabajo.data.weekSessions}</strong>
+            <strong>{trabajo.data.sesiones}</strong>
           </div>
-          {trabajo.data.byModel.slice(0, 3).map((m) => (
-            <div key={m.model} className="usage-line">
-              <span className="usage-model">{m.model}</span>
+          {trabajo.data.modelos.slice(0, 3).map((m) => (
+            <div key={m.modelo} className="usage-line">
+              <span className="usage-model">{m.modelo}</span>
               <strong>{short(m.tokens)}</strong>
             </div>
           ))}

@@ -38,12 +38,14 @@ export interface Cubo {
   cacheLeida: number;
   cacheEscrita: number;
   respuestas: number;
+  /** De qué cuenta: «cliente|carpeta», la clave de `claveDe` en `lib/cuota.ts`. */
+  cuenta?: string;
 }
 
 export interface Historia {
   cubos: Cubo[];
-  /** Una por conversación leída, con su CLI y entre qué horas trabajó. */
-  sesiones?: { cli: string; desde: string; hasta: string }[];
+  /** Una por conversación leída, con su CLI, entre qué horas trabajó y su cuenta. */
+  sesiones?: { cli: string; desde: string; hasta: string; cuenta?: string }[];
   archivos: number;
   /** La carpeta madre de los proyectos con la que se leyó, para saber qué no
    *  es un proyecto (`fueraDeProyecto`). No la da Rust: la pone `leerHistoria`. */
@@ -148,6 +150,47 @@ export function sumar(cubos: readonly CuboDelDia[]): Suma {
     dias.add(c.dia);
   }
   return { todos, nuevos: nuevo, respuestas, dias: dias.size };
+}
+
+/** Lo trabajado por una cuenta en los siete días que acaban `hoy`. */
+export interface Semana {
+  /** Del más viejo a hoy, los siete aunque alguno no tenga nada. */
+  dias: { fecha: string; tokens: number; sesiones: number }[];
+  tokens: number;
+  sesiones: number;
+  /** Los modelos, del que más al que menos, con su nombre dicho. */
+  modelos: { modelo: string; tokens: number }[];
+}
+
+/**
+ * «Trabajo de la semana» de la pestaña Uso, de una cuenta (`claveDe`). Sale de
+ * la historia que leen los transcripts, no del `stats-cache.json` de Claude
+ * Code, que dejó de rehacerse y enseñaba semanas viejas. Los tokens, con la
+ * caché, como la cifra grande del Perfil; una sesión cuenta el día que empezó.
+ */
+export function semanaDe(h: Historia, cuenta: string, hoy: string): Semana {
+  const desde = diaMas(hoy, -6);
+  const dias = Array.from({ length: 7 }, (_, i) => ({ fecha: diaMas(desde, i), tokens: 0, sesiones: 0 }));
+  const modelos = new Map<string, number>();
+  for (const c of h.cubos) {
+    if ((c.cuenta ?? "") !== cuenta) continue;
+    const d = dias.find((x) => x.fecha === diaLocal(c.hora));
+    if (!d) continue;
+    d.tokens += conCache(c);
+    const m = nombreDeModelo(c.modelo);
+    modelos.set(m, (modelos.get(m) ?? 0) + conCache(c));
+  }
+  for (const s of h.sesiones ?? []) {
+    if ((s.cuenta ?? "") !== cuenta) continue;
+    const d = dias.find((x) => x.fecha === diaLocal(s.desde));
+    if (d) d.sesiones++;
+  }
+  return {
+    dias,
+    tokens: dias.reduce((n, d) => n + d.tokens, 0),
+    sesiones: dias.reduce((n, d) => n + d.sesiones, 0),
+    modelos: [...modelos].map(([modelo, tokens]) => ({ modelo, tokens })).filter((m) => m.tokens > 0).sort((a, b) => b.tokens - a.tokens),
+  };
 }
 
 /** Los tokens de cada día (con la caché, que es lo que dice la casilla). */

@@ -3856,6 +3856,42 @@ const EN: Record<string, string> = {
   "Vuelve mañana a las {hora}": "Back tomorrow at {hora}",
   "Vuelve el {dia} a las {hora}": "Back on {dia} at {hora}",
   "Traer de vuelta": "Bring back",
+  // «En qué se va la cuota» (EnQueSeVa.tsx, EnQueSeVaView.tsx)
+  "En qué se va la cuota": "Where your quota goes",
+  "Lo que gastó cada conversación desde que se renovó cada cuenta, en tokens con la caché.":
+    "What each conversation spent since each account renewed, in tokens including the cache.",
+  "Ninguna de tus cuentas deja sus conversaciones donde Adeorq las sabe leer.":
+    "None of your accounts keeps its conversations where Adeorq can read them.",
+  "Ninguna de tus cuentas ha dicho cuánto lleva.": "None of your accounts has said how much it has used.",
+  "Preguntando a tus cuentas cuánto llevan…": "Asking your accounts how much they have used…",
+  "Esta cuenta no dice cuándo se renueva.": "This account does not say when it renews.",
+  "del mes": "of the month",
+  "de la semana": "of the week",
+  "Curva estimada por los tokens de cada hora, hasta que haya lecturas apuntadas.":
+    "Curve estimated from the tokens of each hour, until there are recorded readings.",
+  "Leyendo sus conversaciones…": "Reading its conversations…",
+  "No pude leer sus conversaciones: {e}": "I could not read its conversations: {e}",
+  "No ha gastado nada desde que se renovó.": "It has spent nothing since it renewed.",
+  "Ver solo las {n} que más": "See only the top {n}",
+  "Ver las {n} conversaciones": "See all {n} conversations",
+  "Quién la gastó": "Who spent it",
+  "En qué proyecto": "On which project",
+  "la abrió «{s}»": "opened by «{s}»",
+  "otra sesión": "another session",
+  "un programa (claude -p)": "a program (claude -p)",
+  "la app de escritorio": "the desktop app",
+  tuya: "yours",
+  tuyas: "yours",
+  "las abrió otra sesión": "opened by another session",
+  "Sesión de {cli} en {p}": "{cli} session in {p}",
+  "{n} tokens": "{n} tokens",
+  "Estimada por los tokens de cada hora": "Estimated from the tokens of each hour",
+  "Lo que marcó cada vez que se miró": "What it showed each time it was read",
+  "Quién la gastó desde que se renovó": "Who spent it since it renewed",
+  "Lo que más se llevó": "What took the most",
+  "En qué se fue, desde que se renovó": "Where it went since it renewed",
+  "Verla entera": "See it in full",
+  "Ver las {n}": "See all {n}",
 };
 
 export function detectLang(): Lang {

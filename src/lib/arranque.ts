@@ -207,3 +207,31 @@ export function idDeSesionNuevo(): string {
   const hex = () => Math.floor(Math.random() * 0xffff).toString(16).padStart(4, "0");
   return `${hex()}${hex()}-${hex()}-4${hex().slice(1)}-a${hex().slice(1)}-${hex()}${hex()}${hex()}`;
 }
+
+/**
+ * Las variables `nombres` del entorno del panel, solo mientras corre su
+ * programa: la consola que se queda abierta cuando sale ya no las tiene.
+ *
+ * Es para `entornoDesatendido` (`providers.ts`). `COPILOT_ALLOW_ALL=true` iba
+ * al entorno de la terminal entera, así que seguía puesta al salir Copilot, y
+ * un `copilot` tecleado después en esa misma terminal nacía con permiso total
+ * sin que nadie se lo diera (revisión aparte, 2026-12-07). Ni cmd ni PowerShell
+ * saben poner una variable solo para un programa, así que se borra al acabar:
+ *   · cmd (`shellCommand`): `& set X=`, que corre aunque el programa falle;
+ *   · PowerShell (`powershellCommand`): `Remove-Item Env:X` en una línea nueva,
+ *     porque el `--%` del encargo (`lineaConEncargo`) se come el resto de la suya;
+ *   · bash o zsh: `unset X` antes del `exec` de la shell que se queda.
+ * Medido con `scripts/laboratorio/variable-solo-para-el-programa.mjs`.
+ */
+export function soltarAlSalir(command: string[], nombres: string[]): string[] {
+  const ultimo = command.length - 1;
+  const linea = command[ultimo];
+  if (!nombres.length || ultimo < 1 || linea === undefined) return command;
+  const programa = (command[0] ?? "").toLowerCase();
+  let nueva = linea;
+  if (programa.endsWith("cmd.exe")) nueva = `${linea}${nombres.map((n) => ` & set ${n}=`).join("")}`;
+  else if (programa.endsWith("powershell.exe")) {
+    nueva = `${linea}\n${nombres.map((n) => `Remove-Item Env:${n} -ErrorAction SilentlyContinue`).join("; ")}`;
+  } else if (command[1] === "-lc") nueva = linea.replace(/; exec (\S+) -i$/, `; unset ${nombres.join(" ")}; exec $1 -i`);
+  return nueva === linea ? command : [...command.slice(0, ultimo), nueva];
+}

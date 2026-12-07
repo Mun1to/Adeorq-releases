@@ -9,6 +9,7 @@ mod autostart;
 mod cierre;
 mod compactaciones;
 mod crew;
+mod cuota_historia;
 mod discord;
 mod editor;
 mod encargos;
@@ -764,7 +765,6 @@ pub fn run() {
             skills::skill_text,
             icons::project_icons,
             icons::forget_project_icons,
-            usage::usage_report,
             usage::plan_info,
             usage::usage_limits,
             usage::stats_historia,
@@ -792,6 +792,8 @@ pub fn run() {
             manage::portapapeles_texto,
             partes::fijar_partes,
             uso_historia::uso_historia,
+            uso_historia::uso_conversaciones,
+            cuota_historia::cuota_historia,
             manage::list_pastes,
             manage::read_paste,
             manage::delete_paste,

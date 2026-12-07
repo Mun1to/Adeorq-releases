@@ -37,30 +37,6 @@ pub struct ModelSlice {
     pub tokens: u64,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DayPoint {
-    pub date: String,
-    pub tokens: u64,
-    pub sessions: u64,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UsageReport {
-    /// Last day the CLI recomputed its stats.
-    pub updated: String,
-    /// Tokens over the last 7 days, most recent last (for the sparkline).
-    pub week: Vec<DayPoint>,
-    pub week_tokens: u64,
-    pub week_sessions: u64,
-    pub week_messages: u64,
-    /// Which models did the work this week.
-    pub by_model: Vec<ModelSlice>,
-    pub total_sessions: u64,
-    pub total_messages: u64,
-}
-
 fn pretty(id: &str) -> String {
     let core = id.split('[').next().unwrap_or(id);
     let mut parts = core.split('-').skip(1);
@@ -220,8 +196,8 @@ pub async fn stats_historia(config_dirs: Vec<String>) -> Historia {
 /// pass through memory for an instant and are dropped with the rest; only
 /// `subscriptionType` and `rateLimitTier` are kept and returned, and nothing from
 /// that file is stored, logged or sent anywhere.
-// async porque un comando sin async corre en el hilo de la ventana, y este y
-// `usage_report` los sondea el panel de uso: cada lectura del disco congelaba la UI.
+// async porque un comando sin async corre en el hilo de la ventana, y este lo
+// sondea el panel de uso: cada lectura del disco congelaba la UI.
 #[tauri::command]
 pub async fn plan_info(config_dir: Option<String>) -> Option<PlanInfo> {
     let path = config_root(config_dir.as_deref())?.join(".credentials.json");
@@ -248,75 +224,6 @@ fn plan_con_su_nombre(subscription: String, tier: &str) -> String {
     } else {
         subscription
     }
-}
-
-#[tauri::command]
-pub async fn usage_report(config_dir: Option<String>) -> Option<UsageReport> {
-    let text = std::fs::read_to_string(stats_path(config_dir.as_deref())?).ok()?;
-    let v: Value = serde_json::from_str(&text).ok()?;
-
-    let days = v["dailyModelTokens"].as_array()?;
-    let activity = v["dailyActivity"].as_array().cloned().unwrap_or_default();
-    let recent: Vec<&Value> = days.iter().rev().take(7).collect();
-
-    let mut week = Vec::new();
-    let mut by_model: Vec<ModelSlice> = Vec::new();
-    let mut week_tokens = 0u64;
-    for day in recent.iter().rev() {
-        let date = day["date"].as_str().unwrap_or_default().to_owned();
-        let mut tokens = 0u64;
-        if let Some(map) = day["tokensByModel"].as_object() {
-            for (model, n) in map {
-                let n = n.as_u64().unwrap_or(0);
-                tokens += n;
-                let name = pretty(model);
-                match by_model.iter_mut().find(|s| s.model == name) {
-                    Some(slice) => slice.tokens += n,
-                    None => by_model.push(ModelSlice {
-                        model: name,
-                        tokens: n,
-                    }),
-                }
-            }
-        }
-        let sessions = activity
-            .iter()
-            .find(|a| a["date"].as_str() == Some(&date))
-            .and_then(|a| a["sessionCount"].as_u64())
-            .unwrap_or(0);
-        week_tokens += tokens;
-        week.push(DayPoint {
-            date,
-            tokens,
-            sessions,
-        });
-    }
-    by_model.sort_by(|a, b| b.tokens.cmp(&a.tokens));
-
-    let dates: Vec<&str> = week.iter().map(|d| d.date.as_str()).collect();
-    let (week_sessions, week_messages) = activity
-        .iter()
-        .filter(|a| dates.contains(&a["date"].as_str().unwrap_or_default()))
-        .fold((0u64, 0u64), |(s, m), a| {
-            (
-                s + a["sessionCount"].as_u64().unwrap_or(0),
-                m + a["messageCount"].as_u64().unwrap_or(0),
-            )
-        });
-
-    Some(UsageReport {
-        updated: v["lastComputedDate"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned(),
-        week,
-        week_tokens,
-        week_sessions,
-        week_messages,
-        by_model,
-        total_sessions: v["totalSessions"].as_u64().unwrap_or(0),
-        total_messages: v["totalMessages"].as_u64().unwrap_or(0),
-    })
 }
 
 #[derive(Serialize)]
@@ -509,11 +416,13 @@ pub async fn usage_limits(config_dir: Option<String>) -> Result<Limits, String> 
         if lines.is_empty() {
             return Err("el CLI no devolvió límites".into());
         }
-        Ok(Limits {
+        let limits = Limits {
             lines,
             note,
             plan: String::new(),
-        })
+        };
+        crate::cuota_historia::apuntar("claude", config_dir.as_deref(), &limits);
+        Ok(limits)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -575,9 +484,6 @@ mod tests {
             let plan = block_on(plan_info(dir.clone()))
                 .map(|p| p.subscription)
                 .unwrap_or_else(|| "?".into());
-            let trabajo = block_on(usage_report(dir.clone()))
-                .map(|r| format!("{} tokens esta semana", r.week_tokens))
-                .unwrap_or_else(|| "sin stats todavía".into());
             match block_on(usage_limits(dir)) {
                 Ok(l) => {
                     let resumen: Vec<String> = l
@@ -585,9 +491,9 @@ mod tests {
                         .iter()
                         .map(|x| format!("{} {}%", x.label, x.percent))
                         .collect();
-                    println!("  {nombre} · plan {plan} · {trabajo}\n      {}", resumen.join(" · "));
+                    println!("  {nombre} · plan {plan}\n      {}", resumen.join(" · "));
                 }
-                Err(e) => println!("  {nombre} · plan {plan} · {trabajo}\n      SIN LÍMITES: {e}"),
+                Err(e) => println!("  {nombre} · plan {plan}\n      SIN LÍMITES: {e}"),
             }
         }
     }

@@ -55,9 +55,14 @@ async (page) => {
         case "usage_limits": return { lines: args.configDir ? ventanas(12, 34, 3, 5) : ventanas(41, 97, 2, 4), note: "", plan: "" };
         case "usage_of": return { lines: ventanas(22, 61, 4, 3), note: "", plan: "" };
         case "plan_info": return { subscription: args.configDir ? "Pro" : "Max", tier: "" };
-        case "usage_report":
-          return { updated: "", week: [40, 65, 30, 90, 100, 70, 55].map((p, i) => ({ date: `2026-10-${11 + i}`, tokens: p * 34_000, sessions: 2 })),
-            weekTokens: 3_400_000, weekSessions: 12, weekMessages: 140, byModel: [{ model: "Opus 5.5", tokens: 2_100_000 }, { model: "Fable 5.1", tokens: 900_000 }], totalSessions: 80, totalMessages: 900 };
+        case "uso_historia": {
+          // La semana de la principal de Claude, una hora por día hasta hoy, como la devuelve `uso_historia.rs`.
+          const cubos = [40, 65, 30, 90, 100, 70, 55].map((p, i) => ({
+            hora: new Date(Date.now() - (6 - i) * 86_400_000).toISOString().slice(0, 13), cli: "claude", modelo: i % 3 ? "claude-opus-5-5" : "claude-fable-5-1",
+            carpeta: "C:\\proyectos\\Adeorq", entrada: p * 34_000, salida: 0, cacheLeida: 0, cacheEscrita: 0, respuestas: 2, cuenta: "claude|",
+          }));
+          return { cubos, sesiones: cubos.map((c) => ({ cli: "claude", desde: c.hora, hasta: c.hora, cuenta: "claude|" })), archivos: 7 };
+        }
         case "list_skills":
           return [
             { name: "review-pr", description: "Revisa el PR abierto y deja un comentario en cada archivo que cambió", invocation: "/review-pr", folder: "review-pr", origen: "tuya", veces: 0 },
@@ -126,6 +131,14 @@ async (page) => {
   debe(pasos.sinInstalar === 0, "Copilot, sin instalar, no sale");
   pasos.trabajo = await page.textContent(".lateral .usage-block-head span").catch(() => "");
   debe(/Trabajo de la semana · Principal/.test(pasos.trabajo), `el trabajo de la semana, diciendo de qué cuenta (${pasos.trabajo})`);
+  // Sale de `uso_historia` (los transcripts), no del `stats-cache.json` viejo: los siete días hasta hoy.
+  pasos.semana = await page.evaluate(() => ({
+    total: document.querySelector(".lateral .usage-week")?.textContent,
+    barras: document.querySelectorAll(".lateral .usage-bar").length,
+    modelos: [...document.querySelectorAll(".lateral .usage-model")].map((e) => e.textContent),
+  }));
+  debe(pasos.semana.total === "15.3M" && pasos.semana.barras === 7, `la semana de los transcripts, siete días (${JSON.stringify(pasos.semana)})`);
+  debe(pasos.semana.modelos.join() === "Opus 5.5,Fable 5.1", `sus modelos con su nombre, el que más arriba (${pasos.semana.modelos})`);
   pasos.seSaleUso = await seSale();
   debe(!pasos.seSaleUso.length, `nada se sale en el Uso (${pasos.seSaleUso})`);
   await foto("uso");

@@ -110,5 +110,22 @@ async (page) => {
   debe(!!nueva, "lienzo: Ctrl+Mayús+T no abrió ninguna terminal");
   debe(focoNueva === nueva && teclasNueva.length > 0 && teclasNueva.every((id) => id === nueva), `lienzo: la que abres tú con Ctrl+Mayús+T no se lleva el teclado (foco en ${focoNueva}, teclas a ${JSON.stringify(teclasNueva)}, nueva ${nueva})`);
 
+  // Y la que abres con el botón «Terminal» del propio Lienzo (o su atajo): no
+  // pasa por `addPane`, así que tampoco se llevaba el teclado (revisión aparte).
+  const yaEstaban2 = await page.evaluate(() => [...document.querySelectorAll("[data-pane-id]")].map((e) => e.getAttribute("data-pane-id")));
+  await page.locator(`[data-pane-id="${pasos.lienzo.mia}"] .xterm-screen`).first().click();
+  await page.waitForTimeout(200);
+  await page.locator(".cb-spawn", { hasText: "Terminal" }).first().click({ timeout: 5000 });
+  await page.waitForTimeout(1500);
+  const delBoton = await page.evaluate((antes) => {
+    const caja = [...document.querySelectorAll("[data-pane-id]")].find((e) => !antes.includes(e.getAttribute("data-pane-id")) && e.querySelector(".xterm"));
+    return Number(caja?.getAttribute("data-pane-id")) || null;
+  }, yaEstaban2);
+  const focoBoton = await enfocada();
+  const teclasBoton = delBoton ? await aDondeVa("y") : [];
+  pasos.lienzoBoton = { nueva: delBoton, foco: focoBoton, teclas: teclasBoton };
+  debe(!!delBoton, "lienzo: el botón «Terminal» no abrió ninguna terminal");
+  debe(focoBoton === delBoton && teclasBoton.length > 0 && teclasBoton.every((id) => id === delBoton), `lienzo: la que abres con el botón «Terminal» no se lleva el teclado (foco en ${focoBoton}, teclas a ${JSON.stringify(teclasBoton)}, nueva ${delBoton})`);
+
   return { pasos, fallos };
 }

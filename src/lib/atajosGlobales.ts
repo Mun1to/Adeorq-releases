@@ -10,6 +10,7 @@
 
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { loTomaElLienzo } from "./atajos";
+import { IR_A_VISTA } from "./enQueSeVa";
 import { raiz } from "./perfil";
 import type { View } from "./vistas";
 
@@ -85,4 +86,16 @@ export function useAtajosGlobales(m: {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [focusedId, panes, addPane, splitPane, onToggleMax, irAVista]);
+
+  // Ir a una vista desde una pieza que no tiene cómo (la pestaña Uso, una
+  // ficha de Cuentas): avisan con `IR_A_VISTA` y la vista se cambia aquí, que
+  // ya la tiene, sin otra prop que atraviese `App.tsx`.
+  useEffect(() => {
+    const ir = (e: Event) => {
+      const v = (e as CustomEvent<View>).detail;
+      if (v) irAVista(v);
+    };
+    window.addEventListener(IR_A_VISTA, ir);
+    return () => window.removeEventListener(IR_A_VISTA, ir);
+  }, [irAVista]);
 }

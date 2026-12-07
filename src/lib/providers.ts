@@ -215,8 +215,9 @@ export interface Provider {
    * que se acepte todo automáticamente menos cosas de diseño».
    */
   arranqueDesatendido?: string;
-  /** Variables de más para esa misma terminal, cuando lo que la para no se
-   *  quita con una bandera (la pregunta de confiar en la carpeta de Copilot). */
+  /** Variables de más para ese CLI, cuando lo que lo para no se quita con una
+   *  bandera (la pregunta de confiar en la carpeta de Copilot). Solo mientras
+   *  corre: quien las ponga en un panel pasa su comando por `soltarAlSalir`. */
   entornoDesatendido?: Record<string, string>;
   /** Cómo se retoma una sesión por su id: `{id}` se sustituye. */
   retomar?: string;
@@ -458,10 +459,8 @@ export const PROVIDERS: Provider[] = [
     // `config.json` solo tiene Orquio\web: «Setting it to exactly "true"
     // additionally trusts the working directory without prompting» (`copilot
     // help environment`). Su lista no se toca a mano: la guarda con candado.
-    // OJO: la variable va al entorno de la consola, no solo al de Copilot, así
-    // que sigue puesta cuando Copilot sale: un `copilot` tecleado después en
-    // esa misma terminal nace con permiso total (revisión aparte, 2026-12-07;
-    // encargo en el BUZON.md).
+    // Se borra al salir Copilot (`soltarAlSalir`): si se quedara en la consola,
+    // un `copilot` tecleado después en esa terminal nacería con permiso total.
     entornoDesatendido: { COPILOT_ALLOW_ALL: "true" },
     retomable: true,
     retomar: "copilot --session-id {id}",

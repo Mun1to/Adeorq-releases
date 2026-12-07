@@ -378,7 +378,7 @@ fn cuota_de_copilot() -> Result<Limits, String> {
 /// número, y eso se queda aquí dentro.
 #[tauri::command(async)]
 pub async fn usage_of(provider: String, config_dir: Option<String>) -> Result<Limits, String> {
-    match provider.as_str() {
+    let limits = match provider.as_str() {
         "codex" => cuota_de_codex(config_dir.as_deref()),
         // Lanza un proceso y espera hasta dos segundos: fuera del hilo de Tauri.
         "copilot" => tauri::async_runtime::spawn_blocking(cuota_de_copilot)
@@ -388,7 +388,9 @@ pub async fn usage_of(provider: String, config_dir: Option<String>) -> Result<Li
         // estas palabras, y el panel las enseña. Un 0 % sería mentir con un
         // número, que es la única mentira que en este panel no se perdona.
         otro => Err(format!("{otro} no publica su cuota en el disco")),
-    }
+    }?;
+    crate::cuota_historia::apuntar(&provider, config_dir.as_deref(), &limits);
+    Ok(limits)
 }
 
 #[cfg(test)]

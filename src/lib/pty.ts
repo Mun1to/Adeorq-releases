@@ -468,23 +468,6 @@ export function lastReply(
   });
 }
 
-export interface UsageReport {
-  updated: string;
-  week: Array<{ date: string; tokens: number; sessions: number }>;
-  weekTokens: number;
-  weekSessions: number;
-  weekMessages: number;
-  byModel: Array<{ model: string; tokens: number }>;
-  totalSessions: number;
-  totalMessages: number;
-}
-
-/** Work done, read from Claude Code's own stats cache (no quota spent).
- *  With a configDir it reads THAT account's cache instead of the main one. */
-export function usageReport(configDir?: string): Promise<UsageReport | null> {
-  return invoke("usage_report", { configDir: configDir ?? null });
-}
-
 export interface PlanInfo {
   subscription: string;
   tier: string;

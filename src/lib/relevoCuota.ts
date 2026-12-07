@@ -19,6 +19,7 @@
 // `open_pane` volvía a elegir la cuenta sin cuota.
 
 import { actaDeRelevo } from "./relevo";
+import { soltarAlSalir } from "./arranque";
 import { claudeCommand, comandoDe, withEffort, type PermissionMode } from "./lanzar";
 import { cuantoFalta, elegirCuenta, type CuentaViva } from "./router";
 import { mainAccount, type Account } from "./pty";
@@ -227,10 +228,13 @@ export async function abrirElRelevo(
   // Con la subcarpeta de verdad en la que corría, no la raíz: el espejo la vuelve
   // a poner dentro del árbol (`carpetaEnLaCopia`).
   // Desatendida como la de `open_pane`: lo que su CLI necesita para no pararse.
-  const entorno = { ...proveedorDe(cli)?.entornoDesatendido, ...ENTORNO_DEL_RELEVO };
+  // Y solo para el CLI: al salir, la consola que queda ya no la tiene (`soltarAlSalir`).
+  const suyo = proveedorDe(cli)?.entornoDesatendido;
+  const entorno = { ...suyo, ...ENTORNO_DEL_RELEVO };
+  const comando = command && suyo ? soltarAlSalir(command, Object.keys(suyo)) : command;
   const abierto = enEspejo
-    ? m.addPane(nombre, carpetaDeVerdad(cwd), command, undefined, cuenta, undefined, true, undefined, entorno, { abiertaPor, espejo: enEspejo.nombre, quieto: true })
-    : m.addPane(nombre, cwd, command, undefined, cuenta, undefined, undefined, undefined, entorno, { abiertaPor, quieto: true });
+    ? m.addPane(nombre, carpetaDeVerdad(cwd), comando, undefined, cuenta, undefined, true, undefined, entorno, { abiertaPor, espejo: enEspejo.nombre, quieto: true })
+    : m.addPane(nombre, cwd, comando, undefined, cuenta, undefined, undefined, undefined, entorno, { abiertaPor, quieto: true });
   if (!abierto) return { error: "no pude abrir la terminal" };
   if (vieja && !cerrada && vieja.duena !== p.paneId) apuntarCopia(abierto.id, vieja);
   m.marcar(abierto.id);

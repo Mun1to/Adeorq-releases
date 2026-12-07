@@ -25,6 +25,7 @@ import { apuntarCopia, copiaDe, copiaPorCarpeta, dondeNace, notaDeCopia, parteDe
 import { pantallaDe } from "./terminales";
 import { conLasPrincipales, fotoRapida, leidaEn, mundoEnCache, parteDelEquipo } from "./mundo";
 import { comandoDe } from "./lanzar";
+import { soltarAlSalir } from "./arranque";
 import { apuntarTecleado } from "./claudeTecleado";
 import { cuentaDeArranque, cuentaPedida, cuentasDe } from "./frenoCuota";
 import { cuantasPesan, elegirCuenta, modeloParaSuPlan, type CuentaViva } from "./router";
@@ -465,13 +466,16 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
         const enCaja = typeof p.caja === "string" && p.caja ? { ADEORQ_CAJA: p.caja } : undefined;
         // Y lo que ese CLI necesita en su entorno para no pararse donde nadie
         // contesta (`entornoDesatendido`, con la misma condición que su línea).
+        // Solo para el CLI: al salir, la consola que queda ya no la tiene. En una
+        // caja no: vive en el contenedor, y `caja.rs` lee la línea tal cual.
         const sinPararse = conSuModo ? undefined : proveedorDe(cli)?.entornoDesatendido;
         const entorno = sinPararse || enCaja ? { ...sinPararse, ...enCaja } : undefined;
+        const comando = command && sinPararse && !enCaja ? soltarAlSalir(command, Object.keys(sinPararse)) : command;
         // `quieto`: sin llevarse el teclado ni cambiarte de vista. La abre un
         // agente mientras tú escribes en otra terminal o en el Chat, y lo que
         // escribías acababa en la nueva (Munir, 2026-12-05; banco
         // `scripts/laboratorio/no-roba-el-teclado.js`).
-        const abierto = addPane(label, cwd, command, undefined, cuenta, undefined, espejo || undefined, undefined, entorno, {
+        const abierto = addPane(label, cwd, comando, undefined, cuenta, undefined, espejo || undefined, undefined, entorno, {
           abiertaPor,
           quieto: true,
         });

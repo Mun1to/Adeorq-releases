@@ -1,11 +1,11 @@
 {
-  "version": "0.9.276",
-  "notes": "Lo que escribes ya no se va a la terminal que abre un agente. Copilot y Codex abiertos por un agente no paran en el menu de permisos. El logo de Adeorq en el mezclador de volumen. Videos con sonido en Para ver del movil.",
-  "pub_date": "2026-12-07T19:51:48Z",
+  "version": "0.9.277",
+  "notes": "El permiso total de Copilot ya no se queda en la terminal. La terminal que abres desde el Lienzo coge el teclado. En que se va la cuota: tokens por cuenta y por conversacion, y la historia del porcentaje.",
+  "pub_date": "2026-12-07T23:44:26Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNL3lWWUpUdjYvWmhsSlZ5YkNneWQ1R1E1QWkyREg2YmwxUGJFRlE1TzBnRHFjWG9IUDNOZ0pidFpKOXRXY1dQRkE1cnJaZWhBMzYyV21EeUE5UW1takE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjczMDkyCWZpbGU6QWRlb3JxXzAuOS4yNzZfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yNzYKQ3F4aHhobHVpU09qRGZkUlI5VzBkcWNmU2liK0NGZVF1YkpWa3lxdXV6U25MUnU4OXA2ek4wS05wNGJOTHJleGVFWFRCQ3hwU1BVL3FkUGZoRkpqQkE9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.276/Adeorq_0.9.276_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzM0bEZ6NEY5Z3VRMFhlR1ZpTW12Q1RGdG9INjdEUHZva05tM25GcDQ5RDRla2ZxcG43N3l6Wkl1V3kza1M4cEgzYSszUklJMDEwYzJueDhzWVk3T0E0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Njg3MDQzCWZpbGU6QWRlb3JxXzAuOS4yNzdfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yNzcKTDV6ZTBEQVdSNlA5MDhGVnA4d1o5Tk9KYXB2OVdNU21SL2NQMzhVZWgvb1ZwcGZlWmE1VUZVZXg5OURJSWt4Q1o2bWQ4c2xVRWQreVgyb3E0YzVCQVE9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.277/Adeorq_0.9.277_x64-setup.exe"
     }
   }
 }

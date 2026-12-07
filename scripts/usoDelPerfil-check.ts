@@ -38,6 +38,7 @@ import {
   porDia,
   porfolio,
   SEMANAS,
+  semanaDe,
   sumar,
   type Cubo,
 } from "../src/lib/usoDelPerfil";
@@ -237,6 +238,32 @@ es("el porcentaje lleva espacio en español", porcentaje(0.634), "63 %");
 es("y no en inglés", porcentaje(0.634, "en"), "63%");
 es("una parte pequeña no es «0 %»", porcentaje(0.001), "<1 %");
 es("casi todo es 100", porcentaje(0.999), "100 %");
+
+// --- el trabajo de la semana de una cuenta (pestaña Uso) -----------------------------
+{
+  const cubo = (hora: string, cuenta: string, modelo: string, n: number) =>
+    ({ hora, cli: "claude", modelo, entrada: n, salida: 0, cacheLeida: 0, cacheEscrita: 0, respuestas: 1, cuenta });
+  const h = {
+    archivos: 0,
+    cubos: [
+      cubo("2026-12-07T22", "claude|", "claude-opus-5-5", 100), // las 23:00 de Madrid: es el 7
+      cubo("2026-12-07T23", "claude|", "claude-opus-5-5", 10), // las 00:00 de Madrid: ya es el 8
+      cubo("2026-12-02T10", "claude|", "claude-sonnet-5-5-20261001", 5),
+      cubo("2026-12-01T10", "claude|", "claude-opus-5-5", 7), // seis días antes del 7, ya fuera
+      cubo("2026-12-07T10", "claude|C:\\otra", "claude-opus-5-5", 999), // de otra cuenta
+    ],
+    sesiones: [
+      { cli: "claude", desde: "2026-12-07T09", hasta: "2026-12-07T23", cuenta: "claude|" },
+      { cli: "claude", desde: "2026-12-07T09", hasta: "2026-12-07T09", cuenta: "claude|C:\\otra" },
+    ],
+  };
+  const s = semanaDe(h, "claude|", "2026-12-08");
+  es("la semana son siete días que acaban hoy, aunque estén vacíos", [s.dias.length, s.dias[0].fecha, s.dias[6].fecha], [7, "2026-12-02", "2026-12-08"]);
+  es("cada hora cae en su día de aquí, y lo de otra cuenta o de antes no entra", s.dias.map((d) => d.tokens), [5, 0, 0, 0, 0, 100, 10]);
+  es("las sesiones, solo las suyas y el día que empezaron", [s.sesiones, s.dias[5].sesiones], [1, 1]);
+  es("los modelos con su nombre y el que más arriba", s.modelos, [{ modelo: "Opus 5.5", tokens: 110 }, { modelo: "Sonnet 5.5", tokens: 5 }]);
+  es("una cuenta sin nada da ceros, no un hueco", semanaDe(h, "codex|", "2026-12-08").tokens, 0);
+}
 
 console.log(fallos ? `\n${fallos} FALLOS` : "\nTODO BIEN");
 process.exit(fallos ? 1 : 0);

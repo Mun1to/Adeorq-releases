@@ -22,6 +22,7 @@ export type View =
   | "lienzo"
   | "memoria"
   | "cuentas"
+  | "gasto"
   | "comandos"
   | "perfil"
   | "ajustes";
@@ -56,6 +57,7 @@ export const PESTANAS: Pestana[] = [
 /** Las pantallas que viven dentro del Perfil, en el orden de sus resúmenes. */
 export const DEL_PERFIL: Pestana[] = [
   { key: "cuentas", label: "Cuentas" },
+  { key: "gasto", label: "En qué se va la cuota" },
   { key: "agenda", label: "Agenda" },
   { key: "memoria", label: "Memoria" },
   { key: "comandos", label: "Comandos" },

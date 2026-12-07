@@ -13,6 +13,7 @@ import { porcentaje } from "../lib/usoDelPerfil";
 import IconoPestana from "./IconoPestana";
 import { ChevronIcon, ProfileIcon } from "./Icons";
 import Espera from "./Espera";
+import EnQueSeVaView from "./EnQueSeVaView";
 
 // El Perfil: una sola página que baja (Munir, 2026-10-17, «A3»): «tu tarjeta
 // arriba y debajo un resumen de cada sección con su cifra; al tocar una, se
@@ -58,6 +59,13 @@ interface Props {
 
 export default function PerfilView({ vista, irA, cuentas, apagadas }: Props) {
   const { t } = useT();
+  if (vista === "gasto")
+    return (
+      <>
+        <VueltaAlPerfil vista={vista} irA={irA} t={t} />
+        <EnQueSeVaView cuentas={cuentas} />
+      </>
+    );
   if (vista !== "perfil") return <VueltaAlPerfil vista={vista} irA={irA} t={t} />;
   // Con la Memoria apagada en Ajustes su resumen no sale: apagar es apagar
   // entera (`docs/contexto/partes.md`), y una cifra suya sería leer su bóveda.

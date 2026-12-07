@@ -138,6 +138,7 @@ import { chatOlvidar } from "../lib/chat";
 import { useMenu, type MenuItem } from "./Overlays";
 import type { NotifyMode } from "../lib/notify";
 import { sonar } from "../lib/sonidos";
+import { tecladoAlNacer } from "../lib/tecleando";
 import { useBarraDelLienzoCabe } from "../lib/barraDelLienzoCabe";
 import type { Hit } from "../lib/redact";
 
@@ -709,7 +710,9 @@ function Canvas({
   const spawn = useCallback(
     (kind: SpawnKind) => {
       const p = projects.find((x) => x.name === project);
-      if (p) place(kind, p);
+      // La pides tú (botón o atajo): se lleva el teclado, aunque escribieras en
+      // otra (`tecladoAlNacer`; antes nacía sin él, revisión aparte 2026-12-07).
+      if (p) tecladoAlNacer(place(kind, p).id, true);
     },
     [projects, project, place],
   );
@@ -720,6 +723,7 @@ function Canvas({
     const src = panesRef.current.find((p) => p.id === id);
     if (!src) return;
     const born = place("shell", { name: src.name, path: src.cwd, hasGit: false });
+    tecladoAlNacer(born.id, true);
     setEdges((prev) =>
       addEdge(
         {
@@ -1238,7 +1242,7 @@ ${ruta}` : ruta;
   useEffect(() => {
     if (!abrirPedido || abrirPedido.sello === ultimoAbrirRef.current) return;
     ultimoAbrirRef.current = abrirPedido.sello;
-    place(abrirPedido.kind, abrirPedido.project, undefined, abrirPedido.propio, abrirPedido.cuenta);
+    tecladoAlNacer(place(abrirPedido.kind, abrirPedido.project, undefined, abrirPedido.propio, abrirPedido.cuenta).id, true);
   }, [abrirPedido, place]);
 
   /** El color de un post-it es del tablero y no del archivo: la nota es lo que

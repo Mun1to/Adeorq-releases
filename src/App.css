@@ -164,3 +164,6 @@
 /* «La mezcla», segunda mitad: Decisiones, el Chat, la Agenda y el cristal de
    las tarjetas, que va al final para mandar sobre todo lo de arriba. */
 @import "./estilos/47-mezcla-decisiones-chat-agenda.css";
+
+/* «En qué se va la cuota»: la curva, las conversaciones y sus repartos. */
+@import "./estilos/48-gasto.css";

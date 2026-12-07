@@ -42,7 +42,8 @@ export interface Peticion {
   plan?: boolean;
   /** La abre un agente y nadie mira esa pantalla (el `open_pane` del MCP): un
    *  Claude nace en modo auto en vez de con el modo de Ajustes, para que no se
-   *  quede parado en un permiso que nadie va a contestar. */
+   *  quede parado en un permiso que nadie va a contestar; Codex y Copilot, con
+   *  su juez de permisos (`arranqueDesatendido` en `providers.ts`). */
   desatendida?: boolean;
   /** El modelo de casa, cuando el CLI es `ollama`. */
   modeloLocal?: string;
@@ -168,7 +169,9 @@ export function planDeArranque(p: Peticion): Plan {
   // tabla también dice cómo se le pide el modelo, el esfuerzo y un id de
   // sesión, y con eso el router abre Codex y Gemini con lo que decidió.
   const prov = proveedorDe(p.cli);
-  const partes = [lineaDeArranque(p.cli)];
+  // La abre un agente: que no se pare a preguntarte cada comando (su juez, no
+  // permiso total; ver `arranqueDesatendido` en `providers.ts`).
+  const partes = [(p.desatendida && prov?.arranqueDesatendido) || lineaDeArranque(p.cli)];
   const nativo = p.modelo && prov?.modelos?.[p.modelo as "haiku" | "sonnet" | "opus"];
   if (prov?.banderaModelo && nativo) partes.push(`${prov.banderaModelo} ${nativo}`);
   if (prov?.banderaEsfuerzo && p.esfuerzo) {

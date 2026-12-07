@@ -65,18 +65,67 @@ pub(super) fn se_mira_por_su_proceso(creido: PanelCreido, trae_clave: bool) -> b
 /// cadena terminan en `None`.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn subir(inicio: u32, padres: &HashMap<u32, u32>, nacio: impl Fn(u32) -> Option<u64>, paneles: &HashMap<u32, u32>) -> Option<u32> {
+    subir_por(inicio, padres, nacio, paneles).map(|(panel, _)| panel)
+}
+
+/// Como `subir`, y además los procesos por los que pasa, de `inicio` a la
+/// terminal, los dos incluidos.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn subir_por(inicio: u32, padres: &HashMap<u32, u32>, nacio: impl Fn(u32) -> Option<u64>, paneles: &HashMap<u32, u32>) -> Option<(u32, Vec<u32>)> {
     let mut actual = inicio;
     let mut vistos = HashSet::new();
+    let mut camino = Vec::new();
     loop {
         let padre = *padres.get(&actual)?;
+        camino.push(actual);
         if let Some(&panel) = paneles.get(&actual) {
-            return Some(panel);
+            return Some((panel, camino));
         }
         if !vistos.insert(actual) || !padres.contains_key(&padre) || nacio(padre)? > nacio(actual)? {
             return None;
         }
         actual = padre;
     }
+}
+
+/// Si quien abrió esta conexión es un Claude Code que corre DENTRO del de su
+/// terminal: un `claude -p` que el de la terminal lanzó con su Bash. Hereda su
+/// entorno, contraseña incluida, así que se presenta como la terminal entera.
+/// Orquio General, 2026-11-29: el suyo hizo su `/fin`, llamó a `compactarme` y
+/// Adeorq compactó la terminal de la madre con el bloque del hijo.
+///
+/// Se cuenta por el nombre del ejecutable (`claude.exe`, el que instala su
+/// instalador). Un Claude Code instalado con npm corre como `node.exe`, que no
+/// se distingue de cualquier otro node: ahí no se ve, y queda como antes. Con
+/// cualquier duda (no se encuentra la conexión, un padre muerto), `false`.
+pub(super) fn claude_dentro_de_claude(app: &tauri::AppHandle, puntas: Option<(SocketAddr, SocketAddr)>) -> bool {
+    claudes_hasta_la_terminal(app, puntas).is_some_and(|n| n >= 2)
+}
+
+#[cfg(windows)]
+fn claudes_hasta_la_terminal(app: &tauri::AppHandle, puntas: Option<(SocketAddr, SocketAddr)>) -> Option<usize> {
+    let (cliente, servidor) = puntas?;
+    let paneles: HashMap<u32, u32> = crate::pty::fichas(app).into_iter().filter_map(|f| Some((f.pid?, f.id))).collect();
+    let dueno = dueno_en(&tabla_de_conexiones()?, cliente, servidor)?;
+    let foto = crate::pulso::foto_procesos();
+    let padres: HashMap<u32, u32> = foto.iter().map(|(pid, padre, _)| (*pid, *padre)).collect();
+    let nombres: HashMap<u32, &str> = foto.iter().map(|(pid, _, nombre)| (*pid, nombre.as_str())).collect();
+    let (_, camino) = subir_por(dueno, &padres, nacio, &paneles)?;
+    Some(cuantos_claude(&camino, &nombres))
+}
+
+#[cfg(not(windows))]
+fn claudes_hasta_la_terminal(_app: &tauri::AppHandle, _puntas: Option<(SocketAddr, SocketAddr)>) -> Option<usize> {
+    None
+}
+
+/// Cuántos de esos procesos son un Claude Code.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn cuantos_claude(camino: &[u32], nombres: &HashMap<u32, &str>) -> usize {
+    camino
+        .iter()
+        .filter(|p| nombres.get(p).is_some_and(|n| n.eq_ignore_ascii_case("claude.exe") || *n == "claude"))
+        .count()
 }
 
 /// Una fila de la tabla de conexiones de Windows: una de las dos puntas de una
@@ -222,6 +271,26 @@ mod tests {
         let nacimientos = mapa(&[(50, 100), (20, 200), (1, 1)]);
         let nacio = |p: u32| nacimientos.get(&p).map(|n| u64::from(*n));
         assert_eq!(subir(50, &padres, nacio, &mapa(&[(20, 38)])), None);
+    }
+
+    #[test]
+    fn un_claude_p_dentro_del_de_la_terminal_se_ve() {
+        // La terminal 38 (20, su envoltorio) con Claude Code (30) y su puente (40).
+        // Ese Claude lanzó por su Bash (50) un `claude -p` (60), con su puente (70).
+        let padres = mapa(&[(70, 60), (60, 50), (50, 30), (40, 30), (30, 20), (20, 1), (1, 0)]);
+        let nombres: HashMap<u32, &str> =
+            [(70, "adeorq.exe"), (60, "claude.exe"), (50, "bash.exe"), (40, "adeorq.exe"), (30, "claude.exe"), (20, "powershell.exe"), (1, "adeorq.exe")].into_iter().collect();
+        let paneles = mapa(&[(20, 38)]);
+        let (panel, camino) = subir_por(70, &padres, igual, &paneles).unwrap();
+        assert_eq!((panel, cuantos_claude(&camino, &nombres)), (38, 2), "el hijo: dos Claude Code hasta la terminal");
+        let (panel, camino) = subir_por(40, &padres, igual, &paneles).unwrap();
+        assert_eq!((panel, cuantos_claude(&camino, &nombres)), (38, 1), "la madre: uno, el suyo");
+        // En Linux el ejecutable se llama sin `.exe`, y Windows no distingue mayúsculas.
+        let otros: HashMap<u32, &str> = [(60, "claude"), (30, "Claude.EXE")].into_iter().collect();
+        assert_eq!(cuantos_claude(&subir_por(70, &padres, igual, &paneles).unwrap().1, &otros), 2);
+        // Un node cualquiera no cuenta: un Claude Code de npm no se distingue de él.
+        let npm: HashMap<u32, &str> = [(60, "node.exe"), (30, "node.exe")].into_iter().collect();
+        assert_eq!(cuantos_claude(&subir_por(70, &padres, igual, &paneles).unwrap().1, &npm), 0);
     }
 
     #[test]

@@ -22,7 +22,7 @@ import { actaDeRelevo } from "./relevo";
 import { claudeCommand, comandoDe, withEffort, type PermissionMode } from "./lanzar";
 import { cuantoFalta, elegirCuenta, type CuentaViva } from "./router";
 import { mainAccount, type Account } from "./pty";
-import { sabe } from "./providers";
+import { proveedorDe, sabe } from "./providers";
 import { apuntarDelegada, delegadaDe } from "./delegadas";
 import { espejoDe } from "./reenganche";
 import { apuntarCopia, carpetaDeVerdad, copiaDe, copiaYaCerrada, type Copia } from "./copiaAparte";
@@ -140,7 +140,7 @@ export interface ManosDelRelevo {
     shadow?: boolean,
     grupo?: undefined,
     envOverride?: Record<string, string>,
-    opciones?: { abiertaPor?: string; espejo?: string },
+    opciones?: { abiertaPor?: string; espejo?: string; quieto?: boolean },
   ) => { id: number; donde: "lienzo" | "cabina" } | null | undefined;
   /** Las cuentas de esa CLI con su cuota (`fotoRapida` con las suyas abiertas). */
   vivas: (cli: string) => Promise<CuentaViva[]>;
@@ -226,9 +226,11 @@ export async function abrirElRelevo(
   await m.confiar(cerrada ? carpetaDeVerdad(cwd) : cwd, cuenta.dir).catch(() => false);
   // Con la subcarpeta de verdad en la que corría, no la raíz: el espejo la vuelve
   // a poner dentro del árbol (`carpetaEnLaCopia`).
+  // Desatendida como la de `open_pane`: lo que su CLI necesita para no pararse.
+  const entorno = { ...proveedorDe(cli)?.entornoDesatendido, ...ENTORNO_DEL_RELEVO };
   const abierto = enEspejo
-    ? m.addPane(nombre, carpetaDeVerdad(cwd), command, undefined, cuenta, undefined, true, undefined, ENTORNO_DEL_RELEVO, { abiertaPor, espejo: enEspejo.nombre })
-    : m.addPane(nombre, cwd, command, undefined, cuenta, undefined, undefined, undefined, ENTORNO_DEL_RELEVO, { abiertaPor });
+    ? m.addPane(nombre, carpetaDeVerdad(cwd), command, undefined, cuenta, undefined, true, undefined, entorno, { abiertaPor, espejo: enEspejo.nombre, quieto: true })
+    : m.addPane(nombre, cwd, command, undefined, cuenta, undefined, undefined, undefined, entorno, { abiertaPor, quieto: true });
   if (!abierto) return { error: "no pude abrir la terminal" };
   if (vieja && !cerrada && vieja.duena !== p.paneId) apuntarCopia(abierto.id, vieja);
   m.marcar(abierto.id);

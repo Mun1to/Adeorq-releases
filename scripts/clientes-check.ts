@@ -321,6 +321,28 @@ ok("«shell» abre una consola pelada, sin comando dentro", pl({ cli: "shell" })
   const r = pl({ cli: "codex", modelo: "turbo" });
   ok("un alias que ese CLI no traduce no se le pone", r.tipo === "linea" && r.inner === "codex --sandbox workspace-write", JSON.stringify(r));
 }
+// La que abre un agente no se para a preguntarte cada comando (Munir,
+// 2026-11-30): Codex con su juez, sin `--sandbox` al lado (no arranca con los
+// dos); Copilot, que no tiene juez en sesión interactiva, con `--allow-all`. La
+// que abres tú, como siempre.
+{
+  const codex = pl({ cli: "codex", encargo: "mira el build", desatendida: true });
+  const copilot = pl({ cli: "copilot", encargo: "revisa el PR", desatendida: true });
+  const tuya = pl({ cli: "codex", encargo: "mira el build" });
+  const tuyaCopilot = pl({ cli: "copilot", encargo: "revisa el PR" });
+  ok(
+    "abierta por un agente: Codex con --approve-for-me y Copilot con --allow-all",
+    codex.tipo === "linea" && /^codex --approve-for-me(\s|$)/.test(codex.inner) && !/--sandbox|--dangerously|--yolo/.test(codex.inner) &&
+      copilot.tipo === "linea" && /^copilot --allow-all\s/.test(copilot.inner) && !copilot.inner.includes("--assisted-approval"),
+    JSON.stringify({ codex, copilot }),
+  );
+  ok(
+    "abierta por ti: sin juez ni permiso total, con tu modo de siempre",
+    tuya.tipo === "linea" && tuya.inner === "codex --sandbox workspace-write" &&
+      tuyaCopilot.tipo === "linea" && !tuyaCopilot.inner.includes("--allow-all"),
+    JSON.stringify({ tuya, tuyaCopilot }),
+  );
+}
 // Los tres que ganaron encargo, esfuerzo e id el 2026-11-16, leídos en su ayuda
 // y pasados por su analizador (`providers.ts`). Sin cerebro: ninguno lo promete.
 {

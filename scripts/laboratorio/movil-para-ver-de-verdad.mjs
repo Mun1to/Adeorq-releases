@@ -9,6 +9,14 @@
 //   pnpm dev                                            (el binario de desarrollo carga de ahí)
 //   node scripts/laboratorio/movil-para-ver-de-verdad.mjs [carpeta para las fotos] [exe, con barras de Windows]
 //
+// Con `VIDEO=<ruta de un mp4>` comparte ese vídeo; sin él, el de la web
+// (`web/assets/video/recorrido-es.mp4`, sin sonido). Munir, 2026-12-07: «arregla
+// lo de que no se vea el vídeo en mi móvil de una vez por todas». Mide el vídeo
+// a trozos con `curl` y una cabecera `Range`, que se reproduce y se busca dentro
+// en el navegador, que un `<video src="data:…">` de una página compartida carga
+// (lo bloqueaba la CSP), y que «Abrir en vivo» no ofrece un pase caducado y su
+// «Ese enlace ya no vale» lleva un botón de vuelta a «Para ver».
+//
 // Lo que mide, además de que se vea: que no se comparte lo protegido (una carpeta
 // BUNKER, la ruta de sus bóvedas, una carpeta, algo fuera de las de trabajo, un
 // puerto de Adeorq), que sin la clave del móvil no se ve nada, que la lista no
@@ -19,7 +27,8 @@
 // él a la vista le pondría `tailscale serve` a la red de Munir. El Edge sí se ve
 // (`ProgramFiles(x86)`): es el que captura la web. Sale con 1 si algo falla.
 import http from "node:http";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -34,6 +43,10 @@ const DEPURAR = 9396;
 const PUERTO_MOVIL = 4396;
 const B = `http://127.0.0.1:${PUERTO_MOVIL}`;
 const BRAVE = "C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe";
+const VIDEO = resolve(process.env.VIDEO || join(RAIZ, "web", "assets", "video", "recorrido-es.mp4"));
+// El de dentro de una página va en `data:` y la página tiene su tope de 25 MB:
+// si el de `VIDEO` pesa mucho, va el de la web.
+const VIDEO_EN_PAGINA = statSync(VIDEO).size <= 8 * 1024 * 1024 ? VIDEO : join(RAIZ, "web", "assets", "video", "recorrido-es.mp4");
 
 const fallos = [];
 const debe = (bien, que, detalle = "") => {
@@ -243,6 +256,139 @@ try {
   const final = (await (await fetch(`${B}/api/compartidos`, { headers: AUT })).json()).compartidos ?? [];
   debe(final.length === 0, "«Vaciar» deja la lista vacía", final.map((c) => c.titulo).join(", "));
   await page.screenshot({ path: join(FOTOS, "para-ver-vacia.png") });
+
+  // ── Un vídeo, de verdad ──────────────────────────────────────────────────
+  const video = join(demo, "clip.mp4");
+  copyFileSync(VIDEO, video);
+  const bytes = readFileSync(VIDEO);
+  const total = statSync(VIDEO).size;
+  const r4 = await comparte({ title: "El vídeo", path: video, project: "demo" });
+  debe(/a trozos/.test(r4.texto ?? ""), "comparte un vídeo mp4", r4.texto ?? r4.error);
+  // Como le llegó a Munir y no se veía: una página con el vídeo dentro, en `data:`.
+  const conVideo = join(demo, "con-video.html");
+  writeFileSync(conVideo, `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<body style="margin:0;font:17px system-ui,sans-serif"><h1 style="font-size:22px;padding:12px 16px;margin:0">Un vídeo dentro de la página</h1>
+<video id="v" controls playsinline style="width:100%" src="data:video/mp4;base64,${readFileSync(VIDEO_EN_PAGINA).toString("base64")}"></video>
+<script>
+const v = document.getElementById("v");
+v.addEventListener("loadedmetadata", () => { document.body.dataset.v = "cargado " + Math.round(v.duration) + " s"; });
+v.addEventListener("error", () => { document.body.dataset.v = "error " + (v.error && v.error.code); });
+</script></body></html>`);
+  const r5 = await comparte({ title: "La página con vídeo", path: conVideo, project: "demo" });
+  debe(!r5.error, "comparte una página con un vídeo dentro (data:)", r5.texto ?? r5.error);
+  const conVideos = (await (await fetch(`${B}/api/compartidos`, { headers: AUT })).json()).compartidos ?? [];
+  const vid = conVideos.find((c) => c.tipo === "video");
+  const pagVideo = conVideos.find((c) => c.tipo === "pagina");
+  debe(Boolean(vid?.ver?.startsWith(`/api/compartido/video?id=${vid?.id}&pase=`)), "la lista da la dirección del vídeo, con su pase", vid?.ver);
+
+  // Con curl, como lo pide Chrome en Android: a trozos, con `Range`.
+  const salida = join(perfil, "trozo.bin");
+  const curl = (rango) => execFileSync("curl", ["-s", "-D", "-", "-o", salida, ...(rango ? ["-H", `Range: ${rango}`] : []), `${B}${vid.ver}`], { encoding: "utf8" });
+  const linea = (c) => c.split("\r\n").filter(Boolean).join(" | ");
+  let cab = curl("bytes=0-1023");
+  debe(/^HTTP\/1\.1 206 Partial Content/.test(cab) && cab.includes(`Content-Range: bytes 0-1023/${total}`) && cab.includes("Accept-Ranges: bytes") && cab.includes("Content-Type: video/mp4"), "curl con «Range: bytes=0-1023» da un 206 con su Content-Range", linea(cab));
+  debe(readFileSync(salida).equals(bytes.subarray(0, 1024)), "y esos 1024 bytes son los del archivo");
+  cab = curl(`bytes=${total - 500}-`);
+  debe(cab.includes(`Content-Range: bytes ${total - 500}-${total - 1}/${total}`) && readFileSync(salida).equals(bytes.subarray(total - 500)), "el final del vídeo también (lo que pide al buscar)", linea(cab));
+  cab = curl(`bytes=${total}-`);
+  debe(/^HTTP\/1\.1 416/.test(cab) && cab.includes(`Content-Range: bytes */${total}`), "pasado el final, un 416", linea(cab));
+  cab = curl(null);
+  debe(/^HTTP\/1\.1 200/.test(cab) && readFileSync(salida).equals(bytes), "sin Range, entero", linea(cab));
+  debe((await fetch(`${B}/api/compartido/video?id=${vid.id}`)).status === 401, "sin su pase, nada");
+  debe((await fetch(`${B}/api/compartido/video?id=${vid.id}&pase=${"0".repeat(32)}`)).status === 401, "con un pase inventado, nada");
+
+  // En la página del móvil: se ve, suena y se busca dentro.
+  const pedidos = [];
+  page.on("response", (r) => {
+    if (r.url().includes("/api/compartido/video")) pedidos.push(`${r.status()} ${r.request().headers().range ?? "sin Range"}`);
+  });
+  await page.goto(`${B}/#ver=${vid.id}`);
+  await page.waitForSelector("video.ver-video");
+  const meta = await hasta(() => page.evaluate(() => {
+    const v = document.querySelector("video.ver-video");
+    return v && v.readyState >= 1 ? { duracion: v.duration, ancho: v.videoWidth, alto: v.videoHeight, silenciado: v.muted, controles: v.controls, enLinea: v.hasAttribute("playsinline") } : null;
+  }), 20_000, 200);
+  debe(Boolean(meta) && meta.duracion > 1 && !meta.silenciado && meta.controles && meta.enLinea, "el vídeo carga en «Para ver», con controles, en línea y con sonido", JSON.stringify(meta));
+  await page.click("video.ver-video");
+  const juega = await page.evaluate(async () => {
+    const v = document.querySelector("video.ver-video");
+    if (v.paused) await v.play().catch((e) => e.message);
+    await new Promise((r) => setTimeout(r, 1500));
+    return v.currentTime;
+  });
+  debe(typeof juega === "number" && juega > 0.5, "se reproduce", juega);
+  const busca = await page.evaluate(async (t) => {
+    const v = document.querySelector("video.ver-video");
+    const buscado = new Promise((r, x) => { v.addEventListener("seeked", r, { once: true }); setTimeout(() => x(new Error("no llegó a buscar")), 10_000); });
+    v.currentTime = t;
+    await buscado;
+    await new Promise((r) => setTimeout(r, 800));
+    return { en: Math.round(v.currentTime * 10) / 10, listo: v.readyState, error: v.error?.code ?? null };
+  }, Math.max(1, (meta?.duracion ?? 6) - 4));
+  debe(busca.en >= (meta?.duracion ?? 6) - 4.5 && busca.listo >= 2 && !busca.error, "se busca casi al final y sigue", JSON.stringify(busca));
+  debe(pedidos.some((x) => x.startsWith("206")), "el navegador lo pidió a trozos (206)", pedidos.slice(0, 6).join(", "));
+  await page.screenshot({ path: join(FOTOS, "para-ver-video.png") });
+
+  await page.goto(`${B}/#ver=${pagVideo.id}`);
+  await page.waitForSelector("iframe.ver-pagina");
+  const marcoV = await hasta(() => page.frames().find((f) => f !== page.mainFrame()), 10_000, 200);
+  const estadoV = marcoV && (await hasta(() => marcoV.evaluate(() => document.body.dataset.v || null), 20_000, 200));
+  debe(/^cargado \d+ s$/.test(estadoV ?? ""), "el vídeo data: de una página compartida carga (antes lo bloqueaba la CSP)", estadoV);
+  await page.screenshot({ path: join(FOTOS, "para-ver-pagina-con-video.png") });
+
+  // ── «Abrir en vivo»: nunca un pase viejo, y si sale «ya no vale», un botón ──
+  const r6 = await comparte({ title: "La web, en vivo", port: PUERTO_WEB, urlPath: "/guia", project: "demo" });
+  const webViva = ((await (await fetch(`${B}/api/compartidos`, { headers: AUT })).json()).compartidos ?? []).find((c) => c.tipo === "web");
+  debe(Boolean(webViva), "comparte la web otra vez", r6.texto ?? r6.error);
+  await page.goto(`${B}/#ver=${webViva.id}`);
+  const enlace = () => page.evaluate(() => document.getElementById("ver-vivo")?.getAttribute("href") ?? null);
+  const primero = await hasta(enlace, 20_000, 200);
+  debe(Boolean(primero), "«Abrir en vivo» trae su pase", primero);
+  // Se va a otra app: el enlace se apaga; vuelve: otro pase.
+  const verse = (oculta) => page.evaluate((o) => {
+    Object.defineProperty(document, "hidden", { value: o, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, oculta);
+  await verse(true);
+  debe((await enlace()) === null, "al irse a otra app, el enlace se apaga");
+  await verse(false);
+  const segundo = await hasta(async () => { const h = await enlace(); return h && h !== primero ? h : null; }, 10_000, 200);
+  debe(Boolean(segundo), "al volver, un pase nuevo", segundo);
+  // Un pase de hace más de dos minutos y medio no se abre: se renueva.
+  const paginas = ctx.pages().length;
+  // Lo que va diciendo la nota: el pase nuevo llega en milisegundos y la cambia otra vez.
+  await page.evaluate(() => {
+    const nota = document.getElementById("ver-vivo-nota");
+    window.__notas = [];
+    new MutationObserver(() => window.__notas.push(nota.textContent)).observe(nota, { childList: true, characterData: true, subtree: true });
+    const real = Date.now.bind(Date);
+    Date.now = () => real() + 200_000;
+  });
+  await page.click("#ver-vivo");
+  await dormir(600);
+  debe(ctx.pages().length === paginas, "un toque con el pase viejo no abre «Ese enlace ya no vale»", `${ctx.pages().length} pestañas`);
+  const notas = await page.evaluate(() => window.__notas);
+  debe(notas.some((n) => /Renovando el pase/.test(n)), "y dice que lo está renovando", notas.join(" → "));
+  const tercero = await hasta(async () => { const h = await enlace(); return h && h !== segundo ? h : null; }, 10_000, 200);
+  debe(Boolean(tercero), "y trae uno nuevo", tercero);
+  const nueva = ctx.waitForEvent("page");
+  await page.click("#ver-vivo");
+  const viva = await nueva;
+  await viva.waitForLoadState();
+  debe(/Hola desde la web del PC/.test(await viva.textContent("body")), "con el nuevo, la web se abre en vivo");
+  await viva.close();
+  // Y el enlace de antes, cuyo pase ya no vale: «Ese enlace ya no vale», con su botón a «Para ver».
+  const vieja = await ctx.newPage();
+  await vieja.goto(segundo);
+  const boton = vieja.locator("a.volver");
+  debe(/Ese enlace ya no vale/.test(await vieja.textContent("h1")) && (await boton.count()) === 1, "un pase que ya no vale da «Ese enlace ya no vale» con el botón «Volver a Adeo»", await vieja.textContent("main"));
+  await vieja.screenshot({ path: join(FOTOS, "vivo-enlace-caducado.png") });
+  debe((await boton.getAttribute("href")) === `${B}/#para-ver`, "el botón lleva a «Para ver» del móvil, sin pase", await boton.getAttribute("href"));
+  await boton.click();
+  await vieja.waitForSelector("#compartidos .ver-tarjeta", { timeout: 15_000 }).catch(() => {});
+  debe(await vieja.isVisible("#compartidos .ver-tarjeta"), "y al tocarlo se abre «Para ver», ya emparejado", vieja.url());
+  await vieja.screenshot({ path: join(FOTOS, "vivo-volver-a-adeo.png") });
+  await vieja.close();
 } catch (e) {
   debe(false, "el laboratorio entero", e?.stack ?? e);
 } finally {

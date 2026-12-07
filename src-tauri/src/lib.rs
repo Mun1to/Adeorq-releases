@@ -29,6 +29,8 @@ mod inbox;
 mod manage;
 mod media;
 mod navegador;
+#[cfg(windows)]
+mod rotulo_audio;
 mod pedir_abrir;
 pub mod pedir_secreto;
 mod claves_caducan;
@@ -523,6 +525,10 @@ pub fn run() {
             // Que un Codex dentro de una terminal le diga al enlace del MCP de
             // cuál es (`mcp_estable.rs`). En un hilo: es disco.
             std::thread::spawn(mcp_estable::codex_con_su_entorno);
+            // El nombre y el logo de Adeorq en el mezclador de volumen, en vez
+            // del cuadrado azul del WebView2 (`rotulo_audio.rs`).
+            #[cfg(windows)]
+            rotulo_audio::vigilar();
             // Las carpetas que dejó el actualizador en la temporal las veces
             // anteriores (`temporales.rs`). En un hilo: es disco y no corre prisa.
             std::thread::spawn(|| {

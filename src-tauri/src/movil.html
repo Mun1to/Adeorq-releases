@@ -300,6 +300,9 @@
   .ver-cuerpo.entera { overflow: auto; }
   .ver-cuerpo.entera .ver-img { width: auto; max-width: none; }
   .ver-pagina { display: block; width: 100%; height: 100%; min-height: 70vh; border: 0; background: #fff; }
+  /* A la medida del vídeo, sin bandas negras: uno vertical en una pantalla ancha
+     ocupaba toda la columna con dos franjas negras a los lados. */
+  .ver-video { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 140px); margin: 0 auto; background: #000; }
   .tarjeta[data-estado="trabajando"] { --c: var(--vivo); }
   .tarjeta[data-estado="pregunta"] { --c: var(--pregunta); }
   .tarjeta[data-estado="termino"] { --c: var(--termino); }
@@ -1245,7 +1248,7 @@
     /* Tres fotos de 3:4 a lo ancho de la columna medían 800 px de alto: en una
        pantalla ancha van apaisadas, que así es la pantalla donde se ven. */
     .foto-op .mini { aspect-ratio: 16 / 10; }
-    .ver-cuerpo:not(.entera) .ver-img { max-width: min(100%, var(--ancho)); margin: 0 auto; }
+    .ver-cuerpo:not(.entera) .ver-img, .ver-video { max-width: min(100%, var(--ancho)); margin: 0 auto; }
     /* Lo que se hace con una conversación: una ventana en medio, no una tira
        a todo el ancho pegada abajo. */
     .hoja { left: calc(var(--izq, 0px) + max(10px, (100% - var(--izq, 0px)) / 2 - 210px)); right: max(10px, (100% - var(--izq, 0px)) / 2 - 210px); }
@@ -1770,6 +1773,10 @@ const EN = {
   "imagen": "image",
   "página": "page",
   "web del PC": "web on your PC",
+  "vídeo": "video",
+  "Este vídeo no se puede ver aquí: o tu móvil no lee su formato, o ya no está compartido.":
+    "This video cannot play here: either your phone cannot read its format, or it is no longer shared.",
+  "Renovando el pase, toca otra vez en un momento.": "Renewing the pass, tap again in a moment.",
   "caduca en {h} h": "expires in {h} h",
   "Nada que ver todavía. Cuando un agente te enseñe una captura, una página o una web de tu PC, sale aquí.":
     "Nothing to look at yet. When an agent shows you a screenshot, a page or a web on your PC, it shows up here.",
@@ -1925,12 +1932,16 @@ const DEL_PC = {
   "Aquí no se capturan webs.": "Webs are not captured here.",
   "Eso no es una web de tu PC.": "That is not a web on your PC.",
   "Aquí no hay webs en vivo.": "There are no live webs here.",
+  "Ese enlace del vídeo ya no vale: ábrelo otra vez desde «Para ver».": "That video link no longer works: open it again from “To look at”.",
+  "Ese trozo no está en el vídeo.": "That part is not in the video.",
   // vivo.rs
   "La web en vivo no está en marcha en tu PC. Apaga y enciende «Adeo en el móvil» en Ajustes.":
     "Live webs are not running on your PC. Turn “Adeo on your phone” off and on again in Settings.",
   // compartidos.rs
   "Solo se comparte un archivo, nunca una carpeta.": "Only a file is shared, never a folder.",
   "Ese archivo ya no es lo que se compartió.": "That file is no longer what was shared.",
+  "Un vídeo se pide por /api/compartido/video, a trozos.": "A video is asked for at /api/compartido/video, in parts.",
+  "Eso no es un vídeo.": "That is not a video.",
   "La captura tardó demasiado: la web no terminó de cargar.": "The capture took too long: the web did not finish loading.",
   "El Edge no dejó la captura.": "Edge did not leave the capture.",
   "La captura no salió bien.": "The capture did not come out right.",
@@ -2467,6 +2478,7 @@ const ICONO = {
   ver: trazo('<path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.8"/>', 18),
   imagen: trazo('<rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/><circle cx="8.8" cy="9.8" r="1.7"/><path d="M3.5 16.5 9 11.6l4.4 4 2.6-2.3 4.5 4"/>', 18),
   pagina: trazo('<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M7 13h10M7 16.5h6"/>', 18),
+  video: trazo('<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M10 9.2v5.6l4.8-2.8z"/>', 18),
   recargar: trazo('<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>', 20),
   mas: trazo('<path d="M12 5v14M5 12h14"/>', 20),
   subir: trazo('<path d="M12 20V4.6"/><path d="M5.6 11 12 4.6 18.4 11"/>', 20),
@@ -2889,6 +2901,8 @@ function terminalDelAviso(hash) {
   // Y el de algo que te enseñan (`compartir_en_el_movil`), eso mismo.
   const mv = /#ver=([0-9a-f]{32})/.exec(location.hash);
   if (mv && clave) e = { vista: "visto", id: mv[1] };
+  // «Volver a Adeo» de una web en vivo que ya no abre (`vivo.rs`): a «Para ver».
+  if (location.hash === "#para-ver" && clave) e = { vista: "compartidos" };
   // Recién cambiado el idioma en Ajustes, se vuelve a Ajustes.
   if (location.hash === "#ajustes" && clave) e = { vista: "ajustes" };
   if (location.hash) history.replaceState(null, "", location.pathname);
@@ -2901,9 +2915,11 @@ window.addEventListener("hashchange", () => {
   const mt = terminalDelAviso(location.hash);
   const md = /#decision=(d[0-9a-f]{1,22})/.exec(location.hash);
   const mv = /#ver=([0-9a-f]{32})/.exec(location.hash);
+  const paraVer = location.hash === "#para-ver";
   if (location.hash) history.replaceState(null, "", location.pathname);
   if (!clave) return;
   if (mv) ir({ vista: "visto", id: mv[1] });
+  else if (paraVer) ir({ vista: "compartidos" });
   else if (md) ir({ vista: "decision", id: md[1] });
   else if (mt) ir(mt);
   else if (mc) ir({ vista: "hilo", id: mc[1] });
@@ -6123,7 +6139,7 @@ async function pintarDecision(recien = false, sabida = null) {
 // captura a ancho de móvil. Munir, 2026-11-07: «que en adeorq movil se puedan
 // ver imagenes o webs temporales locales de lo que vas haciendo». Se pide con
 // la clave y por su id: desde aquí no se puede pedir una ruta.
-const TIPO_VER = { imagen: tr("imagen"), pagina: tr("página"), web: tr("web del PC") };
+const TIPO_VER = { imagen: tr("imagen"), pagina: tr("página"), web: tr("web del PC"), video: tr("vídeo") };
 /** id → la imagen ya bajada, para no pedirla dos veces (la miniatura y la vista). */
 const urlsVer = new Map();
 
@@ -6227,7 +6243,7 @@ async function pintarCompartidos() {
     <div class="ver-rejilla">${lista.map((c) => `
     <div class="ver-tarjeta" data-id="${esc(c.id)}" data-tipo="${esc(c.tipo)}">
       <button type="button" class="ver-abrir">
-        <span class="ver-mini">${c.tipo === "pagina" ? ICONO.pagina : '<img alt="">'}</span>
+        <span class="ver-mini">${c.tipo === "pagina" ? ICONO.pagina : c.tipo === "video" ? ICONO.video : '<img alt="">'}</span>
         <span class="ver-pie"><b>${esc(c.titulo)}</b><small>${esc([c.proyecto, TIPO_VER[c.tipo], hace(c.creado / 1000)].filter(Boolean).join(" · "))}</small><small>${esc(quedaVer(c))}</small></span>
       </button>
       <button type="button" class="mini quitar" data-quitar="${esc(c.id)}">${tr("Quitar")}</button>
@@ -6249,7 +6265,8 @@ async function pintarCompartidos() {
     vacio();
   }, avisar);
   // Las miniaturas de una en una: la de una web se captura en el PC y tarda.
-  for (const b of aqui.querySelectorAll('.ver-tarjeta:not([data-tipo="pagina"])')) {
+  // Un vídeo no: bajarlo para una miniatura sería bajarlo entero.
+  for (const b of aqui.querySelectorAll('.ver-tarjeta:not([data-tipo="pagina"]):not([data-tipo="video"])')) {
     const img = b.querySelector("img");
     try {
       const u = await imagenCompartida(b.dataset.id, false);
@@ -6264,7 +6281,13 @@ async function pintarCompartidos() {
    donde su JavaScript no llega a la clave de esta página. Se entra con un pase
    de un solo uso que se pide antes de tocar, para que el botón sea un enlace de
    verdad (un `window.open` después de esperar lo bloquean los navegadores del
-   móvil); vale tres minutos, así que se renueva cada minuto y tras cada toque. */
+   móvil); vale tres minutos, así que se renueva cada minuto y tras cada toque.
+   Y nunca se ofrece uno viejo: en segundo plano el móvil congela el reloj, y al
+   volver el enlace seguía con el pase de antes hasta que llegaba el nuevo; un
+   toque en ese rato abría «Ese enlace ya no vale» (Munir, 2026-12-07). Al irse,
+   el enlace se apaga; al volver, se renueva; y uno de más de dos minutos y medio
+   no se abre, se renueva. */
+const PASE_VIVO_VALE_MS = 150000;
 function montarVivo(c, antes) {
   const barra = document.createElement("div");
   barra.className = "ver-vivo";
@@ -6272,6 +6295,12 @@ function montarVivo(c, antes) {
   antes.before(barra);
   const enlace = barra.querySelector("#ver-vivo");
   const nota = barra.querySelector("#ver-vivo-nota");
+  /** Cuándo llegó el pase que lleva el enlace. */
+  let desde = 0;
+  const apagar = () => {
+    enlace.removeAttribute("href");
+    enlace.setAttribute("aria-disabled", "true");
+  };
   const renovar = async () => {
     if (!enlace.isConnected) return clearInterval(reloj);
     if (document.hidden) return;
@@ -6279,6 +6308,7 @@ function montarVivo(c, antes) {
       const v = await api("POST", "/api/vivo/pase", { id: c.id });
       if (!enlace.isConnected) return;
       enlace.href = v.url;
+      desde = Date.now();
       enlace.removeAttribute("aria-disabled");
       nota.textContent = tr("Se abre en otra pestaña y la puedes tocar.");
     } catch (err) {
@@ -6290,16 +6320,23 @@ function montarVivo(c, antes) {
   const reloj = setInterval(renovar, 60000);
   enlace.addEventListener("click", (ev) => {
     if (!enlace.getAttribute("href")) return ev.preventDefault();
+    if (Date.now() - desde > PASE_VIVO_VALE_MS) {
+      ev.preventDefault();
+      apagar();
+      nota.textContent = tr("Renovando el pase, toca otra vez en un momento.");
+      renovar();
+      return;
+    }
     // El pase vale una vez: el siguiente toque necesita otro.
     setTimeout(() => {
-      enlace.removeAttribute("href");
-      enlace.setAttribute("aria-disabled", "true");
+      apagar();
       renovar();
     }, 0);
   });
   const alVolver = () => {
     if (!enlace.isConnected) return document.removeEventListener("visibilitychange", alVolver);
-    if (!document.hidden) renovar();
+    if (document.hidden) apagar();
+    else renovar();
   };
   document.addEventListener("visibilitychange", alVolver);
   renovar();
@@ -6352,6 +6389,22 @@ async function pintarVisto() {
         marco.title = c.titulo;
         marco.srcdoc = html;
         aqui.replaceChildren(marco);
+        return;
+      }
+      if (c.tipo === "video") {
+        // Por su dirección y a trozos: el `<video>` no sabe llevar la clave,
+        // así que va con el pase que dio la lista, y Chrome en Android pide
+        // rangos para empezar sin bajarlo entero y para buscar dentro.
+        const v = document.createElement("video");
+        v.className = "ver-video";
+        v.controls = true;
+        v.setAttribute("playsinline", "");
+        v.preload = "metadata";
+        v.addEventListener("error", () => {
+          if (v.isConnected) aqui.innerHTML = `<p class="nota">${esc(tr("Este vídeo no se puede ver aquí: o tu móvil no lee su formato, o ya no está compartido."))}</p>`;
+        });
+        v.src = c.ver;
+        aqui.replaceChildren(v);
         return;
       }
       const u = await imagenCompartida(c.id, nueva);

@@ -341,6 +341,13 @@ se autocompacte con el skill de fin mensaje de compactación + que se retome aut
   Claude Code, contesta que no. El mensaje se limpia de teclas (un ESC cerraría el pegado entre
   corchetes) y como mucho lleva 20.000 caracteres. Vale también en las terminales de Munir: lo
   pide la propia sesión.
+- **Un `claude -p` lanzado desde la terminal no es la terminal** (2026-12-05, `c838eb4d`): hereda
+  su entorno, contraseña incluida, y el 29-nov compactó a su madre con su propio bloque (Orquio
+  General, BUZON). `compactarme` y `entregar` se le niegan: el servidor sube por los padres del
+  proceso que conecta y, si hay dos `claude.exe` hasta la terminal, contesta que no y por qué
+  (`hijo_por_su_madre` en `mcp.rs`, `claude_dentro_de_claude` en `mcp/quien_conecta.rs`). Un
+  Claude Code de npm corre como `node.exe` y ahí no se ve. Medido: `cargo test --lib quien_conecta`
+  y `node scripts/laboratorio/hijo-no-compacta-a-su-madre.mjs` (rojo con el binario de antes).
 - **Lo hace el panel** (`pedirPropia` en `lib/contexto.ts`): espera a que acabe el turno en que la
   pidió, teclea `/compact <mensaje>`, mira cada 3 s hasta ver una compactación más en el
   transcript con Claude Code parado en su caja, y le escribe `seguir` (sin él, el de la casa:
@@ -871,6 +878,31 @@ Ajustes».
   `mcp_clientes`, y `al_actualizar_no_se_despide`, que exige que la terminal que sobrevive a una
   actualización vuelva con su misma contraseña) y `node scripts/laboratorio/seguridad-local-de-verdad.mjs`
   (también con `LAB_TERMINALES_APARTE=1`), con un `claude` y un `codex` de mentira en las terminales.
+
+## Lo que abre un agente no te quita el teclado ni para en un menú de permisos (2026-12-05)
+
+- **No roba el teclado.** Munir, 2026-12-05: «cuando estoy escribiendo en una terminal y abre una
+  sesión otra, de repente lo que estoy escribiendo se va a la que ha abierto». Una terminal que abre
+  `open_pane` o el relevo de cuota nace con `quieto: true` en `addPane`: no la enfoca ni cambia de
+  vista. Y al montarse, un `TerminalPane` solo coge el teclado si es la enfocada o si ninguna otra caja
+  de texto lo tiene (`otraCajaTieneElTeclado` en `lib/tecleando.ts`). Una terminal que abres tú sigue
+  cogiéndolo. Lo mide `scripts/laboratorio/no-roba-el-teclado.js` en la Cabina, el Chat y el Lienzo.
+- **Arranca sin menú de permisos** (Munir, 30-nov: «quiero que se acepte todo automáticamente menos
+  cosas de diseño»). Las columnas `arranqueDesatendido` y `entornoDesatendido` de `lib/providers.ts`
+  valen solo cuando nadie mira (`desatendida`, en `lib/arranque.ts`):
+  - Codex nace con `codex --approve-for-me`, que no admite `--sandbox` al lado («cannot be used
+    with»);
+  - Copilot nace con `copilot --allow-all` y `COPILOT_ALLOW_ALL=true`, que también se fía de la
+    carpeta. Su `--assisted-approval` no vale: solo arranca sin pantalla («only supported in
+    non-interactive prompt mode»).
+  Lo que abres tú sigue con su `arranque` de siempre. Comprobar que una bandera existe con
+  `--version` detrás NO caza ni los choques entre banderas ni el rechazo en sesión interactiva: se
+  mira en una terminal de verdad (`scripts/laboratorio/juez-de-permisos.mjs codex|copilot`).
+  `clientes-check.ts` fija las cuatro líneas.
+- **El encargo llega aunque venga como `prompt`.** El campo es `brief`; `prompt` vale igual, y la
+  respuesta nombra cualquier campo que no se leyó (`mcp/campos_open_pane.rs`). Con `prompt`, antes la
+  terminal se quedaba con la caja vacía y pinta de trabajar (Orquio General, 2-dic, tres veces).
+  Lo mide `scripts/laboratorio/encargo-por-prompt-de-verdad.mjs`.
 
 ## Orden de construcción
 

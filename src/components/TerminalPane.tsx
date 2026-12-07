@@ -65,7 +65,7 @@ import { hueOf } from "../lib/colors";
 import { proyectoDeLaCarpeta, tituloDeCabecera } from "../lib/supremo";
 import { avisar, forgetPane, sonarSiSeCayo, type NotifyMode } from "../lib/notify";
 import { callaAlVolcar, escribirVolcado, seMuda, tomarVolcado } from "../lib/mudanza";
-import { apuntaTecla } from "../lib/tecleando";
+import { apuntaTecla, tecladoAlMontar } from "../lib/tecleando";
 import { apuntarMovimiento } from "../lib/actualizar";
 import { bonito, type PanePulso } from "../lib/ram";
 import { TEMA_TERM_EVENTO } from "../lib/temasTerm";
@@ -2058,7 +2058,8 @@ export default function TerminalPane({
       letraAnclaRef.current = 0;
     };
     window.addEventListener("resize", alMoverVentana);
-    term.focus();
+    // Al nacer, el teclado: si la pediste tú, sí; si la abrió un agente, no.
+    tecladoAlMontar(id, el, focused, () => term.focus(), () => !disposed);
 
     return () => {
       disposed = true;

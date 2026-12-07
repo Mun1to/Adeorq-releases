@@ -157,7 +157,7 @@ import { delegacionDe, olvidarDelegada } from "./lib/delegadas";
 import { entornoDe } from "./lib/apikeys";
 import { kindDeComando } from "./components/KindIcon";
 import { guardarAtajos, leerAtajos, type Atajos } from "./lib/atajos";
-import { tecleandoEnOtro } from "./lib/tecleando";
+import { tecladoAlNacer, tecleandoEnOtro } from "./lib/tecleando";
 import { cancelaMudanza, dejarVolcado, empiezaMudanza } from "./lib/mudanza";
 import { marcarVisto } from "./lib/vistos";
 import {
@@ -902,13 +902,13 @@ function App() {
       // que no tiene cuenta: el vibecoding con OpenRouter nace con una clave
       // que no vive en ninguna fila de `providers.ts` (ver OpenRouterCard).
       envOverride?: Record<string, string>,
-      /** `quieto`: abrirla sin moverte de donde estás. Lo usa el conserje del
-          chat, que abre sesiones de trabajo mientras hablas con él: llevarte a
-          la Cabina en cada una sería sacarte de la conversación que las pidió.
+      /** `quieto`: abrirla sin moverte de vista ni llevarte el teclado (el conserje del
+          chat, un agente por el MCP, el relevo: lo que no pediste tú en ese momento).
           `abiertaPor`: quien la pidió por el MCP; `espejo`: el espejo que retoma. */
       opciones?: { quieto?: boolean; abiertaPor?: string; espejo?: string },
     ) => {
       const id = nextId.current++;
+      tecladoAlNacer(id, !opciones?.quieto);
       const inferido = entornoDePane(command, account);
       const env = envOverride ? { ...inferido.env, ...envOverride } : inferido.env;
       const etiqueta = inferido.etiqueta;

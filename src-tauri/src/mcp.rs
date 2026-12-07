@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 
+mod campos_open_pane;
 mod compactarme;
 mod delegadas;
 mod entregar;
@@ -144,6 +145,20 @@ fn decision_de_quien_pide(app: &tauri::AppHandle, d: &crate::decisiones::Decisio
     let madre = panel_vivo.and_then(|p| app.state::<Puente>().delegadas.lock().unwrap().get(&p).cloned());
     let mi_sesion = quien.and_then(|p| sesion_del_panel(app, p));
     puede_cerrar_decision(&d.id, panel_vivo, madre.as_ref(), quien, mi_sesion.as_deref(), conexion, de_fuera.is_some())
+}
+
+/// Por qué no, si quien pide `compactarme` o `entregar` es un `claude -p` lanzado
+/// desde el Claude Code de la terminal (`quien_conecta::claude_dentro_de_claude`).
+/// Las dos actúan sobre la conversación de la terminal entera sin nombrarla, y la
+/// de ese hijo no es esa: compactaba a su madre con su bloque y le tecleaba su
+/// «Retomar» (Orquio General, 2026-11-29, BUZON). Lo demás sí lo puede pedir.
+fn hijo_por_su_madre(name: &str, app: &tauri::AppHandle, puntas: Option<(std::net::SocketAddr, std::net::SocketAddr)>) -> Option<String> {
+    if !matches!(name, "compactarme" | "entregar") || !quien_conecta::claude_dentro_de_claude(app, puntas) {
+        return None;
+    }
+    Some(format!(
+        "No: quien pide `{name}` es un Claude Code que corre DENTRO del de esta terminal (un `claude -p` lanzado desde ella), y `{name}` actúa sobre la conversación de la terminal, que es la de quien te lanzó, no la tuya. Si eres ese agente sin pantalla, acaba contestando por tu salida: es lo que lee quien te lanzó."
+    ))
 }
 
 /// Por qué un cliente que solo puede cerrar lo suyo no puede cerrar ESA, o `None`.
@@ -1854,6 +1869,7 @@ fn handle_mcp_client(stream: TcpStream, app: tauri::AppHandle) -> Result<(), Box
                     .or_else(|| parte_apagada(name))
                     .or_else(|| numero_dudoso(name, &args, mi_panel, conoce_numeros, de_casa))
                     .or_else(|| ajena_para_su_escalon(&programa, de_casa, name, &args, &app, mi_panel, conexion))
+                    .or_else(|| hijo_por_su_madre(name, &app, puntas))
                 {
                     Some(porque) => Err(porque),
                     None => handle_tool_call(name, args, &app, mi_panel, conexion, de_fuera, escalon_que_falta(&programa, de_casa, "send_command").is_none()),
@@ -2339,12 +2355,12 @@ pub fn lista_de_herramientas() -> Vec<Value> {
 fn herramienta_de_compartir() -> Value {
     json!({
         "name": "compartir_en_el_movil",
-        "description": "Shows Munir something you made on his phone, in «Para ver» of Adeo's phone page (with a notification): an image (a screenshot, a PNG of a card), a single-file HTML page (an options page, a progress page), or a web running on this PC (127.0.0.1:<port>), which travels as a phone-width screenshot he can refresh and which he can also open live in a new tab to use it for real (on a separate origin, with a one-time pass; HTTP and WebSocket, so hot reload works) while it stays shared. Use it whenever you would open something in the PC browser for him to look at. The file must be in the projects folder or the temp folder; it is checked again each time he opens it, and it goes away on its own: after 12 h by default, or one hour after he last opened it. Nothing else on the PC can be reached from the phone.",
+        "description": "Shows Munir something you made on his phone, in «Para ver» of Adeo's phone page (with a notification): an image (a screenshot, a PNG of a card), a video (mp4 or webm, up to 200 MB: it plays in the page with sound and he can seek in it), a single-file HTML page (an options page, a progress page), or a web running on this PC (127.0.0.1:<port>), which travels as a phone-width screenshot he can refresh and which he can also open live in a new tab to use it for real (on a separate origin, with a one-time pass; HTTP and WebSocket, so hot reload works) while it stays shared. Use it whenever you would open something in the PC browser for him to look at. The file must be in the projects folder or the temp folder; it is checked again each time he opens it, and it goes away on its own: after 12 h by default, or one hour after he last opened it. Nothing else on the PC can be reached from the phone.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "title": { "type": "string", "description": "What it is, in Spanish, short (e.g. \"La tarjeta, color 2\")." },
-                "path": { "type": "string", "description": "An image (png, jpg, gif, webp) or a single-file .html page, as an absolute path. Leave it out to share a web with port." },
+                "path": { "type": "string", "description": "An image (png, jpg, gif, webp), a video (mp4, webm) or a single-file .html page, as an absolute path. Leave it out to share a web with port." },
                 "port": { "type": "number", "description": "A web running on this PC: its port on 127.0.0.1. Leave it out to share a file." },
                 "urlPath": { "type": "string", "description": "Optional, with port: the path inside the web, like \"/guia.html\". Default \"/\"." },
                 "hours": { "type": "number", "description": "Optional. How long it stays if he never opens it, 1 to 24 hours. Default 12." },
@@ -3228,7 +3244,8 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
             let hueco = reservar_sitio(&puente, app)?;
 
             let cli = args["cli"].as_str().unwrap_or("claude").trim().to_lowercase();
-            let brief = args["brief"].as_str().unwrap_or_default().trim().to_string();
+            // `prompt` también vale: es el nombre que le ponen los agentes (`mcp/campos_open_pane.rs`).
+            let brief = campos_open_pane::encargo(&args);
             let cwd = args["cwd"].as_str().unwrap_or_default().trim().to_string();
             let project = args["project"].as_str().unwrap_or_default().trim().to_string();
             if cwd.is_empty() && project.is_empty() {
@@ -3371,6 +3388,7 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                 .filter_map(|id| carga_del_panel(app, id, None).map(|c| (id, c)))
                 .collect();
             parte.push_str(&tope_contexto::tus_otras(&otras));
+            parte.push_str(&campos_open_pane::aviso_de_ignorados(&args));
             Ok(json!({
                 "content": [{
                     "type": "text",
@@ -3590,6 +3608,7 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
             let como = match c.tipo {
                 crate::compartidos::Tipo::Web => " Le llega como una captura a ancho de móvil, que puede repetir, y con «Abrir en vivo» la usa de verdad en otra pestaña mientras siga compartida.",
                 crate::compartidos::Tipo::Pagina => " La página se pinta en un marco cerrado: su JavaScript corre, pero no llega a nada del móvil.",
+                crate::compartidos::Tipo::Video => " El vídeo se ve en la página, con sonido y para buscar dentro: le llega a trozos, no entero.",
                 crate::compartidos::Tipo::Imagen => "",
             };
             Ok(json!({

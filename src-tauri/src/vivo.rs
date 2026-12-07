@@ -207,6 +207,18 @@ fn es_de_tailscale(host: &str) -> bool {
     sin_puerto(host).ends_with(".ts.net")
 }
 
+/// «Para ver» en la página de Adeo del móvil, por donde vino este navegador:
+/// por Tailscale, su nombre en el 8443; en este PC, el puerto del móvil.
+pub fn direccion_de_adeo(host: &str) -> String {
+    let nombre = sin_puerto(host);
+    let origen = if nombre.ends_with(".ts.net") {
+        format!("https://{nombre}:{}", crate::movil::PUERTO_TAILSCALE)
+    } else {
+        format!("http://{nombre}:{}", crate::movil::puerto().unwrap_or(crate::movil::PUERTO))
+    };
+    format!("{origen}/#para-ver")
+}
+
 /// Por donde entra el móvil, según por donde vino al 3013: por Tailscale, su
 /// nombre en el 8444 con HTTPS; en este mismo PC, el proxy tal cual.
 pub fn direccion_de_entrada(host: &str, local: u16, pase: &str) -> String {
@@ -434,12 +446,22 @@ fn escapar(s: &str) -> String {
 
 /// Una página corta con su título y su frase, en claro y en oscuro, sin nada de fuera.
 fn pagina(estado: u16, a: Aviso, ingles: bool, cabeceras: Vec<(String, String)>) -> Propia {
+    pagina_con_vuelta(estado, a, ingles, cabeceras, None)
+}
+
+/// Como `pagina`, y con `volver`, un botón «Volver a Adeo» que lleva ahí. Las
+/// que dicen «vuelve a Adeo» lo llevan, para no dejarle solo con el texto
+/// (Munir, 2026-12-07: un «That link no longer works» al volver a la pestaña).
+/// El botón no lleva ningún pase: abre la página del móvil, que pide uno con su clave.
+fn pagina_con_vuelta(estado: u16, a: Aviso, ingles: bool, cabeceras: Vec<(String, String)>, volver: Option<&str>) -> Propia {
     let (titulo, cuerpo) = texto(&a, ingles);
+    let boton = volver.map_or(String::new(), |v| format!("<a class=\"volver\" href=\"{}\">{}</a>", escapar(v), if ingles { "Back to Adeo" } else { "Volver a Adeo" }));
     let html = format!(
         "<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{}</title>\
          <style>:root{{color-scheme:light dark}}body{{margin:0;min-height:100dvh;display:grid;place-items:center;background:#0b1220;color:#e8edf6;font:17px/1.5 system-ui,sans-serif}}\
-         @media (prefers-color-scheme:light){{body{{background:#f4f6fa;color:#141a26}}}}main{{max-width:30em;padding:24px}}h1{{font-size:24px;margin:0 0 8px}}p{{margin:0}}</style>\
-         <main><h1>{}</h1><p>{}</p></main></html>",
+         .volver{{display:inline-flex;align-items:center;min-height:48px;margin-top:22px;padding:0 20px;border-radius:14px;background:linear-gradient(180deg,#48c2ff,#4d9fff);color:#071019;font-weight:650;text-decoration:none}}\
+         @media (prefers-color-scheme:light){{body{{background:#f4f6fa;color:#141a26}}.volver{{background:linear-gradient(180deg,#2f9df3,#1f6fe0);color:#fff}}}}main{{max-width:30em;padding:24px}}h1{{font-size:24px;margin:0 0 8px}}p{{margin:0}}</style>\
+         <main><h1>{}</h1><p>{}</p>{boton}</main></html>",
         if ingles { "en" } else { "es" },
         escapar(&titulo),
         escapar(&titulo),
@@ -496,6 +518,8 @@ pub fn decidir(c: &Cabeza, llaves: &Mutex<Llaves>, fuente: &dyn Fuente, ahora: I
         return Paso::Responder(pagina(403, Aviso::Raro("Aquí no se instalan service workers."), ingles, vec![]));
     }
     let ruta = c.destino.split_once('?').map_or(c.destino.as_str(), |(r, _)| r);
+    // Adonde lleva «Volver a Adeo» de las páginas que lo mandan.
+    let adeo = direccion_de_adeo(host);
     let la_de_antes = cookie_de(c);
     // El candado, solo para mirar o cambiar las llaves: leer el compartido va al disco.
     let llaves = || llaves.lock().unwrap_or_else(|e| e.into_inner());
@@ -506,10 +530,10 @@ pub fn decidir(c: &Cabeza, llaves: &Mutex<Llaves>, fuente: &dyn Fuente, ahora: I
         }
         let canjeado = llaves().canjear(&consulta(&c.destino, "pase").unwrap_or_default(), ahora);
         let Some((id, quien)) = canjeado.filter(|(_, quien)| fuente.aparato_sigue(quien)) else {
-            return Paso::Responder(pagina(403, Aviso::PaseMalo, ingles, vec![]));
+            return Paso::Responder(pagina_con_vuelta(403, Aviso::PaseMalo, ingles, vec![], Some(&adeo)));
         };
         let Some(comp) = fuente.compartido(&id).filter(|x| puerto_de_web(x).is_some()) else {
-            return Paso::Responder(pagina(410, Aviso::YaNo, ingles, vec![borrar_cookie()]));
+            return Paso::Responder(pagina_con_vuelta(410, Aviso::YaNo, ingles, vec![borrar_cookie()], Some(&adeo)));
         };
         let antes = la_de_antes.as_deref().and_then(|t| llaves().de_sesion(t)).map(|(c, _)| c);
         let abierta = llaves().abrir_sesion(&id, &quien, la_de_antes.as_deref());
@@ -535,16 +559,16 @@ pub fn decidir(c: &Cabeza, llaves: &Mutex<Llaves>, fuente: &dyn Fuente, ahora: I
     let token = la_de_antes.unwrap_or_default();
     let suya = llaves().de_sesion(&token);
     let Some((id, quien)) = suya else {
-        return Paso::Responder(pagina(401, Aviso::SinSesion, ingles, vec![borrar_cookie()]));
+        return Paso::Responder(pagina_con_vuelta(401, Aviso::SinSesion, ingles, vec![borrar_cookie()], Some(&adeo)));
     };
     // El aparato que la abrió se olvidó en Ajustes o se le acabó el rato.
     if !fuente.aparato_sigue(&quien) {
         llaves().cerrar_sesion(&token);
-        return Paso::Responder(pagina(401, Aviso::SinSesion, ingles, vec![borrar_cookie()]));
+        return Paso::Responder(pagina_con_vuelta(401, Aviso::SinSesion, ingles, vec![borrar_cookie()], Some(&adeo)));
     }
     let Some(puerto) = fuente.compartido(&id).as_ref().and_then(puerto_de_web) else {
         llaves().cerrar_sesion(&token);
-        return Paso::Responder(pagina(410, Aviso::YaNo, ingles, vec![borrar_cookie()]));
+        return Paso::Responder(pagina_con_vuelta(410, Aviso::YaNo, ingles, vec![borrar_cookie()], Some(&adeo)));
     };
     let publico = origen_publico(host);
     Paso::Pasar(Destino { puerto, cabeza: reescribir(c, puerto, &publico), compartido: id, token, quien, publico })
@@ -1041,6 +1065,31 @@ mod tests {
         let r = propia(pide(&format!("GET / HTTP/1.1\n{host}\nCookie: {COOKIE}={token}\n"), t));
         assert_eq!((r.estado, cabecera(&r, "Set-Cookie").contains("Max-Age=0")), (410, true));
         assert!(llaves.lock().unwrap().de_sesion(&token).is_none());
+    }
+
+    /// Munir, 2026-12-07: al volver a la pestaña de la web en vivo le salía «That
+    /// link no longer works» y nada más. Las páginas que dicen «vuelve a Adeo»
+    /// llevan un botón que va a «Para ver» por el mismo camino por el que vino
+    /// el navegador; el botón no lleva pase, y el pase gastado sigue sin abrir nada.
+    #[test]
+    fn el_enlace_que_ya_no_vale_lleva_un_boton_a_adeo() {
+        let llaves = Mutex::new(Llaves::nuevas());
+        let fuente = DeMentira(Mutex::new(vec![web("a", 5173)]));
+        let t = Instant::now();
+        let pide = |texto: &str| propia(decidir(&cabeza(texto), &llaves, &fuente, t));
+        let html = |r: &Propia| String::from_utf8(r.cuerpo.clone()).unwrap();
+
+        let r = pide(&format!("GET {ENTRAR}?pase={} HTTP/1.1\nHost: equipo.tail1.ts.net:8444\n", "0".repeat(32)));
+        assert_eq!(r.estado, 403);
+        assert!(html(&r).contains("<a class=\"volver\" href=\"https://equipo.tail1.ts.net:8443/#para-ver\">Volver a Adeo</a>"), "{}", html(&r));
+        assert!(cabecera(&r, "Set-Cookie").is_empty() && cabecera(&r, "Location").is_empty(), "el botón no da entrada");
+        let r = pide("GET / HTTP/1.1\nHost: 127.0.0.1:3014\n");
+        assert_eq!(r.estado, 401);
+        assert!(html(&r).contains("href=\"http://127.0.0.1:3013/#para-ver\""), "{}", html(&r));
+        // Quitada de «Para ver»: también lleva el botón. Y lo que no manda a Adeo, no.
+        let token = llaves.lock().unwrap().abrir_sesion(&"z".repeat(32), "movil", None).unwrap();
+        assert!(html(&pide(&format!("GET / HTTP/1.1\nHost: 127.0.0.1:3014\nCookie: {COOKIE}={token}\n"))).contains("class=\"volver\""));
+        assert!(!html(&pide("GET / HTTP/1.1\nHost: 127.0.0.1:3014\nOrigin: https://otra.web\n")).contains("class=\"volver\""));
     }
 
     #[test]

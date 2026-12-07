@@ -501,6 +501,43 @@ fn huella(clave: &str) -> String {
     format!("{:x}", Sha256::digest(clave.as_bytes()))
 }
 
+/// El pase de un vídeo de «Para ver» para el aparato de esa huella. Un
+/// `<video>` no sabe mandar la clave en `Authorization`, y Chrome en Android
+/// pide el vídeo a trozos desde su propia dirección: esa dirección lleva este
+/// pase. Sale de la huella de la clave, que nunca viaja, y del id; vale solo
+/// para ese vídeo, y solo mientras el aparato siga emparejado y el vídeo
+/// compartido. Lo da la lista (`/api/compartidos`), que ya pide la clave.
+fn pase_de_video(huella_del_aparato: &str, id: &str) -> String {
+    let h = Sha256::digest(format!("adeorq-video\n{huella_del_aparato}\n{id}").as_bytes());
+    h.iter().take(16).map(|b| format!("{b:02x}")).collect()
+}
+
+/// Un vídeo compartido, entero o a trozos (`compartidos::video`), para el
+/// `<video>` de «Para ver», que entra con su pase y no con la clave.
+fn video_compartido(p: &Peticion, guardia: &Mutex<Guardia>, casa: &dyn Casa, reloj: (Instant, u64)) -> Respuesta {
+    use crate::compartidos::Video;
+    let id = p.consulta.get("id").map(String::as_str).unwrap_or("");
+    let pase = p.consulta.get("pase").map(String::as_str).unwrap_or("");
+    let vale = guardia.lock().unwrap().ajustes.dispositivos.iter().any(|d| {
+        !d.hasta.is_some_and(|fin| reloj.1 >= fin) && iguales(pase_de_video(&d.huella, id).as_bytes(), pase.as_bytes())
+    });
+    if !vale {
+        return Respuesta::error(401, "Ese enlace del vídeo ya no vale: ábrelo otra vez desde «Para ver».");
+    }
+    let Some(c) = casa.compartidos().ok().and_then(|dir| crate::compartidos::buscar(&dir, id, reloj.1.saturating_mul(1000))) else {
+        return Respuesta::error(404, "Eso ya no está compartido.");
+    };
+    match crate::compartidos::video(&c, &casa.raices_compartibles(), p.cabeceras.get("range").map(String::as_str)) {
+        Ok(Video::Entero { tipo, bytes }) => Respuesta { estado: 200, tipo, cuerpo: bytes, rango: None },
+        Ok(Video::Parte { tipo, desde, total, bytes }) => {
+            let hasta = desde + bytes.len() as u64 - 1;
+            Respuesta { estado: 206, tipo, cuerpo: bytes, rango: Some(format!("bytes {desde}-{hasta}/{total}")) }
+        }
+        Ok(Video::Fuera { total }) => Respuesta { rango: Some(format!("bytes */{total}")), ..Respuesta::error(416, "Ese trozo no está en el vídeo.") },
+        Err(e) => Respuesta::error(409, &e),
+    }
+}
+
 /// Comparar sin cortar al primer byte distinto, para que el tiempo no cuente
 /// cuánto se acertó.
 fn iguales(a: &[u8], b: &[u8]) -> bool {
@@ -629,17 +666,19 @@ pub struct Respuesta {
     pub estado: u16,
     pub tipo: &'static str,
     pub cuerpo: Vec<u8>,
+    /// El `Content-Range` de un trozo de vídeo (206) o de un rango que no está (416).
+    pub rango: Option<String>,
 }
 
 impl Respuesta {
     fn json(estado: u16, v: Value) -> Self {
-        Respuesta { estado, tipo: "application/json; charset=utf-8", cuerpo: v.to_string().into_bytes() }
+        Respuesta { estado, tipo: "application/json; charset=utf-8", cuerpo: v.to_string().into_bytes(), rango: None }
     }
     fn error(estado: u16, mensaje: &str) -> Self {
         Self::json(estado, json!({ "error": mensaje }))
     }
     fn texto(tipo: &'static str, cuerpo: &str) -> Self {
-        Respuesta { estado: 200, tipo, cuerpo: cuerpo.as_bytes().to_vec() }
+        Respuesta { estado: 200, tipo, cuerpo: cuerpo.as_bytes().to_vec(), rango: None }
     }
 }
 
@@ -658,6 +697,7 @@ fn razon(estado: u16) -> &'static str {
     match estado {
         200 => "OK",
         202 => "Accepted",
+        206 => "Partial Content",
         400 => "Bad Request",
         401 => "Unauthorized",
         403 => "Forbidden",
@@ -667,6 +707,7 @@ fn razon(estado: u16) -> &'static str {
         409 => "Conflict",
         411 => "Length Required",
         413 => "Payload Too Large",
+        416 => "Range Not Satisfiable",
         421 => "Misdirected Request",
         431 => "Request Header Fields Too Large",
         502 => "Bad Gateway",
@@ -691,14 +732,25 @@ fn escribir(w: &mut impl Write, r: &Respuesta) -> std::io::Result<()> {
         r.tipo,
         r.cuerpo.len()
     );
+    // Un vídeo dice que se le puede pedir a trozos, y cada trozo, cuál es.
+    if r.tipo.starts_with("video/") || r.rango.is_some() {
+        cabeza.push_str("Accept-Ranges: bytes\r\n");
+    }
+    if let Some(rango) = &r.rango {
+        cabeza.push_str(&format!("Content-Range: {rango}\r\n"));
+    }
     if r.tipo.starts_with("text/html") {
         // Todo lo de la página va dentro de ella; fuera no se carga nada. Y en
         // un marco, solo dentro del panel (`X-Frame-Options` no sabe decir «solo
         // esta», así que la página va sin él y con `frame-ancestors`).
+        // `media-src`: sin él, un `<video>` cae en `default-src 'self'`, y la
+        // página que un agente comparte se pinta con `srcdoc`, que hereda esta
+        // política: su `<video src="data:…">` o `blob:` no sonaba ni se veía
+        // (Munir, 2026-12-07: «que no se vea el vídeo en mi móvil»).
         cabeza.push_str(&format!(
             "Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; \
-             style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; \
-             frame-ancestors 'self' {PANEL_DE_MUNIR}; base-uri 'none'; form-action 'none'\r\n",
+             style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; \
+             connect-src 'self'; frame-ancestors 'self' {PANEL_DE_MUNIR}; base-uri 'none'; form-action 'none'\r\n",
         ));
     } else {
         cabeza.push_str("X-Frame-Options: DENY\r\n");
@@ -1023,8 +1075,10 @@ pub fn atender(
         }
         ("GET", "/manifest.webmanifest") => return Respuesta::texto("application/manifest+json", MANIFIESTO),
         ("GET", "/icono.svg") => return Respuesta::texto("image/svg+xml", ICONO),
-        ("GET", "/icono-180.png") => return Respuesta { estado: 200, tipo: "image/png", cuerpo: ICONO_APP.to_vec() },
+        ("GET", "/icono-180.png") => return Respuesta { estado: 200, tipo: "image/png", cuerpo: ICONO_APP.to_vec(), rango: None },
         ("GET", "/sw.js") => return Respuesta::texto("application/javascript; charset=utf-8", SERVICE_WORKER),
+        // Un vídeo de «Para ver», a trozos: lo pide el `<video>` con su pase, no con la clave.
+        ("GET", "/api/compartido/video") => return video_compartido(p, guardia, casa, reloj),
         ("POST", "/api/emparejar") => {
             let v: Value = serde_json::from_slice(&p.cuerpo).unwrap_or(Value::Null);
             let codigo = v["codigo"].as_str().unwrap_or("");
@@ -1162,7 +1216,7 @@ pub fn atender(
             Some(p) => match tipo_de_imagen(&p) {
                 None => Respuesta::error(415, "El fondo de tu PC es un vídeo: aquí no se pone."),
                 Some(tipo) => match std::fs::read(&p) {
-                    Ok(cuerpo) => Respuesta { estado: 200, tipo, cuerpo },
+                    Ok(cuerpo) => Respuesta { estado: 200, tipo, cuerpo, rango: None },
                     Err(e) => Respuesta::error(500, &e.to_string()),
                 },
             },
@@ -1436,7 +1490,7 @@ pub fn atender(
             let dir = casa.raiz().filter(|_| valido).map(|r| r.join(nombre)).filter(|d| d.is_dir());
             match dir.and_then(|d| crate::icons::best_icon(&d)) {
                 Some((archivo, tipo)) => match std::fs::read(&archivo) {
-                    Ok(cuerpo) => Respuesta { estado: 200, tipo, cuerpo },
+                    Ok(cuerpo) => Respuesta { estado: 200, tipo, cuerpo, rango: None },
                     Err(e) => Respuesta::error(500, &e.to_string()),
                 },
                 None => Respuesta::error(404, "Ese proyecto no tiene logo."),
@@ -1651,7 +1705,7 @@ pub fn atender(
             let id = p.consulta.get("id").map(String::as_str).unwrap_or("");
             let n = p.consulta.get("n").and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
             match casa.decisiones().ok().and_then(|dir| crate::decisiones::imagen(&dir, id, n)) {
-                Some((tipo, cuerpo)) => Respuesta { estado: 200, tipo, cuerpo },
+                Some((tipo, cuerpo)) => Respuesta { estado: 200, tipo, cuerpo, rango: None },
                 None => Respuesta::error(404, "Esa imagen ya no está."),
             }
         }
@@ -1722,9 +1776,17 @@ pub fn atender(
         ("GET", "/api/compartidos") => match casa.compartidos() {
             Ok(dir) => {
                 // `caduca` es cuándo se va de verdad: lo ya abierto, a la hora de mirarlo.
+                let yo = huella(clave);
                 let lista: Vec<Value> = crate::compartidos::vigentes(&dir, reloj.1.saturating_mul(1000))
                     .iter()
-                    .map(|c| json!({ "id": c.id, "titulo": c.titulo, "tipo": c.tipo, "proyecto": c.proyecto, "creado": c.creado, "caduca": c.se_va(), "abierto": c.abierto }))
+                    .map(|c| {
+                        let mut v = json!({ "id": c.id, "titulo": c.titulo, "tipo": c.tipo, "proyecto": c.proyecto, "creado": c.creado, "caduca": c.se_va(), "abierto": c.abierto });
+                        // Un vídeo, con la dirección por la que lo pide su `<video>`.
+                        if c.tipo == crate::compartidos::Tipo::Video {
+                            v["ver"] = json!(format!("/api/compartido/video?id={}&pase={}", c.id, pase_de_video(&yo, &c.id)));
+                        }
+                        v
+                    })
                     .collect();
                 Respuesta::json(200, json!({ "compartidos": lista }))
             }
@@ -1775,13 +1837,13 @@ pub fn atender(
             };
             let nueva = p.consulta.get("nueva").is_some_and(|v| v == "1");
             match crate::compartidos::contenido(&dir, &c, &casa.raices_compartibles(), nueva, ahora, &|puerto, camino| casa.capturar_web(puerto, camino)) {
-                Ok((tipo, cuerpo)) => Respuesta { estado: 200, tipo, cuerpo },
+                Ok((tipo, cuerpo)) => Respuesta { estado: 200, tipo, cuerpo, rango: None },
                 Err(e) => Respuesta::error(409, &e),
             }
         }
         (_, "/api/yo" | "/api/lista" | "/api/conversacion" | "/api/enviar" | "/api/mejorar" | "/api/router" | "/api/olvidar" | "/api/programados" | "/api/uso"
             | "/api/compartidos" | "/api/compartido" | "/api/compartido/visto" | "/api/compartidos/quitar" | "/api/compartidos/vaciar" | "/api/vivo/pase"
-            | "/api/cerebro" | "/api/fijo" | "/api/programas" | "/api/pensador" | "/api/programa"
+            | "/api/compartido/video" | "/api/cerebro" | "/api/fijo" | "/api/programas" | "/api/pensador" | "/api/programa"
             | "/api/parar" | "/api/sesion" | "/api/push/clave" | "/api/push/suscribir"
             | "/api/push/olvidar" | "/api/terminales" | "/api/terminal" | "/api/terminal/escribir"
             | "/api/terminal/tecla" | "/api/adjuntar" | "/api/decisiones" | "/api/decision"
@@ -3134,6 +3196,87 @@ mod tests {
         let _ = std::fs::remove_dir_all(&raiz);
     }
 
+    /// Un vídeo de «Para ver». Munir, 2026-12-07, desde el móvil: «arregla lo
+    /// de que no se vea el vídeo en mi móvil de una vez por todas». La lista da
+    /// su dirección con un pase; el `<video>` la pide a trozos, sin clave; y el
+    /// pase no abre otro vídeo, ni vale quitado el vídeo u olvidado el aparato.
+    #[test]
+    fn un_video_se_sirve_a_trozos_con_su_pase() {
+        let (g, clave) = emparejada();
+        let casa = CasaDeMentira { sitio: "-video", ..Default::default() };
+        let nada = |_: &Ajustes| {};
+        let reloj = (Instant::now(), 10);
+        let c = Some(clave.as_str());
+        let dir = casa.compartidos().unwrap();
+        let raiz = dir.parent().unwrap().to_path_buf();
+        let _ = std::fs::remove_dir_all(&raiz);
+        std::fs::create_dir_all(&raiz).unwrap();
+        let datos: Vec<u8> = (0..10_000u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(raiz.join("clip.mp4"), &datos).unwrap();
+        std::fs::write(raiz.join("otro.webm"), b"otro").unwrap();
+        let raices = casa.raices_compartibles();
+        let compartir = |nombre: &str| {
+            let p = crate::compartidos::Pedido { titulo: nombre.into(), ruta: Some(raiz.join(nombre).display().to_string()), ..Default::default() };
+            let c = crate::compartidos::preparar(&p, 10_000, &raices, crate::compartidos::id_nuevo().unwrap()).unwrap();
+            crate::compartidos::guardar(&dir, c, 10_000).unwrap()
+        };
+        let (clip, otro) = (compartir("clip.mp4"), compartir("otro.webm"));
+
+        let lista = cuerpo_de(&atender(&pedir("GET", "/api/compartidos", c, ""), &g, &casa, &nada, reloj));
+        let de_lista = |id: &str| lista["compartidos"].as_array().unwrap().iter().find(|x| x["id"] == json!(id)).cloned().unwrap();
+        assert_eq!(de_lista(&clip.id)["tipo"], "video");
+        let ver = de_lista(&clip.id)["ver"].as_str().unwrap().to_string();
+        assert!(ver.starts_with(&format!("/api/compartido/video?id={}&pase=", clip.id)), "{ver}");
+        let pide = |ruta: &str, rango: Option<&str>| {
+            let mut p = pedir("GET", ruta, None, "");
+            if let Some(r) = rango {
+                p.cabeceras.insert("range".into(), r.into());
+            }
+            atender(&p, &g, &casa, &nada, reloj)
+        };
+        let r = pide(&ver, Some("bytes=1000-1999"));
+        assert_eq!((r.estado, r.tipo, r.rango.as_deref()), (206, "video/mp4", Some("bytes 1000-1999/10000")));
+        assert_eq!(r.cuerpo, datos[1000..2000]);
+        let r = pide(&ver, Some("bytes=0-"));
+        assert_eq!((r.estado, r.rango.as_deref(), r.cuerpo.len()), (206, Some("bytes 0-9999/10000"), 10_000));
+        let r = pide(&ver, None);
+        assert_eq!((r.estado, r.rango.as_deref(), &r.cuerpo), (200, None, &datos));
+        let r = pide(&ver, Some("bytes=10000-"));
+        assert_eq!((r.estado, r.rango.as_deref()), (416, Some("bytes */10000")));
+        // Lo que sale por el socket: el 206 dice qué trozo es y que se pueden pedir más.
+        let mut crudo = Vec::new();
+        escribir(&mut crudo, &pide(&ver, Some("bytes=1000-1999"))).unwrap();
+        let cabeza = String::from_utf8_lossy(&crudo[..crudo.len() - 1000]).into_owned();
+        for debe in ["HTTP/1.1 206 Partial Content\r\n", "Content-Type: video/mp4\r\n", "Content-Length: 1000\r\n", "Accept-Ranges: bytes\r\n", "Content-Range: bytes 1000-1999/10000\r\n"] {
+            assert!(cabeza.contains(debe), "falta {debe:?} en {cabeza}");
+        }
+
+        // Sin pase, con uno inventado, o con el de otro vídeo: nada. Y la clave
+        // sola tampoco abre esta dirección.
+        let pase = ver.rsplit_once("pase=").unwrap().1.to_string();
+        for malo in [
+            format!("/api/compartido/video?id={}", clip.id),
+            format!("/api/compartido/video?id={}&pase={}", clip.id, "0".repeat(32)),
+            format!("/api/compartido/video?id={}&pase={pase}", otro.id),
+        ] {
+            assert_eq!(pide(&malo, Some("bytes=0-")).estado, 401, "{malo}");
+        }
+        assert_eq!(atender(&pedir("GET", &format!("/api/compartido/video?id={}", clip.id), c, ""), &g, &casa, &nada, reloj).estado, 401);
+        assert_eq!(atender(&pedir("POST", &ver, c, ""), &g, &casa, &nada, reloj).estado, 405);
+        assert_eq!(atender(&pedir("GET", &format!("/api/compartido?id={}", clip.id), c, ""), &g, &casa, &nada, reloj).estado, 409, "entero, por la API de la clave, no");
+        // Quitado de «Para ver», su pase ya no lleva a nada.
+        let quita = atender(&pedir("POST", "/api/compartidos/quitar", c, &json!({ "id": clip.id }).to_string()), &g, &casa, &nada, reloj);
+        assert_eq!(quita.estado, 200);
+        assert_eq!(pide(&ver, Some("bytes=0-")).estado, 404);
+        // Olvidado el aparato, su pase tampoco.
+        let ver_otro = de_lista(&otro.id)["ver"].as_str().unwrap().to_string();
+        let r = pide(&ver_otro, Some("bytes=0-"));
+        assert_eq!((r.estado, r.tipo, r.cuerpo.as_slice()), (206, "video/webm", b"otro".as_slice()));
+        g.lock().unwrap().ajustes.dispositivos.clear();
+        assert_eq!(pide(&ver_otro, Some("bytes=0-")).estado, 401);
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
     /// «Para ver» se limpia (Munir, 2026-11-14): lo abierto a pantalla entera
     /// se va a la hora, y desde el móvil se quita uno o se vacía todo. Sin
     /// clave, nada de eso.
@@ -4002,6 +4145,9 @@ mod tests {
         // que con DENY lo bloquearía también ahí.
         assert!(pagina.contains(&format!("frame-ancestors 'self' {PANEL_DE_MUNIR};")));
         assert!(!pagina.contains("X-Frame-Options"));
+        // Un vídeo: el de «Para ver» (por su dirección), y el `data:` o `blob:`
+        // de una página compartida, que con `srcdoc` hereda esta política.
+        assert!(pagina.contains("media-src 'self' data: blob:;"), "sin media-src, el <video> cae en default-src 'self'");
         let lista = pide(format!(
             "GET /api/lista HTTP/1.1\r\nHost: 127.0.0.1:{puerto}\r\nAuthorization: Bearer {clave}\r\n\r\n"
         ));

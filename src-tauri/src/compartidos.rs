@@ -57,6 +57,12 @@ fn cerrojo() -> std::sync::MutexGuard<'static, ()> {
 }
 /// Lo que pesa como mucho un archivo compartido.
 pub const TOPE_BYTES: u64 = 25 * 1024 * 1024;
+/// Un vídeo puede pesar más: viaja a trozos, nunca entero en la memoria.
+pub const TOPE_BYTES_VIDEO: u64 = 200 * 1024 * 1024;
+/// Lo que se manda como mucho por cada rango que pide el navegador. Un
+/// `bytes=0-` de un vídeo grande se contesta con su primer trozo, y el
+/// navegador pide el siguiente cuando le hace falta.
+pub const TROZO_VIDEO: u64 = 4 * 1024 * 1024;
 const TOPE_TITULO: usize = 200;
 /// Una captura se repite como mucho cada tanto: la lista y la vista la piden a la vez.
 const CAPTURA_VALE_MS: u64 = 60_000;
@@ -96,6 +102,10 @@ pub enum Tipo {
     Imagen,
     Pagina,
     Web,
+    /// Un mp4 o un webm. Munir, 2026-12-07, desde el móvil: «arregla lo de que
+    /// no se vea el vídeo en mi móvil de una vez por todas». Se sirve a trozos
+    /// (`video`), porque Chrome en Android pide rangos para buscar dentro.
+    Video,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -165,7 +175,16 @@ fn tipo_por_extension(p: &Path) -> Option<Tipo> {
     match p.extension()?.to_str()?.to_ascii_lowercase().as_str() {
         "png" | "jpg" | "jpeg" | "gif" | "webp" => Some(Tipo::Imagen),
         "html" | "htm" => Some(Tipo::Pagina),
+        "mp4" | "webm" => Some(Tipo::Video),
         _ => None,
+    }
+}
+
+/// El tipo de contenido de un vídeo compartido, por su extensión.
+fn mime_de_video(p: &Path) -> &'static str {
+    match p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+        Some("webm") => "video/webm",
+        _ => "video/mp4",
     }
 }
 
@@ -192,9 +211,10 @@ fn prohibido_en(p: &Path) -> Option<String> {
 pub fn archivo_valido(ruta: &str, raices: &[PathBuf]) -> Result<(PathBuf, Tipo), String> {
     let (real, meta) = ruta_valida(ruta, raices)?;
     let tipo = tipo_por_extension(&real)
-        .ok_or("Solo se comparte una imagen (png, jpg, gif, webp) o una página HTML de un solo archivo.")?;
-    if meta.len() > TOPE_BYTES {
-        return Err(format!("Pesa demasiado: como mucho {} MB.", TOPE_BYTES / 1024 / 1024));
+        .ok_or("Solo se comparte una imagen (png, jpg, gif, webp), un vídeo (mp4, webm) o una página HTML de un solo archivo.")?;
+    let tope = if tipo == Tipo::Video { TOPE_BYTES_VIDEO } else { TOPE_BYTES };
+    if meta.len() > tope {
+        return Err(format!("Pesa demasiado: como mucho {} MB.", tope / 1024 / 1024));
     }
     Ok((real, tipo))
 }
@@ -433,6 +453,9 @@ pub fn contenido(
             // y abierta sola en el navegador no se ejecutaría como página.
             Ok((if tipo == Tipo::Imagen { mime_de_imagen(&real) } else { "text/plain; charset=utf-8" }, bytes))
         }
+        // Un vídeo no viaja entero ni con la clave en la cabecera: el `<video>`
+        // lo pide por su dirección y a trozos (`video`).
+        Tipo::Video => Err("Un vídeo se pide por /api/compartido/video, a trozos.".into()),
         Tipo::Web => {
             let destino = captura_de(dir, &c.id).ok_or("Ese id no es de este almacén.")?;
             let reciente = std::fs::metadata(&destino)
@@ -449,6 +472,94 @@ pub fn contenido(
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             let _ = std::fs::write(&destino, &png);
             Ok(("image/png", png))
+        }
+    }
+}
+
+/// Qué parte de un vídeo de `total` bytes se manda, según la cabecera `Range`.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Tramo {
+    /// Sin `Range`, o con uno que no se entiende (varios rangos, otra unidad):
+    /// entero, con un 200, como deja RFC 9110.
+    Entero,
+    /// Del byte `.0` al `.1`, los dos dentro: un 206.
+    Parte(u64, u64),
+    /// Empieza pasado el final: un 416.
+    Fuera,
+}
+
+/// `bytes=a-b`, `bytes=a-` y `bytes=-n` (los últimos `n`). Cada parte, como
+/// mucho de `TROZO_VIDEO`: el navegador mira `Content-Range` y pide lo que falta.
+pub fn tramo(range: Option<&str>, total: u64) -> Tramo {
+    let Some((unidad, pedido)) = range.and_then(|r| r.trim().split_once('=')) else {
+        return Tramo::Entero;
+    };
+    if !unidad.trim().eq_ignore_ascii_case("bytes") || pedido.contains(',') {
+        return Tramo::Entero;
+    }
+    let Some((a, b)) = pedido.trim().split_once('-') else {
+        return Tramo::Entero;
+    };
+    let cifra = |s: &str| if !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()) { s.parse::<u64>().ok() } else { None };
+    let (desde, hasta) = match (cifra(a.trim()), cifra(b.trim()), a.trim().is_empty(), b.trim().is_empty()) {
+        // Los últimos `n` bytes.
+        (None, Some(n), true, false) => {
+            if n == 0 || total == 0 {
+                return Tramo::Fuera;
+            }
+            (total.saturating_sub(n), total - 1)
+        }
+        (Some(desde), None, false, true) => (desde, u64::MAX),
+        (Some(desde), Some(hasta), false, false) if hasta >= desde => (desde, hasta),
+        _ => return Tramo::Entero,
+    };
+    if desde >= total {
+        return Tramo::Fuera;
+    }
+    Tramo::Parte(desde, hasta.min(total - 1).min(desde + TROZO_VIDEO - 1))
+}
+
+/// Lo que se manda de un vídeo compartido.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Video {
+    Entero { tipo: &'static str, bytes: Vec<u8> },
+    Parte { tipo: &'static str, desde: u64, total: u64, bytes: Vec<u8> },
+    Fuera { total: u64 },
+}
+
+/// Un vídeo compartido, entero o el trozo que pide `range`. El archivo se
+/// vuelve a comprobar ahora, como en `contenido`, y del disco se lee solo el trozo.
+pub fn video(c: &Compartido, raices: &[PathBuf], range: Option<&str>) -> Result<Video, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    if c.tipo != Tipo::Video {
+        return Err("Eso no es un vídeo.".into());
+    }
+    let (real, tipo) = archivo_valido(c.ruta.as_deref().unwrap_or(""), raices)?;
+    if tipo != Tipo::Video {
+        return Err("Ese archivo ya no es lo que se compartió.".into());
+    }
+    let mut f = std::fs::File::open(&real).map_err(|e| e.to_string())?;
+    let total = f.metadata().map_err(|e| e.to_string())?.len();
+    let tipo = mime_de_video(&real);
+    match tramo(range, total) {
+        Tramo::Fuera => Ok(Video::Fuera { total }),
+        // Entero solo si cabe en un trozo: sin `Range` (o con uno de varios
+        // tramos), un vídeo de 200 MB acababa entero en la memoria, y con 32
+        // conexiones a la vez, 6,4 GB (revisión aparte, 2026-12-07). El
+        // `<video>` siempre pide con `Range`; lo que no, se queda fuera.
+        Tramo::Entero if total > TROZO_VIDEO => {
+            Err("Este vídeo pesa más de 4 MB y se pide a trozos (con la cabecera Range), como lo pide el reproductor.".into())
+        }
+        Tramo::Entero => {
+            let mut bytes = Vec::new();
+            f.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+            Ok(Video::Entero { tipo, bytes })
+        }
+        Tramo::Parte(desde, hasta) => {
+            let mut bytes = vec![0; usize::try_from(hasta - desde + 1).map_err(|e| e.to_string())?];
+            f.seek(SeekFrom::Start(desde)).map_err(|e| e.to_string())?;
+            f.read_exact(&mut bytes).map_err(|e| e.to_string())?;
+            Ok(Video::Parte { tipo, desde, total, bytes })
         }
     }
 }
@@ -560,6 +671,88 @@ mod tests {
 
     fn pedido_de(ruta: &Path) -> Pedido {
         Pedido { titulo: "La tarjeta".into(), ruta: Some(ruta.display().to_string()), ..Default::default() }
+    }
+
+    /// Un mp4 o un webm se comparten como vídeo, con su propio tope; otro
+    /// formato de vídeo, no. Y nunca viajan enteros por `contenido`.
+    #[test]
+    fn un_video_se_comparte_con_su_tope_y_no_viaja_entero() {
+        let raiz = sitio("video");
+        let raices = vec![raiz.clone()];
+        let pesa = |nombre: &str, bytes: u64| {
+            let f = std::fs::File::create(raiz.join(nombre)).unwrap();
+            f.set_len(bytes).unwrap();
+            raiz.join(nombre)
+        };
+        let mp4 = pesa("prueba.mp4", 30 * 1024 * 1024);
+        let webm = pesa("prueba.WEBM", 1000);
+        let c = preparar(&pedido_de(&mp4), 1000, &raices, "a".repeat(32)).unwrap();
+        assert_eq!(c.tipo, Tipo::Video, "30 MB de vídeo caben: el tope de 25 es el de las imágenes");
+        assert_eq!(preparar(&pedido_de(&webm), 1, &raices, "b".repeat(32)).unwrap().tipo, Tipo::Video);
+        let error = |p: &Path| preparar(&pedido_de(p), 1, &raices, "c".repeat(32)).unwrap_err();
+        assert!(error(&pesa("grande.mp4", TOPE_BYTES_VIDEO + 1)).contains("como mucho 200 MB"));
+        assert!(error(&pesa("grande.png", TOPE_BYTES + 1)).contains("como mucho 25 MB"));
+        assert!(error(&pesa("clip.mov", 1000)).contains("un vídeo (mp4, webm)"));
+        let e = contenido(&raiz, &c, &raices, false, 1, &|_, _| Ok(vec![])).unwrap_err();
+        assert!(e.contains("a trozos"), "{e}");
+        let _ = std::fs::remove_dir_all(&raiz);
+    }
+
+    /// Lo que Chrome en Android pide al buscar dentro de un vídeo, y lo raro.
+    #[test]
+    fn el_rango_de_un_video_sale_de_su_cabecera() {
+        let t = 10_000;
+        assert_eq!(tramo(None, t), Tramo::Entero);
+        assert_eq!(tramo(Some("bytes=0-"), t), Tramo::Parte(0, t - 1));
+        assert_eq!(tramo(Some("bytes=100-199"), t), Tramo::Parte(100, 199));
+        assert_eq!(tramo(Some(" Bytes = 9000 - "), t), Tramo::Parte(9000, t - 1));
+        assert_eq!(tramo(Some("bytes=9990-20000"), t), Tramo::Parte(9990, t - 1), "pasado el final, hasta el final");
+        assert_eq!(tramo(Some("bytes=-500"), t), Tramo::Parte(9500, t - 1));
+        assert_eq!(tramo(Some("bytes=-50000"), t), Tramo::Parte(0, t - 1));
+        assert_eq!(tramo(Some("bytes=10000-"), t), Tramo::Fuera);
+        assert_eq!(tramo(Some("bytes=-0"), t), Tramo::Fuera);
+        assert_eq!(tramo(Some("bytes=0-"), 0), Tramo::Fuera);
+        for raro in ["bytes=0-1,5-6", "items=0-1", "bytes=5-1", "bytes=-", "bytes=a-b", "bytes", "bytes=1-2-3", "bytes=99999999999999999999-"] {
+            assert_eq!(tramo(Some(raro), t), Tramo::Entero, "{raro}");
+        }
+        // Un trozo nunca pasa de `TROZO_VIDEO`, pida lo que pida.
+        let grande = 50 * TROZO_VIDEO;
+        assert_eq!(tramo(Some("bytes=0-"), grande), Tramo::Parte(0, TROZO_VIDEO - 1));
+        assert_eq!(tramo(Some(&format!("bytes={}-", grande - 10)), grande), Tramo::Parte(grande - 10, grande - 1));
+        assert_eq!(tramo(Some("bytes=-1"), grande), Tramo::Parte(grande - 1, grande - 1));
+    }
+
+    /// Del disco sale justo el trozo pedido, comprobado otra vez al servirlo.
+    #[test]
+    fn un_video_se_lee_a_trozos_del_disco() {
+        let raiz = sitio("trozos");
+        let raices = vec![raiz.clone()];
+        let datos: Vec<u8> = (0..5000u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(raiz.join("clip.webm"), &datos).unwrap();
+        let c = preparar(&pedido_de(&raiz.join("clip.webm")), 1, &raices, "d".repeat(32)).unwrap();
+        assert_eq!(
+            video(&c, &raices, Some("bytes=1000-1999")).unwrap(),
+            Video::Parte { tipo: "video/webm", desde: 1000, total: 5000, bytes: datos[1000..2000].to_vec() }
+        );
+        assert_eq!(video(&c, &raices, None).unwrap(), Video::Entero { tipo: "video/webm", bytes: datos.clone() });
+        assert_eq!(video(&c, &raices, Some("bytes=5000-")).unwrap(), Video::Fuera { total: 5000 });
+        // Uno que no cabe en un trozo nunca se lee entero: sin `Range`, o con
+        // varios tramos, se niega; con `Range`, sale su trozo.
+        let grande = vec![7u8; (TROZO_VIDEO + 1) as usize];
+        std::fs::write(raiz.join("grande.webm"), &grande).unwrap();
+        let g = preparar(&pedido_de(&raiz.join("grande.webm")), 1, &raices, "e".repeat(32)).unwrap();
+        assert!(video(&g, &raices, None).unwrap_err().contains("se pide a trozos"));
+        assert!(video(&g, &raices, Some("bytes=0-1,5-6")).unwrap_err().contains("se pide a trozos"));
+        assert!(matches!(video(&g, &raices, Some("bytes=0-")).unwrap(), Video::Parte { desde: 0, ref bytes, .. } if bytes.len() as u64 == TROZO_VIDEO));
+        std::fs::remove_file(raiz.join("grande.webm")).unwrap();
+        // Si el archivo se cambia por otra cosa con el mismo nombre que ya no está
+        // en sus carpetas, o desaparece, no se sirve.
+        assert!(video(&c, &[], Some("bytes=0-")).unwrap_err().contains("Solo se comparte lo que está en"));
+        std::fs::remove_file(raiz.join("clip.webm")).unwrap();
+        assert!(video(&c, &raices, Some("bytes=0-")).unwrap_err().contains("No encuentro"));
+        let imagen = Compartido { tipo: Tipo::Imagen, ..c };
+        assert_eq!(video(&imagen, &raices, None).unwrap_err(), "Eso no es un vídeo.");
+        let _ = std::fs::remove_dir_all(&raiz);
     }
 
     /// Lo que Munir dejó escrito como «no opinable»: solo lo de las carpetas de

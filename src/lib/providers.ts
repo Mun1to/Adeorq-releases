@@ -202,6 +202,22 @@ export interface Provider {
   modelos?: Partial<Record<"haiku" | "sonnet" | "opus", string>>;
   /** La bandera del esfuerzo; si acaba en `=` va pegada al valor. */
   banderaEsfuerzo?: string;
+  /**
+   * La línea con que nace cuando la abre un agente (`desatendida` en
+   * `arranque.ts`), en vez de `arranque`: con su JUEZ de permisos, lo que Claude
+   * hace con su modo auto, para que no pare a preguntar cada comando. Un juez
+   * revisa cada permiso en vez de darlos todos; el permiso total solo donde el
+   * CLI no tiene juez en su sesión interactiva y Munir lo pidió con esas
+   * palabras (Copilot, ver su fila). Es la línea entera y no
+   * una bandera de más porque el juez de Codex trae su propio sandbox y no
+   * admite `--sandbox` al lado (lo dice al arrancar; con `--version` detrás, no).
+   * Munir, 2026-11-30, con dos Codex parados en su menú de permisos: «quiero
+   * que se acepte todo automáticamente menos cosas de diseño».
+   */
+  arranqueDesatendido?: string;
+  /** Variables de más para esa misma terminal, cuando lo que la para no se
+   *  quita con una bandera (la pregunta de confiar en la carpeta de Copilot). */
+  entornoDesatendido?: Record<string, string>;
   /** Cómo se retoma una sesión por su id: `{id}` se sustituye. */
   retomar?: string;
   /** La bandera con la que admite un id de sesión al nacer, como el
@@ -329,6 +345,11 @@ export const PROVIDERS: Provider[] = [
     cmd: "pnpm add -g @openai/codex",
     oficial: "https://github.com/openai/codex",
     arranque: "codex --sandbox workspace-write",
+    // 0.165.0: «Route approval requests through automatic review using the
+    // workspace-write sandbox». Ya lleva ese sandbox: con `--sandbox` al lado no
+    // arranca («cannot be used with '--approve-for-me'»). Probado de verdad el
+    // 2026-12-05 (`scripts/laboratorio/juez-de-permisos.mjs codex`).
+    arranqueDesatendido: "codex --approve-for-me",
     // Verificado el 2026-10-06 con `codex --help` (0.147.0) y su código
     // (`codex-rs/tui/src/cli.rs`): el encargo va como argumento suelto
     // («Optional user prompt to start the session»), el modelo con `-m`, el
@@ -423,6 +444,25 @@ export const PROVIDERS: Provider[] = [
     banderaEncargo: "-i",
     banderaEsfuerzo: "--reasoning-effort",
     banderaSesionNueva: "--session-id",
+    // Sin juez posible: su `--assisted-approval` no arranca en sesión interactiva
+    // («only supported in non-interactive prompt mode», medido el 2026-12-05 con
+    // la 1.0.117), y su propia ayuda dice para esto «Use --allow-all or
+    // --allow-tool rules for unattended work» (`copilot help permissions`). Es
+    // permiso total, y lo da Munir, no nosotros: «quiero que se acepte todo
+    // automáticamente» (30-nov), tras ver que `/allow-all` tecleado no bastaba.
+    // Es `--allow-all-tools --allow-all-paths --allow-all-urls`: tampoco
+    // pregunta por rutas de fuera de la carpeta ni por un `git push`. Solo
+    // frenan las reglas de deny, que ganan a cualquier allow.
+    arranqueDesatendido: "copilot --allow-all",
+    // Y sin pararse en «Do you trust the files in this folder?», que en su
+    // `config.json` solo tiene Orquio\web: «Setting it to exactly "true"
+    // additionally trusts the working directory without prompting» (`copilot
+    // help environment`). Su lista no se toca a mano: la guarda con candado.
+    // OJO: la variable va al entorno de la consola, no solo al de Copilot, así
+    // que sigue puesta cuando Copilot sale: un `copilot` tecleado después en
+    // esa misma terminal nace con permiso total (revisión aparte, 2026-12-07;
+    // encargo en el BUZON.md).
+    entornoDesatendido: { COPILOT_ALLOW_ALL: "true" },
     retomable: true,
     retomar: "copilot --session-id {id}",
   },

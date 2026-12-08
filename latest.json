@@ -1,11 +1,11 @@
 {
-  "version": "0.9.278",
-  "notes": "Buscador en el panel de Archivos. En que se fue se ordena por lo ultimo que gasto. El video de fondo dice por que esta quieto en modo rendimiento.",
-  "pub_date": "2026-12-08T02:33:13Z",
+  "version": "0.9.279",
+  "notes": "La pestana Uso vuelve a bajar con la rueda",
+  "pub_date": "2026-12-08T19:29:49Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzhuN1RCQnZmd1QwNXVvN3JtS0VVMUxVVmx4dGczcFl1M252VjRNN0g5UE52QnlBcGdLMERPRVRidU43NVp5Vld6bm4xcHZ5Mk42UkkxNDNiakNWV1E4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Njk3MTg0CWZpbGU6QWRlb3JxXzAuOS4yNzhfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yNzgKak4yUHBVQzM2NytsejdJTWgxNEJWWk5IRFNwYXhVZ0RSUTJzVDhlOGxJazZhTFhTZC9Ud3VpaEZ5UmExWGFCZjE3b0RJRmFvaVJsVmY3N2NtYWJFQ1E9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.278/Adeorq_0.9.278_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzA4dEdFbzErcGx2R1hKUGcwV1dYSG8rNTlMT0ZqaXdVcVByV2F2b0F6U3lxTlJXcEZmK1BkNUtmU05TRUlCYTNGM1QrdDhvNlJ0TmMyblJ4cE5PZHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzU4MDk5CWZpbGU6QWRlb3JxXzAuOS4yNzlfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yNzkKd2lreEtEblRmRmZzRlp4bkROSnlKVHd0WFY0a1NUYmRUalE0L2pHQ3VocjhKeU9CWE9mS3ZUbWkvRXFYdnhrN2xaY0NFd01jMXQ3UDVHUkNWMWdVQ3c9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.279/Adeorq_0.9.279_x64-setup.exe"
     }
   }
 }

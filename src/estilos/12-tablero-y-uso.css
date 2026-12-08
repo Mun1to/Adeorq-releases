@@ -876,10 +876,23 @@
 /* El Uso en su propia pestaña (2026-10-17, «A1»): una batería por cuenta,
    como las del Uso del móvil. Va sobre la superficie de la barra, que ya trae
    el cristal: aquí solo un fondo oscuro que se lee encima de cualquier foto. */
+/* Rueda sola: el cuerpo del panel corta lo que sobra (`06-barra-derecha.css`),
+   y desde «En qué se fue» bajo cada batería el Uso no cabe (Munir, 2026-12-08:
+   «no puedo scrolear ni mover esto»). Ocupa el ancho entero del cuerpo, con su
+   relleno dentro, para que la barra de scroll vaya al borde y el halo de cada
+   batería no se corte a los lados. */
 .uso {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -12px -10px;
+  padding: 0 12px 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.uso > * {
+  flex: none;
 }
 
 .uso-vacio {

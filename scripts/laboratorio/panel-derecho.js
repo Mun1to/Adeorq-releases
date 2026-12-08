@@ -63,6 +63,16 @@ async (page) => {
           }));
           return { cubos, sesiones: cubos.map((c) => ({ cli: "claude", desde: c.hora, hasta: c.hora, cuenta: "claude|" })), archivos: 7 };
         }
+        // «En qué se fue» bajo cada batería: cinco conversaciones por cuenta, como
+        // las devuelve `uso_historia.rs`. Con ellas el Uso ya no cabe en el panel.
+        case "uso_conversaciones":
+          return [900, 700, 500, 300, 100].map((n, i) => ({
+            id: `c${i}`, cli: "claude", cuenta: "claude|", proyecto: "C:\\proyectos\\Adeorq", titulo: `Conversación ${i + 1}`,
+            clase: "propia", abiertaPor: "", nombre: "", desde: new Date(Date.now() - 86_400_000).toISOString().slice(0, 13),
+            hasta: new Date(Date.now() - i * 600_000).toISOString().slice(0, 13), ultima: new Date(Date.now() - i * 600_000).toISOString(),
+            gastos: [{ modelo: "claude-opus-5-5", subagentes: false, entrada: n * 1_000_000, salida: 0, cacheLeida: 0, cacheEscrita: 0, respuestas: 3 }],
+          }));
+        case "cuota_historia": return [];
         case "list_skills":
           return [
             { name: "review-pr", description: "Revisa el PR abierto y deja un comentario en cada archivo que cambió", invocation: "/review-pr", folder: "review-pr", origen: "tuya", veces: 0 },
@@ -98,10 +108,14 @@ async (page) => {
     const l = document.querySelector(".lateral");
     return [...l.querySelectorAll("*")].filter((el) => el.getBoundingClientRect().right > l.getBoundingClientRect().right + 1).map((el) => el.className).slice(0, 5);
   });
+  // Uso, Skills, Archivos y la web, contados desde el final: en la Cabina va
+  // Adeo delante y en otras vistas no.
+  const cara = (i) => page.locator("nav.franja .franja-btn").nth(i - 4);
 
   // 1. La franja.
   pasos.franja = await page.$$eval("nav.franja .franja-btn", (b) => b.map((x) => x.getAttribute("data-tip")));
-  debe(JSON.stringify(pasos.franja) === JSON.stringify(["Ocultar panel", "Skills", "Archivos", "Navegador"]),`la franja: Uso (abierta), Skills, Archivos y la web (${JSON.stringify(pasos.franja)})`);
+  // En la Cabina va Adeo delante (desde 4373a862): lo de detrás no cambia.
+  debe(JSON.stringify(pasos.franja.slice(-4)) === JSON.stringify(["Ocultar panel", "Skills", "Archivos", "Navegador"]),`la franja: Uso (abierta), Skills, Archivos y la web (${JSON.stringify(pasos.franja)})`);
   pasos.titulo = await page.textContent(".lateral-title");
   // El borde encendido y las cajas con halo (Munir, 2026-10-18, «2 y 3»), con
   // la barra por encima de la terminal enfocada (z 2) para que el halo se vea.
@@ -142,9 +156,26 @@ async (page) => {
   pasos.seSaleUso = await seSale();
   debe(!pasos.seSaleUso.length, `nada se sale en el Uso (${pasos.seSaleUso})`);
   await foto("uso");
+  // Con «En qué se fue» bajo cada batería, el Uso es más alto que el panel y el
+  // cuerpo corta lo que sobra: tiene que bajarse con la rueda hasta lo último
+  // (Munir, 2026-12-08, con la captura: «no puedo scrolear ni mover esto»).
+  await page.locator(".lateral .gasto-resumen").first().waitFor({ timeout: 10000 });
+  const uso = page.locator(".lateral .uso");
+  await uso.hover();
+  await page.mouse.wheel(0, 5000);
+  await page.waitForTimeout(300);
+  pasos.scrollUso = await page.evaluate(() => {
+    const caja = document.querySelector(".lateral .uso");
+    const cuerpo = document.querySelector(".lateral-cuerpo").getBoundingClientRect();
+    const ultimo = caja.lastElementChild.getBoundingClientRect();
+    return { alto: caja.scrollHeight, visto: caja.clientHeight, bajado: caja.scrollTop, ultimoDentro: ultimo.bottom <= cuerpo.bottom + 1 };
+  });
+  const s = pasos.scrollUso;
+  debe(s.alto > s.visto && s.bajado > 0 && s.ultimoDentro, `el Uso se baja con la rueda hasta lo último (${JSON.stringify(s)})`);
+  await foto("uso-abajo");
 
   // 3. Skills: sin el Uso, con lo que hace cada una.
-  await page.locator("nav.franja .franja-btn").nth(1).click();
+  await cara(1).click();
   await page.locator(".lateral .skill").first().waitFor({ timeout: 5000 });
   pasos.skills = await page.$$eval(".lateral .skill", (s) => s.map((x) => `${x.querySelector(".skill-name").textContent}|${x.querySelector(".skill-desc")?.textContent ?? ""}`));
   pasos.usoEnSkills = await page.locator(".lateral .bat, .lateral .uso").count();
@@ -168,7 +199,7 @@ async (page) => {
     encendidas: document.querySelectorAll('nav.franja .franja-btn[data-on="true"]').length,
   }));
   debe(pasos.vieja.abiertas === 0 && pasos.vieja.encendidas === 0, `la cara «actividad» guardada cae en ninguna (${JSON.stringify(pasos.vieja)})`);
-  await page.locator("nav.franja .franja-btn").nth(2).click();
+  await cara(2).click();
   await page.locator(".lateral").first().waitFor({ timeout: 5000 });
   pasos.trasClic = await page.evaluate(() => ({
     titulo: document.querySelector(".lateral-title")?.textContent?.trim(),

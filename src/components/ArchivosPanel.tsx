@@ -54,6 +54,7 @@ import { writePty } from "../lib/pty";
 import { cambiadosPorCarpeta, lineasDe, marcaDeCarpeta, resumenDe } from "../lib/tocados";
 import { tipoDeArchivo } from "../lib/tipoArchivo";
 import { ETIQUETA, Lineas, PieCommit, TarjetaAgente } from "./ArchivosAgente";
+import BuscadorArchivos from "./BuscadorArchivos";
 import IconoArchivo from "./IconoArchivo";
 import { ChevronIcon, DuplicarIcon, ExternalIcon, FolderIcon, PencilIcon, PlusIcon, TrashIcon } from "./Icons";
 import { kindDeComando } from "./KindIcon";
@@ -252,6 +253,10 @@ export default function ArchivosPanel({ raiz, onAbrir, abierto, sesion }: Props)
     }
   }, []);
 
+  /** Si hay algo escrito en el buscador (`BuscadorArchivos.tsx`): mientras, el árbol se tapa.
+      Lo escrito vive allí, para que cada letra no vuelva a pintar el árbol. */
+  const [buscando, setBuscando] = useState(false);
+
   // Al cambiar de proyecto se empieza de cero: las carpetas abiertas del
   // anterior no existen en este, y arrastrarlas dejaría filas fantasma.
   useEffect(() => {
@@ -400,8 +405,10 @@ export default function ArchivosPanel({ raiz, onAbrir, abierto, sesion }: Props)
   );
 
   /** El clic derecho de una fila (o de la raíz, sin fila): copiar su ruta, que
-      es lo que se le pega a un agente, y enseñarla en el explorador. */
-  const menuDe = (ruta: string, f?: Fila, borrado = false): MenuItem[] => {
+      es lo que se le pega a un agente, y enseñarla en el explorador. Desde el
+      buscador (`soloVer`), sin renombrar ni tirar: eso se hace en el árbol,
+      donde se ve el campo y la carpeta, y el árbol está plegado mientras buscas. */
+  const menuDe = (ruta: string, f?: Fila, borrado = false, soloVer = false): MenuItem[] => {
     const copiar = (texto: string) => void navigator.clipboard.writeText(texto).catch(() => {});
     const relativa = rutaCorta(ruta, raiz).replace(/\\/g, "/");
     const esCarpeta = !f || f.carpeta;
@@ -424,7 +431,7 @@ export default function ArchivosPanel({ raiz, onAbrir, abierto, sesion }: Props)
             { label: t("Enseñar en el explorador"), icon: <FolderIcon size={15} />, onClick: () => void revealItemInDir(ruta).catch(() => {}) },
           ]),
       // La raíz no se renombra ni se tira desde aquí: es el proyecto entero.
-      ...(f && !borrado
+      ...(f && !borrado && !soloVer
         ? [
             { label: t("Renombrar…"), icon: <PencilIcon size={15} />, onClick: () => void empezar({ que: "renombrar", ruta, nombre: f.nombre }) },
             { label: t("Mandar a la papelera"), icon: <TrashIcon size={15} />, danger: true, onClick: () => void tirar(ruta) },
@@ -447,141 +454,161 @@ export default function ArchivosPanel({ raiz, onAbrir, abierto, sesion }: Props)
         {nombreDeRuta(raiz)}
       </div>
 
-      <TarjetaAgente resumen={resumen} git={git} quien={quien} raiz={raiz} nota={nota} conLeyenda={!!formato} onAbrir={onAbrir} />
+      {/* Con la raíz de clave: lo buscado era de ese proyecto. Lo encontrado se
+          abre, se arrastra y se pulsa con el botón derecho como su fila del árbol. */}
+      <BuscadorArchivos
+        key={raiz}
+        raiz={raiz}
+        abierto={abierto}
+        onAbrir={onAbrir}
+        estados={estados}
+        letras={letras}
+        onMenu={(e, ruta) =>
+          showMenu(e, menuDe(ruta, { nombre: nombreDeRuta(ruta), ruta, carpeta: false, peso: 0, cuando: 0, hondo: 0, desplegada: false }, false, true))
+        }
+        onArrastrar={(e, ruta) => vigilarArrastre(e, (panel, destino) => soltarRutaEn(panel, destino, ruta))}
+        onBuscando={setBuscando}
+      />
 
-      {ESTADOS.some((e) => cuenta[e]) && (
-        <div className="arch-cuentas">
-          {ESTADOS.filter((e) => cuenta[e]).map((e) => (
-            <span key={e} className="arch-cuenta" data-estado={e} data-tip={t(QUE_ES[e])}>
-              <i className="arch-punto" />
-              {t(CUENTA[e][cuenta[e] === 1 ? 0 : 1], { n: cuenta[e] ?? 0 })}
-            </span>
-          ))}
-        </div>
-      )}
+      {/* Buscando, lo de siempre se pliega sin desmontarse: no repite sus
+          animaciones de entrada ni pierde el scroll. */}
+      <div className="arch-cuerpo" data-buscando={buscando || undefined}>
+        <TarjetaAgente resumen={resumen} git={git} quien={quien} raiz={raiz} nota={nota} conLeyenda={!!formato} onAbrir={onAbrir} />
 
-      <div className="arch-arbol">
-        {edicion && edicion.que !== "renombrar" && edicion.carpeta === raiz && (
-          <FilaDeNombre
-            key="nuevo-en-la-raiz"
-            hondo={0}
-            inicial=""
-            error={errorEdicion}
-            onListo={(n) => void acabar(n)}
-            onCancelar={() => {
+        {ESTADOS.some((e) => cuenta[e]) && (
+          <div className="arch-cuentas">
+            {ESTADOS.filter((e) => cuenta[e]).map((e) => (
+              <span key={e} className="arch-cuenta" data-estado={e} data-tip={t(QUE_ES[e])}>
+                <i className="arch-punto" />
+                {t(CUENTA[e][cuenta[e] === 1 ? 0 : 1], { n: cuenta[e] ?? 0 })}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="arch-arbol">
+          {edicion && edicion.que !== "renombrar" && edicion.carpeta === raiz && (
+            <FilaDeNombre
+              key="nuevo-en-la-raiz"
+              hondo={0}
+              inicial=""
+              error={errorEdicion}
+              onListo={(n) => void acabar(n)}
+              onCancelar={() => {
+                setEdicion(null);
+                setErrorEdicion("");
+              }}
+            />
+          )}
+          {filas.map((f) => {
+            const est = f.carpeta ? estadoDeCarpeta(f.ruta, estados) : (estados.get(clave(f.ruta)) ?? null);
+            const letra = f.carpeta ? undefined : letras.get(clave(f.ruta));
+            // Uno borrado no se puede abrir: ya no está. Se enseña para saber cuál era.
+            const borrado = letra === "D";
+            const tipo = f.carpeta ? undefined : tipoDeArchivo(f.nombre);
+            // Lo del agente: su marca (una carpeta lleva la de lo de dentro), las
+            // líneas que cambia el archivo y cuántos cambiados guarda la carpeta.
+            const marca = f.carpeta ? marcaDeCarpeta(f.ruta, resumen.marcas) : (resumen.marcas.get(clave(f.ruta)) ?? null);
+            const lin = f.carpeta ? undefined : lineas.get(clave(f.ruta));
+            const cambiados = f.carpeta ? (dentro.get(clave(f.ruta)) ?? 0) : 0;
+            // Lo que pasa ahora y el commit se dicen con palabras; ahí las líneas ceden el sitio.
+            const etiqueta = !f.carpeta && (marca === "editando" || marca === "leyendo" || marca === "commit") ? marca : null;
+            // Lo que se dice de la fila, junto: cuando cambia, el nombre se monta de
+            // nuevo (es su `key`) y entra brillando. Sin nada que decir, nada brilla.
+            const cambio = est || letra || lin || marca ? [est ?? "", letra ?? "", lin?.mas ?? "", lin?.menos ?? "", marca ?? ""].join("|") : "";
+            const padre = carpetaDe(f.ruta);
+            const j = hermanos.get(padre) ?? 0;
+            hermanos.set(padre, j + 1);
+            const cancelar = () => {
               setEdicion(null);
               setErrorEdicion("");
-            }}
-          />
-        )}
-        {filas.map((f) => {
-          const est = f.carpeta ? estadoDeCarpeta(f.ruta, estados) : (estados.get(clave(f.ruta)) ?? null);
-          const letra = f.carpeta ? undefined : letras.get(clave(f.ruta));
-          // Uno borrado no se puede abrir: ya no está. Se enseña para saber cuál era.
-          const borrado = letra === "D";
-          const tipo = f.carpeta ? undefined : tipoDeArchivo(f.nombre);
-          // Lo del agente: su marca (una carpeta lleva la de lo de dentro), las
-          // líneas que cambia el archivo y cuántos cambiados guarda la carpeta.
-          const marca = f.carpeta ? marcaDeCarpeta(f.ruta, resumen.marcas) : (resumen.marcas.get(clave(f.ruta)) ?? null);
-          const lin = f.carpeta ? undefined : lineas.get(clave(f.ruta));
-          const cambiados = f.carpeta ? (dentro.get(clave(f.ruta)) ?? 0) : 0;
-          // Lo que pasa ahora y el commit se dicen con palabras; ahí las líneas ceden el sitio.
-          const etiqueta = !f.carpeta && (marca === "editando" || marca === "leyendo" || marca === "commit") ? marca : null;
-          // Lo que se dice de la fila, junto: cuando cambia, el nombre se monta de
-          // nuevo (es su `key`) y entra brillando. Sin nada que decir, nada brilla.
-          const cambio = est || letra || lin || marca ? [est ?? "", letra ?? "", lin?.mas ?? "", lin?.menos ?? "", marca ?? ""].join("|") : "";
-          const padre = carpetaDe(f.ruta);
-          const j = hermanos.get(padre) ?? 0;
-          hermanos.set(padre, j + 1);
-          const cancelar = () => {
-            setEdicion(null);
-            setErrorEdicion("");
-          };
-          // Renombrándose: la fila se vuelve el campo, en su mismo sitio.
-          if (edicion?.que === "renombrar" && edicion.ruta === f.ruta) {
-            return (
-              <FilaDeNombre
+            };
+            // Renombrándose: la fila se vuelve el campo, en su mismo sitio.
+            if (edicion?.que === "renombrar" && edicion.ruta === f.ruta) {
+              return (
+                <FilaDeNombre
+                  key={f.ruta}
+                  hondo={f.hondo}
+                  inicial={edicion.nombre}
+                  error={errorEdicion}
+                  onListo={(n) => void acabar(n)}
+                  onCancelar={cancelar}
+                />
+              );
+            }
+            // Algo nuevo dentro de esta carpeta: el campo va justo debajo, el
+            // primero de sus hijos.
+            const nuevoAqui =
+              edicion && edicion.que !== "renombrar" && edicion.carpeta === f.ruta ? (
+                <FilaDeNombre
+                  key={`nuevo-${f.ruta}`}
+                  hondo={f.hondo + 1}
+                  inicial=""
+                  error={errorEdicion}
+                  onListo={(n) => void acabar(n)}
+                  onCancelar={cancelar}
+                />
+              ) : null;
+            const fila = (
+              <button
                 key={f.ruta}
-                hondo={f.hondo}
-                inicial={edicion.nombre}
-                error={errorEdicion}
-                onListo={(n) => void acabar(n)}
-                onCancelar={cancelar}
-              />
-            );
-          }
-          // Algo nuevo dentro de esta carpeta: el campo va justo debajo, el
-          // primero de sus hijos.
-          const nuevoAqui =
-            edicion && edicion.que !== "renombrar" && edicion.carpeta === f.ruta ? (
-              <FilaDeNombre
-                key={`nuevo-${f.ruta}`}
-                hondo={f.hondo + 1}
-                inicial=""
-                error={errorEdicion}
-                onListo={(n) => void acabar(n)}
-                onCancelar={cancelar}
-              />
-            ) : null;
-          const fila = (
-            <button
-              key={f.ruta}
-              className="arch-fila"
-              data-carpeta={f.carpeta}
-              data-on={abierto === f.ruta}
-              data-estado={est ?? undefined}
-              data-agente={marca ?? undefined}
-              data-borrado={borrado || undefined}
-              data-desplegada={f.carpeta ? f.desplegada : undefined}
-              style={{ paddingLeft: 8 + f.hondo * 13, ["--j" as string]: j }}
-              title={est ? `${f.nombre} · ${t(QUE_ES[est])}` : f.nombre}
-              onClick={() => {
-                // El clic que llega al soltar un arrastre no abre ni despliega nada.
-                if (acabaDeArrastrar() || borrado) return;
-                if (f.carpeta) alternar(f.ruta, f.desplegada);
-                else onAbrir(f.ruta);
-              }}
-              // Se arrastra a una terminal para dejarle su ruta. Uno borrado no:
-              // esa ruta ya no lleva a ningún sitio.
-              onPointerDown={(e) => (borrado ? undefined : vigilarArrastre(e, (panel, destino) => soltarRutaEn(panel, destino, f.ruta)))}
-              onContextMenu={(e) => showMenu(e, menuDe(f.ruta, f, borrado))}
-            >
-              {/* El chevron siempre mira abajo: abierta, la hoja lo gira. */}
-              <span className="arch-ico" data-tipo={tipo}>
-                {tipo ? <IconoArchivo tipo={tipo} /> : <ChevronIcon size={11} />}
-              </span>
-              <span className="arch-nom" key={cambio || "nombre"} data-cambio={cambio || undefined}>
-                {f.nombre}
-              </span>
-              {cambiados > 0 && <span className="arch-dentro">{t(cambiados === 1 ? "{n} cambiado" : "{n} cambiados", { n: cambiados })}</span>}
-              {lin && !etiqueta && <Lineas mas={lin.mas} menos={lin.menos} />}
-              {etiqueta && (
-                <span className="arch-etq" key={etiqueta}>
-                  {t(ETIQUETA[etiqueta])}
+                className="arch-fila"
+                data-carpeta={f.carpeta}
+                data-on={abierto === f.ruta}
+                data-estado={est ?? undefined}
+                data-agente={marca ?? undefined}
+                data-borrado={borrado || undefined}
+                data-desplegada={f.carpeta ? f.desplegada : undefined}
+                style={{ paddingLeft: 8 + f.hondo * 13, ["--j" as string]: j }}
+                title={est ? `${f.nombre} · ${t(QUE_ES[est])}` : f.nombre}
+                onClick={() => {
+                  // El clic que llega al soltar un arrastre no abre ni despliega nada.
+                  if (acabaDeArrastrar() || borrado) return;
+                  if (f.carpeta) alternar(f.ruta, f.desplegada);
+                  else onAbrir(f.ruta);
+                }}
+                // Se arrastra a una terminal para dejarle su ruta. Uno borrado no:
+                // esa ruta ya no lleva a ningún sitio.
+                onPointerDown={(e) => (borrado ? undefined : vigilarArrastre(e, (panel, destino) => soltarRutaEn(panel, destino, f.ruta)))}
+                onContextMenu={(e) => showMenu(e, menuDe(f.ruta, f, borrado))}
+              >
+                {/* El chevron siempre mira abajo: abierta, la hoja lo gira. */}
+                <span className="arch-ico" data-tipo={tipo}>
+                  {tipo ? <IconoArchivo tipo={tipo} /> : <ChevronIcon size={11} />}
                 </span>
-              )}
-              {/* El punto dice lo que pasa AHORA (se escribe, sin guardar); la
-                  letra, lo que git le va a contar al commit. Con letra, el punto
-                  solo se queda si añade algo que la letra no dice. Y si quien
-                  escribe es el agente, ya lo dice su etiqueta. */}
-              {est && (!letra || est === "tocando" || est === "sinGuardar") && etiqueta !== "editando" && <i className="arch-punto" />}
-              {letra && (
-                <b className="arch-letra" data-tip={t(QUE_LETRA[letra])}>
-                  {letra}
-                </b>
-              )}
-            </button>
-          );
-          return nuevoAqui ? [fila, nuevoAqui] : fila;
-        })}
+                <span className="arch-nom" key={cambio || "nombre"} data-cambio={cambio || undefined}>
+                  {f.nombre}
+                </span>
+                {cambiados > 0 && <span className="arch-dentro">{t(cambiados === 1 ? "{n} cambiado" : "{n} cambiados", { n: cambiados })}</span>}
+                {lin && !etiqueta && <Lineas mas={lin.mas} menos={lin.menos} />}
+                {etiqueta && (
+                  <span className="arch-etq" key={etiqueta}>
+                    {t(ETIQUETA[etiqueta])}
+                  </span>
+                )}
+                {/* El punto dice lo que pasa AHORA (se escribe, sin guardar); la
+                    letra, lo que git le va a contar al commit. Con letra, el punto
+                    solo se queda si añade algo que la letra no dice. Y si quien
+                    escribe es el agente, ya lo dice su etiqueta. */}
+                {est && (!letra || est === "tocando" || est === "sinGuardar") && etiqueta !== "editando" && <i className="arch-punto" />}
+                {letra && (
+                  <b className="arch-letra" data-tip={t(QUE_LETRA[letra])}>
+                    {letra}
+                  </b>
+                )}
+              </button>
+            );
+            return nuevoAqui ? [fila, nuevoAqui] : fila;
+          })}
 
-        {!filas.length && !cargando && (
-          <p className="arch-vacio">{t("Esta carpeta está vacía.")}</p>
-        )}
-        <Espera activo={cargando && !filas.length} className="arch-vacio">
-          {t("Leyendo…")}
-        </Espera>
-        {error && <p className="side-error">{error}</p>}
+          {!filas.length && !cargando && (
+            <p className="arch-vacio">{t("Esta carpeta está vacía.")}</p>
+          )}
+          <Espera activo={cargando && !filas.length} className="arch-vacio">
+            {t("Leyendo…")}
+          </Espera>
+          {error && <p className="side-error">{error}</p>}
+        </div>
       </div>
       <PieCommit resumen={resumen} />
     </div>

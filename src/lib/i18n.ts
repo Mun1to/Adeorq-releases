@@ -698,6 +698,11 @@ const EN: Record<string, string> = {
     "{q} does not record which files it touches: only what git says shows up here.",
   "{q} no deja escrito qué archivos lee: aquí salen solo los que edita.":
     "{q} does not record which files it reads: only the ones it edits show up here.",
+  // El buscador de arriba del árbol (`BuscadorArchivos.tsx`).
+  "Buscar un archivo": "Find a file",
+  "Archivos encontrados": "Files found",
+  "Ningún archivo encaja con lo escrito.": "No file matches what you typed.",
+  "No pude leer los archivos de este proyecto.": "I couldn't read this project's files.",
   // El clic derecho de una fila del árbol.
   "Copiar ruta": "Copy path",
   "Copiar ruta relativa": "Copy relative path",
@@ -1169,6 +1174,8 @@ const EN: Record<string, string> = {
   Desenfoque: "Blur",
   "Si cuesta leer las terminales, baja «cuánto se ve» o sube el desenfoque: el texto manda sobre la foto.":
     "If the terminals get hard to read, lower “how much shows” or raise the blur: the text outranks the picture.",
+  "Con el modo rendimiento puesto, el vídeo se queda quieto: moviéndose detrás del cristal gasta casi medio núcleo. Con «Siempre bonita» se mueve, en bucle.":
+    "With performance mode on, the video holds still: moving behind the glass it costs almost half a CPU core. With “Always pretty” it moves, on a loop.",
 
   // Cuando una página se niega a abrirse dentro del lienzo
   "Esta página no se deja abrir aquí dentro": "This page refuses to open in here",
@@ -3873,7 +3880,12 @@ const EN: Record<string, string> = {
   "No pude leer sus conversaciones: {e}": "I could not read its conversations: {e}",
   "No ha gastado nada desde que se renovó.": "It has spent nothing since it renewed.",
   "Ver solo las {n} que más": "See only the top {n}",
+  "Ver solo las {n} últimas": "See only the latest {n}",
   "Ver las {n} conversaciones": "See all {n} conversations",
+  "Ordenar la lista": "Sort the list",
+  "Más gasto": "Most spent",
+  "Lo último": "Latest",
+  "Lo último que gastó": "What it spent on last",
   "Quién la gastó": "Who spent it",
   "En qué proyecto": "On which project",
   "la abrió «{s}»": "opened by «{s}»",

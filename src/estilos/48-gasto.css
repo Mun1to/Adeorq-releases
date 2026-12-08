@@ -111,6 +111,36 @@
 .gasto-ver {
   align-self: flex-start;
 }
+/* «Más gasto · Lo último»: texto suelto, sin caja; el elegido en el color del
+   texto y con peso, el otro apagado. */
+.gasto-orden {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: -4px;
+  font-size: 13px;
+}
+.gasto-orden button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--t-rapida) ease;
+}
+.gasto-orden button + button::before {
+  content: "·";
+  margin-right: 4px;
+  color: var(--muted);
+}
+.gasto-orden button:hover {
+  color: var(--text);
+}
+.gasto-orden button[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: 650;
+}
 
 /* El resumen de una cuenta: bajo su batería en la pestaña Uso, y al pie de su
    ficha en Cuentas, con quién la gastó. */

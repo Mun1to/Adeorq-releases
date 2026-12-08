@@ -65,6 +65,91 @@
   margin: 0 -6px;
 }
 
+/* ── EL BUSCADOR (`BuscadorArchivos.tsx`, Munir 2026-12-08) ─────────────────
+   Una raya debajo y nada más, como el buscador de temas (sin caja: la F de
+   «Cárceles por decidir», 2026-10-17); escribiendo, la raya va en acento. */
+.arch-buscar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  transition: border-color var(--t-rapida) ease;
+}
+.arch-buscar:focus-within {
+  border-bottom-color: var(--accent);
+}
+.arch-buscar-campo {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  padding: 6px 0;
+  outline: none;
+}
+.arch-buscar-campo::placeholder {
+  color: var(--muted);
+}
+
+/* Lo de siempre: la tarjeta, las cuentas y el árbol. Buscando, lo encontrado
+   ocupa su sitio y esto se pliega a cero y se esconde con `visibility`, nunca
+   con `display: none`: así el árbol no se desmonta ni repite sus animaciones
+   de entrada al volver, y conserva el scroll. El margen negativo se come el
+   hueco que `.arch` deja entre piezas, que plegado sobraría. */
+.arch-cuerpo {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.arch-cuerpo[data-buscando] {
+  flex: 0 0 0;
+  margin-top: -6px;
+  overflow: hidden;
+  visibility: hidden;
+}
+.arch-hallados {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0 -6px;
+}
+.arch-hallados-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+/* Al momento: las filas de lo encontrado no entran en cascada, que a cada
+   tecla haría esperar a lo que ya está. */
+.arch-hallados .arch-fila {
+  animation: none;
+}
+/* La que abre Enter: el acento de la abierta, a la mitad (sin franja al lado). */
+.arch-hallados .arch-fila[data-marcada]:not([data-on="true"]) {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+/* La carpeta, detrás del nombre y en gris: dice dónde está sin competir con él. */
+.arch-donde {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 13px;
+}
+/* El nombre, a su ancho y la carpeta pegada detrás (sin hueco en medio). Con
+   la fila de más, para ganarle a `.arch-fila .arch-nom`, que va después y le
+   da `flex: 1`. */
+.arch-hallados .arch-fila .arch-nom {
+  flex: 0 1 auto;
+  max-width: 70%;
+}
+
 /* La fila donde se escribe un nombre (crear, renombrar), en su sitio del árbol.
    Opaca y con borde de acento: un campo translúcido sobre la foto no se
    distingue del fondo. */

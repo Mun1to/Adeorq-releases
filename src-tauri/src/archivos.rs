@@ -532,15 +532,25 @@ pub fn listar_nombres(raiz: String) -> Result<Vec<String>, String> {
     let git = |args: &[&str]| {
         std::process::Command::new("git").arg("-C").arg(&dir).args(args).sin_ventana().output()
     };
-    if let Ok(o) = git(&["ls-files", "-z", "--cached", "--others", "--exclude-standard"]) {
+    // Las dos preguntas a la vez: cada `git` cuesta unos 75 ms en Windows, casi
+    // todo en arrancar, y en fila eran 150 (medido con `medir_nombres`).
+    let (todos, borrados) = std::thread::scope(|s| {
+        let borrados = s.spawn(|| git(&["ls-files", "-z", "--deleted"]));
+        (git(&["ls-files", "-z", "--cached", "--others", "--exclude-standard"]), borrados.join())
+    });
+    if let Ok(o) = todos {
         if o.status.success() {
             // Lo borrado sigue en el índice hasta el commit, y ya no se puede abrir.
-            let borrados: std::collections::HashSet<String> = git(&["ls-files", "-z", "--deleted"])
+            // Y en pleno conflicto el índice lo lleva una vez por cada lado de la
+            // fusión: se queda una (`--deduplicate` pide un git de 2021 en adelante).
+            let mut fuera: std::collections::HashSet<String> = borrados
+                .ok()
+                .and_then(Result::ok)
                 .map(|d| nombres_de_git(&String::from_utf8_lossy(&d.stdout)).into_iter().collect())
                 .unwrap_or_default();
             return Ok(nombres_de_git(&String::from_utf8_lossy(&o.stdout))
                 .into_iter()
-                .filter(|n| !borrados.contains(n))
+                .filter(|n| fuera.insert(n.clone()))
                 .take(TOPE_NOMBRES)
                 .collect());
         }
@@ -1010,6 +1020,86 @@ mod tests {
         assert_eq!(nombres_de_git("src/App.tsx\0docs/con espacio.md\0\0"), ["src/App.tsx", "docs/con espacio.md"]);
         assert!(nombres_de_git("").is_empty());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// El listado del buscador (el del panel de Archivos y el de Ctrl+P) con el
+    /// git de verdad, en un repositorio que nace y muere aquí: lo seguido y lo
+    /// nuevo salen, lo del `.gitignore` y lo borrado sin commit no, un nombre
+    /// con tildes llega entero, y desde una subcarpeta las rutas son suyas.
+    #[test]
+    fn los_nombres_de_un_repositorio_de_verdad() {
+        use crate::SinVentana;
+        let dir = std::env::temp_dir().join(format!("adeorq-nombres-git-{}-{:?}", std::process::id(), std::thread::current().id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for sub in ["src/lib", "dist", "docs"] {
+            std::fs::create_dir_all(dir.join(sub)).unwrap();
+        }
+        // Ni la identidad ni los hooks de quien lanza la prueba: este repositorio no es suyo.
+        let git_a_secas = |args: &[&str]| {
+            std::process::Command::new("git")
+                .arg("-C").arg(&dir)
+                .args(["-c", "user.name=Prueba", "-c", "user.email=prueba@adeorq.invalid", "-c", "core.hooksPath=.sin-hooks", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"])
+                .args(args)
+                .sin_ventana()
+                .output()
+                .expect("git")
+        };
+        let git = |args: &[&str]| {
+            let o = git_a_secas(args);
+            assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+        };
+        git(&["init", "-q", "-b", "main"]);
+        std::fs::write(dir.join(".gitignore"), "dist/\n*.log\n").unwrap();
+        for f in ["src/App.tsx", "src/lib/pty.ts", "docs/Guía rápida.md", "borrar.md", "dist/bundle.js", "depurar.log"] {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        git(&["add", "."]);
+        git(&["commit", "-q", "-m", "first"]);
+        std::fs::remove_file(dir.join("borrar.md")).unwrap();
+        std::fs::write(dir.join("nuevo.ts"), "x").unwrap();
+
+        let mut salen = listar_nombres(dir.to_string_lossy().to_string()).expect("listar");
+        salen.sort();
+        assert_eq!(salen, [".gitignore", "docs/Guía rápida.md", "nuevo.ts", "src/App.tsx", "src/lib/pty.ts"]);
+        let mut de_src = listar_nombres(dir.join("src").to_string_lossy().to_string()).expect("listar src");
+        de_src.sort();
+        assert_eq!(de_src, ["App.tsx", "lib/pty.ts"]);
+        assert!(listar_nombres("relativa".into()).is_err(), "una ruta a medias es un fallo de quien llama");
+
+        // En pleno conflicto, el índice lleva el archivo una vez por cada lado
+        // de la fusión: en el buscador sale una.
+        git(&["add", "-A"]);
+        git(&["commit", "-q", "-m", "second"]);
+        git(&["checkout", "-q", "-b", "otra"]);
+        std::fs::write(dir.join("src/App.tsx"), "otra").unwrap();
+        git(&["commit", "-q", "-am", "other side"]);
+        git(&["checkout", "-q", "main"]);
+        std::fs::write(dir.join("src/App.tsx"), "main").unwrap();
+        git(&["commit", "-q", "-am", "this side"]);
+        assert!(!git_a_secas(&["merge", "-q", "otra"]).status.success(), "la fusión tenía que chocar");
+        let en_conflicto = listar_nombres(dir.to_string_lossy().to_string()).expect("listar en conflicto");
+        assert_eq!(en_conflicto.iter().filter(|n| *n == "src/App.tsx").count(), 1, "{en_conflicto:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Cuánto tarda el primer listado en un proyecto grande de verdad, por git y
+    /// recorriendo la carpeta: `cargo test --lib medir_nombres -- --ignored
+    /// --nocapture`. Por defecto, este repositorio; otro, con `ADEORQ_MEDIR`.
+    #[test]
+    #[ignore]
+    fn medir_nombres() {
+        let raiz = std::env::var("ADEORQ_MEDIR")
+            .unwrap_or_else(|_| Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_string_lossy().to_string());
+        for vuelta in 1..=5 {
+            let t = std::time::Instant::now();
+            let n = listar_nombres(raiz.clone()).expect("listar").len();
+            println!("git, vuelta {vuelta}: {n} archivos en {:.1} ms", t.elapsed().as_secs_f64() * 1000.0);
+        }
+        let dir = PathBuf::from(&raiz);
+        let t = std::time::Instant::now();
+        let mut salen = Vec::new();
+        recorrer_nombres(&dir, &dir, 0, &mut salen);
+        println!("a mano, sin git: {} archivos en {:.1} ms", salen.len(), t.elapsed().as_secs_f64() * 1000.0);
     }
 
     #[test]

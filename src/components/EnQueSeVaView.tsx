@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { claveDe, limitesDe } from "../lib/cuota";
-import { cuentaPedida, repartir, ventanaDe } from "../lib/enQueSeVa";
+import { cuentaPedida, ordenar, repartir, ventanaDe } from "../lib/enQueSeVa";
 import { cuentasQueLeer } from "../lib/historiaDeUso";
 import { nombreDeCuenta, type Account, type Limits } from "../lib/pty";
 import { providerOf } from "../lib/providers";
 import { useT } from "../lib/i18n";
-import { Curva, FilaGasto, quienesDe, Reparto, seRenueva, useGasto } from "./EnQueSeVa";
+import { Curva, ElegirOrden, FilaGasto, quienesDe, Reparto, seRenueva, useGasto, useOrden } from "./EnQueSeVa";
 import Secciones from "./Secciones";
 
 // Perfil › En qué se va la cuota: cada cuenta con su curva, todas sus
@@ -85,8 +85,10 @@ function Cuenta({ cuenta, limits }: { cuenta: Account; limits: Limits }) {
   const { t, lang } = useT();
   const { v, filas, curva, error } = useGasto(cuenta, limits);
   const [todas, setTodas] = useState(false);
+  const orden = useOrden();
   if (!v) return <p className="gasto-nota">{t("Esta cuenta no dice cuándo se renueva.")}</p>;
-  const vistas = filas ? (todas ? filas : filas.slice(0, PRIMERAS)) : [];
+  const ordenadas = filas ? ordenar(filas, orden) : [];
+  const vistas = todas ? ordenadas : ordenadas.slice(0, PRIMERAS);
   return (
     <div className="gasto-cuerpo">
       <div className="gasto-principal">
@@ -106,12 +108,17 @@ function Cuenta({ cuenta, limits }: { cuenta: Account; limits: Limits }) {
           {filas === null && !error && <p className="gasto-nota">{t("Leyendo sus conversaciones…")}</p>}
           {error && <p className="gasto-nota">{t("No pude leer sus conversaciones: {e}", { e: error })}</p>}
           {filas?.length === 0 && <p className="gasto-nota">{t("No ha gastado nada desde que se renovó.")}</p>}
+          {!!filas?.length && <ElegirOrden orden={orden} t={t} />}
           {vistas.map((f) => (
-            <FilaGasto key={f.id} f={f} t={t} lang={lang} />
+            <FilaGasto key={f.id} f={f} t={t} lang={lang} orden={orden} />
           ))}
           {filas && filas.length > PRIMERAS && (
             <button className="mini gasto-ver" onClick={() => setTodas((x) => !x)}>
-              {todas ? t("Ver solo las {n} que más", { n: PRIMERAS }) : t("Ver las {n} conversaciones", { n: filas.length })}
+              {todas
+                ? orden === "reciente"
+                  ? t("Ver solo las {n} últimas", { n: PRIMERAS })
+                  : t("Ver solo las {n} que más", { n: PRIMERAS })
+                : t("Ver las {n} conversaciones", { n: filas.length })}
             </button>
           )}
         </div>

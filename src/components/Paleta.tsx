@@ -11,7 +11,7 @@
 // pantalla, que es la condición que ponía `docs/ARCHIVOS.md`.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { filtrarArchivos, rutaEntera } from "../lib/abrirPorNombre";
+import { filtrarArchivos, prepararArchivos, rutaEntera } from "../lib/abrirPorNombre";
 import { buscarEnArchivos, listarNombres, type Hallazgo } from "../lib/archivos";
 import { abrirEnLinea } from "../lib/irALinea";
 import { useT } from "../lib/i18n";
@@ -121,7 +121,10 @@ export default function Paleta({ panes, delLienzo, irA, abrirProyecto, irATermin
       setNombres(null);
       (raiz ? listarNombres(raiz) : Promise.resolve([]))
         .then((n) => {
-          if (viva) setNombres(n);
+          if (!viva) return;
+          // Preparada al llegar, y no con la primera letra.
+          prepararArchivos(n);
+          setNombres(n);
         })
         .catch(() => viva && setNombres([]));
     } else {

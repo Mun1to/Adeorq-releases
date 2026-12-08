@@ -1,11 +1,11 @@
 {
-  "version": "0.9.277",
-  "notes": "El permiso total de Copilot ya no se queda en la terminal. La terminal que abres desde el Lienzo coge el teclado. En que se va la cuota: tokens por cuenta y por conversacion, y la historia del porcentaje.",
-  "pub_date": "2026-12-07T23:44:26Z",
+  "version": "0.9.278",
+  "notes": "Buscador en el panel de Archivos. En que se fue se ordena por lo ultimo que gasto. El video de fondo dice por que esta quieto en modo rendimiento.",
+  "pub_date": "2026-12-08T02:33:13Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzM0bEZ6NEY5Z3VRMFhlR1ZpTW12Q1RGdG9INjdEUHZva05tM25GcDQ5RDRla2ZxcG43N3l6Wkl1V3kza1M4cEgzYSszUklJMDEwYzJueDhzWVk3T0E0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Njg3MDQzCWZpbGU6QWRlb3JxXzAuOS4yNzdfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yNzcKTDV6ZTBEQVdSNlA5MDhGVnA4d1o5Tk9KYXB2OVdNU21SL2NQMzhVZWgvb1ZwcGZlWmE1VUZVZXg5OURJSWt4Q1o2bWQ4c2xVRWQreVgyb3E0YzVCQVE9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.277/Adeorq_0.9.277_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzhuN1RCQnZmd1QwNXVvN3JtS0VVMUxVVmx4dGczcFl1M252VjRNN0g5UE52QnlBcGdLMERPRVRidU43NVp5Vld6bm4xcHZ5Mk42UkkxNDNiakNWV1E4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Njk3MTg0CWZpbGU6QWRlb3JxXzAuOS4yNzhfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yNzgKak4yUHBVQzM2NytsejdJTWgxNEJWWk5IRFNwYXhVZ0RSUTJzVDhlOGxJazZhTFhTZC9Ud3VpaEZ5UmExWGFCZjE3b0RJRmFvaVJsVmY3N2NtYWJFQ1E9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.278/Adeorq_0.9.278_x64-setup.exe"
     }
   }
 }

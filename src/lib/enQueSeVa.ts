@@ -40,6 +40,8 @@ export interface Conversacion {
   nombre: string;
   desde: string;
   hasta: string;
+  /** Su última respuesta, al minuto (vacía en lo leído antes de apuntarla). */
+  ultima: string;
   gastos: Gasto[];
 }
 
@@ -102,6 +104,37 @@ export interface Fila {
   /** Su parte de lo gastado por la cuenta en la ventana, de 0 a 1. */
   parte: number;
   hasta: string;
+  /** Cuándo gastó por última vez, en ms. Si solo se sabe la hora (lo leído
+      antes de apuntarla, que no ha vuelto a hablar), la media hora de esa hora. */
+  ultima: number;
+}
+
+export type Orden = "gasto" | "reciente";
+
+/** Las filas en el orden pedido, sin tocar las de entrada: «gasto», de la que
+    más se llevó a la que menos; «reciente», de la última que gastó hacia atrás. */
+export function ordenar(filas: readonly Fila[], orden: Orden): Fila[] {
+  if (orden === "gasto") return [...filas];
+  return [...filas].sort((a, b) => b.ultima - a.ultima || b.tokens - a.tokens);
+}
+
+const ORDEN = "adeorq-gasto-orden";
+const avisar = new Set<(o: Orden) => void>();
+
+export function ordenGuardado(): Orden {
+  return localStorage.getItem(ORDEN) === "reciente" ? "reciente" : "gasto";
+}
+
+/** El mismo orden en todas las listas de gasto a la vez (las de cada batería y
+    la pantalla entera), y se recuerda al cerrar. */
+export function guardarOrden(o: Orden) {
+  localStorage.setItem(ORDEN, o);
+  for (const f of avisar) f(o);
+}
+
+export function alCambiarOrden(f: (o: Orden) => void): () => void {
+  avisar.add(f);
+  return () => avisar.delete(f);
 }
 
 /** Las filas, de la que más gastó a la que menos. El modelo de cada una es el
@@ -125,6 +158,7 @@ export function filasDe(convs: readonly Conversacion[]): Fila[] {
         tokens,
         parte: tokens / total,
         hasta: c.hasta,
+        ultima: Date.parse(c.ultima || `${c.hasta}:30:00Z`) || 0,
       };
     })
     .filter((f) => f.tokens > 0)

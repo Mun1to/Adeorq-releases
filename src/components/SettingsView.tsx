@@ -1077,6 +1077,16 @@ export default function SettingsView({
                       encuadre={fondoEncuadre}
                       onEncuadre={onFondoEncuadre}
                     />
+                    {/* Pausarlo en modo rendimiento es a propósito (`Fondo.tsx`),
+                        pero callado parecía roto: Munir, 2026-12-08, «¿por qué
+                        cuando pongo un vídeo no funciona de fondo?». */}
+                    {esVideo(fondo) && ahorrando && (
+                      <p className="card-hint">
+                        {t(
+                          "Con el modo rendimiento puesto, el vídeo se queda quieto: moviéndose detrás del cristal gasta casi medio núcleo. Con «Siempre bonita» se mueve, en bucle.",
+                        )}
+                      </p>
+                    )}
                     {/* Los dos mandos solo salen con fondo puesto: sin él no gradúan
                         nada y serían dos barras que no hacen visiblemente nada. */}
                     <label className="setting-row">

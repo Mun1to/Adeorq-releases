@@ -131,6 +131,11 @@ struct Leido {
     /// el principio o al completarla. Lo leído antes del 2026-12-08 no lo tenía.
     #[serde(default)]
     titulo_mirado: bool,
+    /// La hora exacta de la última respuesta contada, tal cual la escribe el CLI
+    /// (`2026-12-08T01:27:44.123Z`): `hasta` solo dice la hora, y en una hora
+    /// caben muchas conversaciones. Lo leído antes del 2026-12-08 no lo tenía.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    ultima: String,
 }
 
 static LEIDOS: Mutex<Option<HashMap<String, Leido>>> = Mutex::new(None);
@@ -249,7 +254,15 @@ fn sumar(cubos: &mut Vec<Cubo>, hora: &str, cli: &str, modelo: &str, carpeta: &s
     }
 }
 
-fn apuntar_sesion(l: &mut Leido, cli: &str, hora: &str) {
+fn apuntar_ultima(l: &mut Leido, ts: &str) {
+    if hora_de(ts).is_some() && ts > l.ultima.as_str() {
+        l.ultima = ts.into();
+    }
+}
+
+fn apuntar_sesion(l: &mut Leido, cli: &str, ts: &str) {
+    let Some(hora) = hora_de(ts) else { return };
+    apuntar_ultima(l, ts);
     match &mut l.sesion {
         Some(s) => {
             if hora < s.desde.as_str() {
@@ -345,8 +358,11 @@ fn linea_claude(l: &mut Leido, linea: &str, es_sesion: bool) {
         u(&us["cache_read_input_tokens"]),
         u(&us["cache_creation_input_tokens"]),
     );
+    // La de sus subagentes también cuenta: es la conversación la que gastó.
     if es_sesion {
-        apuntar_sesion(l, "claude", hora);
+        apuntar_sesion(l, "claude", v["timestamp"].as_str().unwrap_or_default());
+    } else {
+        apuntar_ultima(l, v["timestamp"].as_str().unwrap_or_default());
     }
 }
 
@@ -423,7 +439,7 @@ fn linea_codex(l: &mut Leido, linea: &str) {
     // `input_tokens` ya incluye lo leído de caché: la entrada nueva es la resta.
     let carpeta = l.carpeta.clone();
     sumar(&mut l.cubos, hora, "codex", &modelo, &carpeta, d[0].saturating_sub(d[1]), d[2], d[1], d[3]);
-    apuntar_sesion(l, "codex", hora);
+    apuntar_sesion(l, "codex", v["timestamp"].as_str().unwrap_or_default());
 }
 
 /// Una línea del `events.jsonl` de una sesión de Copilot. Cada llamada al
@@ -453,7 +469,7 @@ fn linea_copilot(l: &mut Leido, linea: &str) {
     let (entrada, cl, ce) = (u(&us["inputTokens"]), u(&us["cacheReadTokens"]), u(&us["cacheWriteTokens"]));
     let carpeta = l.carpeta.clone();
     sumar(&mut l.cubos, hora, "copilot", &modelo, &carpeta, entrada.saturating_sub(cl + ce), u(&us["outputTokens"]), cl, ce);
-    apuntar_sesion(l, "copilot", hora);
+    apuntar_sesion(l, "copilot", v["timestamp"].as_str().unwrap_or_default());
 }
 
 /// Lee lo nuevo de un archivo desde donde se quedó.
@@ -895,6 +911,9 @@ pub struct Conversacion {
     /// La primera y la última hora con gasto dentro del tramo (UTC, como `Cubo::hora`).
     pub desde: String,
     pub hasta: String,
+    /// La hora exacta de su última respuesta, si cae dentro del tramo (UTC, como
+    /// la escribe el CLI); vacía si se leyó antes de apuntarla, y entonces vale `hasta`.
+    pub ultima: String,
     pub gastos: Vec<Gasto>,
 }
 
@@ -1031,6 +1050,9 @@ fn conversaciones_con(
                 _ => "propia",
             }
             .into();
+        }
+        if hora_de(&l.ultima).is_some_and(dentro) && l.ultima > c.ultima {
+            c.ultima = l.ultima.clone();
         }
         for cubo in l.cubos.iter().filter(|c| dentro(&c.hora)) {
             if c.desde.is_empty() || cubo.hora < c.desde {
@@ -1212,6 +1234,8 @@ mod pruebas {
         let de = |id: &str| convs.iter().find(|c| c.id == id).unwrap();
         let s1 = de("s1");
         assert_eq!((s1.titulo.as_str(), s1.clase.as_str(), s1.desde.as_str(), s1.hasta.as_str()), ("Arreglar el lienzo", "propia", "2026-12-07T09", "2026-12-07T10"));
+        assert_eq!(s1.ultima, "2026-12-07T10:00:00.000Z", "la última respuesta es la de su subagente, al minuto");
+        assert_eq!(de("s3").ultima, "2026-12-07T12:00:00.000Z");
         assert!(s1.proyecto.ends_with("Demo"), "{}", s1.proyecto);
         let hilo = Gasto { modelo: "claude-opus-5-5".into(), subagentes: false, entrada: 5, salida: 50, cache_leida: 500, cache_escrita: 5000, respuestas: 1 };
         let sub = Gasto { modelo: "claude-sonnet-5-5".into(), subagentes: true, entrada: 7, salida: 70, respuestas: 1, ..Gasto::default() };

@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { claveDe } from "../lib/cuota";
 import {
+  alCambiarOrden,
   curvaDe,
   filasDe,
+  guardarOrden,
   leerConversaciones,
   leerCubos,
   leerLecturas,
+  ordenar,
+  ordenGuardado,
   repartir,
   ventanaDe,
   verEnQueSeVa,
@@ -13,6 +17,7 @@ import {
   type Conversacion,
   type Fila,
   type LecturaCuota,
+  type Orden,
   type Punto,
   type Trozo,
   type Ventana,
@@ -20,7 +25,7 @@ import {
 import { providerOf } from "../lib/providers";
 import type { Account, Limits } from "../lib/pty";
 import { useT, type Lang, type Translate } from "../lib/i18n";
-import { renovacion } from "../lib/uso";
+import { hace, renovacion } from "../lib/uso";
 import { cifra, porcentaje, type Cubo } from "../lib/usoDelPerfil";
 
 // Las piezas de «En qué se va la cuota» (`lib/enQueSeVa.ts`): la curva del %,
@@ -128,13 +133,36 @@ export function tituloDe(f: Fila, t: Translate): string {
 export const tokens = (n: number, lang: Lang, t: Translate) => t("{n} tokens", { n: cifra(n, lang) });
 
 /** Una conversación: su título, lo gastado, quién, dónde y con qué, y su barra. */
-export function FilaGasto({ f, t, lang }: { f: Fila; t: Translate; lang: Lang }) {
+/** El orden de las listas de gasto, el mismo en todas y recordado. */
+export function useOrden(): Orden {
+  const [orden, setOrden] = useState(ordenGuardado);
+  useEffect(() => alCambiarOrden(setOrden), []);
+  return orden;
+}
+
+/** «Más gasto · Lo último»: texto suelto, el elegido en su color. */
+export function ElegirOrden({ orden, t }: { orden: Orden; t: Translate }) {
+  return (
+    <span className="gasto-orden" role="group" aria-label={t("Ordenar la lista")}>
+      {(["gasto", "reciente"] as const).map((o) => (
+        <button key={o} type="button" aria-pressed={orden === o} onClick={() => guardarOrden(o)}>
+          {o === "gasto" ? t("Más gasto") : t("Lo último")}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+export function FilaGasto({ f, t, lang, orden = "gasto" }: { f: Fila; t: Translate; lang: Lang; orden?: Orden }) {
   const titulo = tituloDe(f, t);
+  const cuando = orden === "reciente" && f.ultima ? hace(f.ultima) : null;
   return (
     <div className="gasto-fila" data-tip={`${titulo} · ${porcentaje(f.parte, lang)}`}>
       <span className="gasto-fila-nom">{titulo}</span>
       <span className="gasto-fila-cifra">{tokens(f.tokens, lang, t)}</span>
-      <span className="gasto-fila-meta">{[quienDe(f, t), f.proyecto, f.modelo].filter(Boolean).join(" · ")}</span>
+      <span className="gasto-fila-meta">
+        {[cuando && t(cuando.clave, { n: cuando.valor }), quienDe(f, t), f.proyecto, f.modelo].filter(Boolean).join(" · ")}
+      </span>
       <span className="gasto-barra">
         <i style={{ width: `${Math.max(2, f.parte * 100)}%` }} />
       </span>
@@ -175,6 +203,7 @@ const TONOS = ["var(--accent)", "var(--done)", "var(--wait)", "var(--muted)"];
 export function ResumenGasto({ cuenta, limits, conQuien = false }: { cuenta: Account; limits: Limits | null; conQuien?: boolean }) {
   const { t, lang } = useT();
   const { v, filas, curva, clave } = useGasto(cuenta, limits);
+  const orden = useOrden();
   if (!v || !filas?.length) return null;
   const quien = repartir(filas, "quien");
   return (
@@ -201,10 +230,15 @@ export function ResumenGasto({ cuenta, limits, conQuien = false }: { cuenta: Acc
           </div>
         </>
       )}
-      <p className="gasto-tit">{conQuien ? t("Lo que más se llevó") : t("En qué se fue, desde que se renovó")}</p>
-      {filas.slice(0, 3).map((f) => (
-        <FilaGasto key={f.id} f={f} t={t} lang={lang} />
-      ))}
+      <p className="gasto-tit">
+        {orden === "reciente" ? t("Lo último que gastó") : conQuien ? t("Lo que más se llevó") : t("En qué se fue, desde que se renovó")}
+      </p>
+      <ElegirOrden orden={orden} t={t} />
+      {ordenar(filas, orden)
+        .slice(0, 3)
+        .map((f) => (
+          <FilaGasto key={f.id} f={f} t={t} lang={lang} orden={orden} />
+        ))}
       <button className="mini gasto-ver" onClick={() => verEnQueSeVa(clave)}>
         {filas.length === 1 ? t("Verla entera") : t("Ver las {n}", { n: filas.length })}
       </button>

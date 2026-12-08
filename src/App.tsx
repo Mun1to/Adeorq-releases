@@ -52,7 +52,7 @@ import { useMoverPanel } from "./lib/moverPanel";
 import { aDondeSaltar, aQuienLeToca, encolar, sacarDeCola, tocaDesmaximizar } from "./lib/saltos";
 import { guardarEncuadre, leerEncuadre, type Encuadre } from "./lib/encuadre";
 import { guardarCabecera, leerCabecera, visibles, type Cabecera } from "./lib/cabecera";
-import { AvisoIcon, CloseIcon, EstadoIcon, MinimizeIcon, UnminimizeIcon, PlusIcon, StreamIcon } from "./components/Icons";
+import { CloseIcon, EstadoIcon, MinimizeIcon, UnminimizeIcon, PlusIcon, StreamIcon } from "./components/Icons";
 import IconoPestana from "./components/IconoPestana";
 import { PESTANAS, pestanaDe, type View } from "./lib/vistas";
 import { leerApagadas, pestanasEncendidas, seVe, usePartes, vistaPosible, type TerminalesPorVista } from "./lib/partes";
@@ -180,6 +180,7 @@ import { Onboarding } from "./components/OnboardingPerezoso";
 import { entornoDeCaja, nombreDeCaja } from "./lib/cajas";
 import "@xterm/xterm/css/xterm.css";
 import "./App.css";
+import CerrarTodasVentana from "./components/CerrarTodasVentana";
 
 // Las vistas que no se abren en cada arranque viajan en su propio archivo y
 // se piden al pintarlas. Ver `lib/perezoso.tsx`: esto es lo que saca del
@@ -3717,62 +3718,16 @@ ${t("En beta: funciona, pero le faltan cosas y puede cambiar")}`
       )}
 
       {cerrandoTodas && (
-        <div className="modal-overlay" onClick={() => setCerrandoTodas(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3 className="modal-title">{t("Cerrar todas las terminales")}</h3>
-            <p className="modal-text">
-              {t(
-                "Se cierran las {n} terminales de la Cabina y se mata a sus agentes. Las conversaciones NO se borran: siguen en la lista de la izquierda y se retoman cuando quieras.",
-                { n: panes.length },
-              )}
-            </p>
-            {/* Lo que de verdad se pierde. Una terminal parada se cierra sin
-                más; una a medias se lleva por delante el trabajo que estaba
-                haciendo, y eso hay que verlo ANTES de pulsar. */}
-            {(() => {
-              const trabajando = panes.filter(
-                (p) => paneStatus[p.id]?.state === "a_medias",
-              );
-              if (!trabajando.length) return null;
-              return (
-                <div className="modal-warn">
-                  <p className="modal-warn-title">
-                    <AvisoIcon />
-                    {trabajando.length === 1 ? t("1 está trabajando ahora mismo:") : t("{n} están trabajando ahora mismo:", { n: trabajando.length })}
-                  </p>
-                  <ul className="modal-files">
-                    {trabajando.slice(0, 6).map((p) => (
-                      <li key={p.id}>{p.name}</li>
-                    ))}
-                    {trabajando.length > 6 && (
-                      <li>{t("… y {n} más", { n: trabajando.length - 6 })}</li>
-                    )}
-                  </ul>
-                </div>
-              );
-            })()}
-            <div className="modal-actions">
-              <button className="mini modal-cancel" onClick={() => setCerrandoTodas(false)}>
-                {t("Cancelar")}
-              </button>
-              {/* La salida sin muertos, para quien vino a despejar la pantalla
-                  y no a matar nada: es la misma tecla de escape que da la barra,
-                  puesta donde se está dudando. */}
-              <button
-                className="mini"
-                onClick={() => {
-                  setCerrandoTodas(false);
-                  setMinimizados(new Set(panes.map((p) => p.id)));
-                }}
-              >
-                {t("Mejor apartarlas")}
-              </button>
-              <button className="np-btn modal-danger" onClick={cerrarTodas}>
-                {t("Cerrar todas")}
-              </button>
-            </div>
-          </div>
-        </div>
+        <CerrarTodasVentana
+          cuantas={panes.length}
+          trabajando={panes.filter((p) => paneStatus[p.id]?.state === "a_medias").map((p) => p.name)}
+          onCancelar={() => setCerrandoTodas(false)}
+          onApartar={() => {
+            setCerrandoTodas(false);
+            setMinimizados(new Set(panes.map((p) => p.id)));
+          }}
+          onCerrar={cerrarTodas}
+        />
       )}
 
       {/* Flotando solo fuera de la Cabina: allí va en la barra de la derecha. */}

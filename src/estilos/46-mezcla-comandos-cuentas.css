@@ -90,7 +90,7 @@
 /* Fuera el desenfoque que cada cifra y cada caja de dentro traían por su
    cuenta (se veía como un recuadro): el cristal lo ponen las tarjetas, al
    final de la hoja, una vez cada una. */
-:where(:root .app > :is(.panel.commands, .panel.accounts, .panel.agenda), :root .app .dec .dec-cuerpo, :root .app .chat-view) *:not(.modal-overlay, .chat-menu, .chat-cuentas) {
+:where(:root .app > :is(.panel.commands, .panel.accounts, .panel.agenda), :root .app .dec .dec-cuerpo, :root .app .chat-view, :root .modal-overlay[data-pantalla="cuentas"]) *:not(.modal-overlay, .chat-menu, .chat-cuentas) {
   backdrop-filter: none;
 }
 
@@ -108,8 +108,10 @@
 }
 
 /* ── 3. Los botones en tres escalones ──────────────────────────────────── */
-/* El principal: relleno, sin filo ni brillo. */
-:root .app :is(.panel.accounts, .panel.agenda, .chat-view, .dec) .np-btn:not(.ghost):not(.modal-danger) {
+/* El principal: relleno, sin filo ni brillo. Las ventanas de Cuentas cuelgan
+   de `document.body` (`components/Velo.tsx`), fuera de su pantalla, y entran
+   aquí por su `data-pantalla`. */
+:root :is(.app :is(.panel.accounts, .panel.agenda, .chat-view, .dec), .modal-overlay[data-pantalla="cuentas"]) .np-btn:not(.ghost):not(.modal-danger) {
   min-height: 38px;
   padding: 8px 18px;
   border: 2px solid var(--tj-lleno);
@@ -122,7 +124,7 @@
   text-shadow: none;
 }
 
-:root .app :is(.panel.accounts, .panel.agenda, .chat-view, .dec) .np-btn:not(.ghost):not(.modal-danger):not(:disabled):hover {
+:root :is(.app :is(.panel.accounts, .panel.agenda, .chat-view, .dec), .modal-overlay[data-pantalla="cuentas"]) .np-btn:not(.ghost):not(.modal-danger):not(:disabled):hover {
   background: var(--tj-lleno-2);
   border-color: var(--tj-lleno-2);
   transform: none;
@@ -130,7 +132,7 @@
 }
 
 /* El segundo: contorno de 2 px, sin relleno. */
-:root .app :is(.panel.accounts, .panel.agenda, .chat-view, .dec) .mini:not(.icono) {
+:root :is(.app :is(.panel.accounts, .panel.agenda, .chat-view, .dec), .modal-overlay[data-pantalla="cuentas"]) .mini:not(.icono) {
   min-height: 38px;
   padding: 7px 16px;
   border: 2px solid var(--tj-linea-fuerte);
@@ -142,7 +144,7 @@
   box-shadow: none;
 }
 
-:root .app :is(.panel.accounts, .panel.agenda, .chat-view, .dec) .mini:not(.icono):not(:disabled):hover {
+:root :is(.app :is(.panel.accounts, .panel.agenda, .chat-view, .dec), .modal-overlay[data-pantalla="cuentas"]) .mini:not(.icono):not(:disabled):hover {
   border-color: var(--text);
   background: var(--tj-fila);
   transform: none;

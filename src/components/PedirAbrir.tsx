@@ -11,6 +11,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useT } from "../lib/i18n";
 import { propsDeVelo } from "../lib/velo";
+import Velo from "./Velo";
 
 /** Lo que tarda «Abrir» en dejarse pulsar. */
 const SE_PUEDE_ABRIR_MS = 700;
@@ -62,7 +63,7 @@ export default function PedirAbrir() {
   };
 
   return (
-    <div className="modal-overlay" data-sin-mods="" {...propsDeVelo(bajoEnVelo, () => contestar(false))}>
+    <Velo data-sin-mods="" {...propsDeVelo(bajoEnVelo, () => contestar(false))}>
       <div
         className="modal abrir-modal"
         onClick={(e) => e.stopPropagation()}
@@ -102,6 +103,6 @@ export default function PedirAbrir() {
           </button>
         </div>
       </div>
-    </div>
+    </Velo>
   );
 }

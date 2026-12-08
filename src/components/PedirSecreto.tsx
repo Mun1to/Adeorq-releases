@@ -28,6 +28,7 @@ import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notifi
 import { useT, type Lang } from "../lib/i18n";
 import { propsDeVelo } from "../lib/velo";
 import { DONDE_SE_CREA as DONDE, fechaDeClave } from "../lib/clavesCaducan";
+import Velo from "./Velo";
 
 interface Pedido {
   nombre: string;
@@ -126,7 +127,7 @@ export default function PedirSecreto() {
     const servicio = aviso.servicio ?? "";
     const fecha = aviso.caduca ? fechaDeClave(aviso.caduca, lang) : "";
     return (
-      <div className="modal-overlay" data-sin-mods="" {...propsDeVelo(bajoEnVelo, cerrar)}>
+      <Velo data-sin-mods="" {...propsDeVelo(bajoEnVelo, cerrar)}>
         <div className="modal secreto-modal" onClick={(e) => e.stopPropagation()}>
           <h3 className="modal-title">
             {aviso.aviso === "semana" ? t("Una clave caduca pronto") : t("Una clave ya no vale")}
@@ -157,13 +158,13 @@ export default function PedirSecreto() {
             </button>
           </div>
         </div>
-      </div>
+      </Velo>
     );
   }
 
   if (pedido.deFuera && pedido.guardada) {
     return (
-      <div className="modal-overlay" data-sin-mods="" {...propsDeVelo(bajoEnVelo, () => permitir(false))}>
+      <Velo data-sin-mods="" {...propsDeVelo(bajoEnVelo, () => permitir(false))}>
         <div className="modal secreto-modal" onClick={(e) => e.stopPropagation()}>
           <h3 className="modal-title">{t("Un programa de fuera de Adeorq pide una clave")}</h3>
           <p className="modal-text">
@@ -183,12 +184,12 @@ export default function PedirSecreto() {
             </button>
           </div>
         </div>
-      </div>
+      </Velo>
     );
   }
 
   return (
-    <div className="modal-overlay" data-sin-mods="" {...propsDeVelo(bajoEnVelo, () => responder(null))}>
+    <Velo data-sin-mods="" {...propsDeVelo(bajoEnVelo, () => responder(null))}>
       <div className="modal secreto-modal" onClick={(e) => e.stopPropagation()}>
         <h3 className="modal-title">
           {pedido.deFuera
@@ -266,7 +267,7 @@ export default function PedirSecreto() {
           </button>
         </div>
       </div>
-    </div>
+    </Velo>
   );
 }
 

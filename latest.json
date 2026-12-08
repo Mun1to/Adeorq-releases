@@ -1,11 +1,11 @@
 {
-  "version": "0.9.279",
-  "notes": "La pestana Uso vuelve a bajar con la rueda",
-  "pub_date": "2026-12-08T19:29:49Z",
+  "version": "0.9.280",
+  "notes": "Los botones de una sesion ya no se montan y las ventanas tapan siempre la pantalla entera",
+  "pub_date": "2026-12-08T23:22:21Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzA4dEdFbzErcGx2R1hKUGcwV1dYSG8rNTlMT0ZqaXdVcVByV2F2b0F6U3lxTlJXcEZmK1BkNUtmU05TRUlCYTNGM1QrdDhvNlJ0TmMyblJ4cE5PZHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzU4MDk5CWZpbGU6QWRlb3JxXzAuOS4yNzlfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yNzkKd2lreEtEblRmRmZzRlp4bkROSnlKVHd0WFY0a1NUYmRUalE0L2pHQ3VocjhKeU9CWE9mS3ZUbWkvRXFYdnhrN2xaY0NFd01jMXQ3UDVHUkNWMWdVQ3c9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.279/Adeorq_0.9.279_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzAzNUpVb2h5bzlYQi8wT3lTZjMvcWx6ajNBckZhZHFaUEFLYVNteXRaaElnRXNtdUdzcTZtODB5VWJPMERkSVpqeks0OENrUk1FUVhBU1cyRkduN2dZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzcxOTgyCWZpbGU6QWRlb3JxXzAuOS4yODBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODAKYkhEVFNmTzJ6TjVGVURTdkRjZTRGTmNOV3JidUQrNVFwSlFuTnlzNnMzN3JxaUwyU096ZlFpbWxKTWxDN3RldHdrK2sxZ2JpWFhaYUNZMVdMR2l4QXc9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.280/Adeorq_0.9.280_x64-setup.exe"
     }
   }
 }

@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../lib/i18n";
 import { faseDeSalud, guardarPospuesto, leerPospuesto, leerSalud, posponer, POSPONER_MIN } from "../lib/salud";
+import Velo from "./Velo";
 
 /** «1:00», «23:30»: la hora sin el cero de delante, y en los textos entre
     paréntesis y sin artículo: «a las 1:00» y «son las 1:05» están mal dichos. */
@@ -83,7 +84,7 @@ export default function SaludTapa() {
   }
 
   return (
-    <div className="modal-overlay salud-tapa" data-sin-mods="" role="dialog" aria-modal="true" aria-labelledby="salud-titulo">
+    <Velo className="salud-tapa" data-sin-mods="" role="dialog" aria-modal="true" aria-labelledby="salud-titulo">
       <div className="modal salud-modal">
         <h3 id="salud-titulo" className="modal-title">
           {t("Hora de descansar")}
@@ -100,6 +101,6 @@ export default function SaludTapa() {
           </button>
         </div>
       </div>
-    </div>
+    </Velo>
   );
 }

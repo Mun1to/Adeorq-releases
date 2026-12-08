@@ -98,42 +98,44 @@
   min-width: 0;
 }
 
-.sess-more,
-.sess-bin {
+/* Los dos botones flotan JUNTOS, en una caja pegada al final de la fila, y
+   dentro de ella se colocan solos. Hasta el 2026-12-08 flotaba cada uno por su
+   cuenta, el «⋯» a 36 px del borde porque la papelera «medía 32»: medía 45 y se
+   pisaban 13 px («haz una estructura general para que no vuelva a pasar»,
+   Munir). Lo que flota no se coloca contando lo que mide lo de al lado: va en
+   la misma caja. Sin hueco entre los dos, que por él asomaba el título. Banco:
+   `scripts/laboratorio/nada-se-pisa.js`. */
+.sess-acciones {
   position: absolute;
   top: 0;
   bottom: 0;
-  margin-block: auto;
-  height: 30px;
+  right: 4px;
+  display: flex;
+  align-items: center;
   visibility: hidden;
+}
+
+.session-row:hover .sess-acciones {
+  visibility: visible;
+}
+
+.sess-acciones > .mini {
   background: linear-gradient(var(--row), var(--row)), var(--panel-solid);
 }
 
-/* Pegado a la papelera (4 de margen más sus 32): con un hueco entre los dos
-   asomaba por él un trozo del título. */
 .sess-more {
-  right: 36px;
   padding: 3px 7px;
-}
-
-.session-row:hover .sess-more {
-  visibility: visible;
 }
 
 .session-row .sess-more:hover {
   background: linear-gradient(180deg, color-mix(in srgb, color-mix(in srgb, var(--accent-dim) 75%, #fff) 62%, transparent), color-mix(in srgb, color-mix(in srgb, var(--accent) 45%, #000) 62%, transparent)), var(--panel-solid);
 }
 
-/* The bin, in the row and in the pane header. Hidden until the mouse is on
-   the row it would delete, and red only once you are pointing at it: a button
-   that destroys should be easy to reach and hard to press by accident. */
+/* The bin. Hidden until the mouse is on the row it would delete, and red only
+   once you are pointing at it: a button that destroys should be easy to reach
+   and hard to press by accident. */
 .sess-bin {
-  right: 4px;
   padding: 3px 6px;
-}
-
-.session-row:hover .sess-bin {
-  visibility: visible;
 }
 
 .sess-bin:hover {
@@ -146,16 +148,13 @@
   background: linear-gradient(color-mix(in srgb, var(--mal) 18%, transparent), color-mix(in srgb, var(--mal) 18%, transparent)), var(--panel-solid);
 }
 
-/* Una archivada los lleva siempre a la vista, así que ahí sí guardan su sitio. */
-.session-row[data-archived="true"] .sess-more,
-.session-row[data-archived="true"] .sess-bin {
+/* Una archivada los lleva siempre a la vista (restaurar y la papelera), así
+   que ahí sí guardan su sitio en la fila. */
+.session-row[data-archived="true"] .sess-acciones {
   position: static;
   flex: none;
-  margin-block: 0;
-}
-
-.session-row[data-archived="true"] .sess-bin {
-  margin-left: 1px;
+  gap: 1px;
+  visibility: visible;
 }
 
 /* Aquí vivía el estado «armado» de la papelera, cuando borrar una sesión desde
@@ -164,17 +163,11 @@
    Se quita en vez de dejarlo por si acaso: una regla que no puede activarse es
    una pista falsa para el siguiente que venga a leer esto. */
 
-/* An archived row already shows its restore button; the bin joins it. */
-.session-row[data-archived="true"] .sess-bin {
-  visibility: visible;
-}
-
 .session-row[data-archived="true"] .session {
   opacity: 0.45;
 }
 
 .session-row[data-archived="true"] .sess-more {
-  visibility: visible;
   color: var(--accent);
 }
 

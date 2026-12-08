@@ -19,6 +19,7 @@ import { useT } from "../lib/i18n";
 import { redact } from "../lib/redact";
 import { sonar } from "../lib/sonidos";
 import type { Pane } from "../lib/tablero";
+import Velo from "./Velo";
 
 interface Pedido {
   id: number;
@@ -160,7 +161,7 @@ export default function EscudoVentana({ panes, stream = false }: { panes: Pane[]
   const lineas = pedido.diff ? tapar(pedido.diff).split("\n") : [];
 
   return (
-    <div className="modal-overlay escudo-velo" data-sin-mods="">
+    <Velo className="escudo-velo" data-sin-mods="">
       <div
         className="modal escudo-modal"
         data-tipo={pedido.tipo}
@@ -273,6 +274,6 @@ export default function EscudoVentana({ panes, stream = false }: { panes: Pane[]
           )}
         </div>
       </div>
-    </div>
+    </Velo>
   );
 }

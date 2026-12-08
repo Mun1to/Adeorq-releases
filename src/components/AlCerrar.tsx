@@ -21,6 +21,7 @@ import {
   type Abierto,
   type AlCerrar as Modo,
 } from "../lib/alCerrar";
+import Velo from "./Velo";
 
 /**
  * Oye la X de la ventana y hace lo que toque: cerrar, esconderse o preguntar.
@@ -100,7 +101,7 @@ export default function AlCerrar() {
   };
 
   return (
-    <div className="modal-overlay" {...propsDeVelo(bajoEnVelo, cancelar)}>
+    <Velo {...propsDeVelo(bajoEnVelo, cancelar)}>
       <div
         className="modal al-cerrar"
         role="dialog"
@@ -142,7 +143,7 @@ export default function AlCerrar() {
           )}
         </div>
       </div>
-    </div>
+    </Velo>
   );
 }
 

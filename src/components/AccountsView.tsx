@@ -55,6 +55,7 @@ import {
   ChevronIcon,
   RefreshIcon,
 } from "./Icons";
+import Velo from "./Velo";
 
 interface Info {
   plan: PlanInfo | null;
@@ -769,8 +770,11 @@ export default function AccountsView({
         )}
       </Secciones>
 
+      {/* El velo cuelga de `document.body`, fuera de esta pantalla: la marca sin
+          mods y los botones de Cuentas (`data-pantalla`, en
+          `46-mezcla-comandos-cuentas.css`) se los lleva él. */}
       {confirm && (
-        <div className="modal-overlay" {...propsDeVelo(bajoEnVelo, () => setConfirm(null))}>
+        <Velo data-sin-mods="" data-pantalla="cuentas" {...propsDeVelo(bajoEnVelo, () => setConfirm(null))}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3 className="modal-title">{t("Quitar cuenta")}</h3>
             <p className="modal-text">
@@ -791,7 +795,7 @@ export default function AccountsView({
               </button>
             </div>
           </div>
-        </div>
+        </Velo>
       )}
 
       {/* Cerrar sesión, en una o en todas. Un solo diálogo para los dos casos:
@@ -799,7 +803,7 @@ export default function AccountsView({
           cuántas. Se pregunta SIEMPRE porque volver de aquí cuesta un login por
           cuenta, aunque no se pierda nada más. */}
       {cerrando && (
-        <div className="modal-overlay" {...propsDeVelo(bajoEnVelo, () => setCerrando(null))}>
+        <Velo data-sin-mods="" data-pantalla="cuentas" {...propsDeVelo(bajoEnVelo, () => setCerrando(null))}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3 className="modal-title">{t("Cerrar sesión")}</h3>
             <p className="modal-text">
@@ -823,7 +827,7 @@ export default function AccountsView({
               </button>
             </div>
           </div>
-        </div>
+        </Velo>
       )}
     </div>
   );

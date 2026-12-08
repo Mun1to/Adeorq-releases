@@ -21,6 +21,7 @@ import {
   type SitioEstado,
 } from "../lib/cuentasWeb";
 import { AvisoIcon } from "./Icons";
+import Velo from "./Velo";
 
 const GRUPOS: { id: Grupo; titulo: string }[] = [
   { id: "cuentas", titulo: "Cuentas" },
@@ -217,7 +218,7 @@ export default function CuentasWeb({ estado, releer }: Props) {
       </div>
 
       {quitando && (
-        <div className="modal-overlay" {...propsDeVelo(bajoEnVelo, () => setQuitando(null))}>
+        <Velo data-sin-mods="" data-pantalla="cuentas" {...propsDeVelo(bajoEnVelo, () => setQuitando(null))}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3 className="modal-title">{t("Quitar {w}", { w: nombre(quitando.id) })}</h3>
             <p className="modal-text">
@@ -240,7 +241,7 @@ export default function CuentasWeb({ estado, releer }: Props) {
               </button>
             </div>
           </div>
-        </div>
+        </Velo>
       )}
     </div>
   );

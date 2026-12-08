@@ -90,7 +90,8 @@ import {
   TrashIcon,
   UnlinkIcon,
 } from "./Icons";
-import AvisoSesionAbierta from "./AvisoSesionAbierta";
+import BorrarSesionVentana from "./BorrarSesionVentana";
+import Velo from "./Velo";
 
 interface Props {
   width: number;
@@ -1092,7 +1093,7 @@ export default function Sidebar({
   );
 
   const sesionDown = (e: React.PointerEvent<HTMLLIElement>, id: string, proyecto: string) => {
-    if ((e.target as HTMLElement).closest(".sess-more, .sess-bin, input")) return;
+    if ((e.target as HTMLElement).closest(".sess-acciones, input")) return;
     arrastre.current = {
       id,
       x: e.clientX,
@@ -2470,32 +2471,38 @@ export default function Sidebar({
             donde el título ya se leía «S..». La carpeta sigue estando: sale
             entera en el globo de la fila. Y ascenderla también, en su menú, que
             es donde vive lo que se hace una vez en la vida de una sesión. */}
-        {isArchived ? (
+        {/* Los dos botones van juntos en una caja que flota, y no cada uno por
+            su cuenta: el «⋯» estaba a 36 px del borde porque la papelera
+            «medía 32», midió 45 y se pisaban (Munir, 2026-12-08). Dentro de
+            la caja se colocan solos, midan lo que midan. */}
+        <span className="sess-acciones">
+          {isArchived ? (
+            <button
+              className="mini sess-more"
+              data-tip={t("Restaurar: vuelve a la lista normal")}
+              onClick={() => unarchive(s.id)}
+            >
+              <EnterIcon size={13} />
+            </button>
+          ) : (
+            <button
+              className="mini sess-more"
+              data-tip={t("Renombrar, agrupar o archivar")}
+              onClick={(e) => openMenu(e, s, g.path)}
+            >
+              ⋯
+            </button>
+          )}
+          {/* The bin sits in the row itself and not only in the menu: it is the
+              one thing he asked for by name, and two clicks deep is not it. */}
           <button
-            className="mini sess-more"
-            data-tip={t("Restaurar: vuelve a la lista normal")}
-            onClick={() => unarchive(s.id)}
+            className="mini sess-bin"
+            data-tip={t("Borrar la sesión: va a la papelera")}
+            onClick={() => setBinning(s)}
           >
-            <EnterIcon size={13} />
+            <TrashIcon size={15} />
           </button>
-        ) : (
-          <button
-            className="mini sess-more"
-            data-tip={t("Renombrar, agrupar o archivar")}
-            onClick={(e) => openMenu(e, s, g.path)}
-          >
-            ⋯
-          </button>
-        )}
-        {/* The bin sits in the row itself and not only in the menu: it is the
-            one thing he asked for by name, and two clicks deep is not it. */}
-        <button
-          className="mini sess-bin"
-          data-tip={t("Borrar la sesión: va a la papelera")}
-          onClick={() => setBinning(s)}
-        >
-          <TrashIcon size={15} />
-        </button>
+        </span>
         {/* El hilo de luz, en una pieza suya que gira entera en la tarjeta
             gráfica (`03-barra-lateral.css`). Antes era el fondo de la fila y
             se repintaba en cada fotograma. */}
@@ -3476,7 +3483,7 @@ export default function Sidebar({
       )}
 
       {naming && (
-        <div className="modal-overlay" {...propsDeVelo(bajoEnVelo, () => setNaming(null))}>
+        <Velo {...propsDeVelo(bajoEnVelo, () => setNaming(null))}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3 className="modal-title">{t("Cómo se llama aquí")}</h3>
             <p className="modal-text modal-dim">
@@ -3507,11 +3514,11 @@ export default function Sidebar({
               </button>
             </div>
           </div>
-        </div>
+        </Velo>
       )}
 
       {tirando && (
-        <div className="modal-overlay" {...propsDeVelo(bajoEnVelo, () => setTirando(null))}>
+        <Velo {...propsDeVelo(bajoEnVelo, () => setTirando(null))}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3 className="modal-title">{t("Borrar la carpeta del disco")}</h3>
             <p className="modal-text">
@@ -3579,11 +3586,11 @@ export default function Sidebar({
               </button>
             </div>
           </div>
-        </div>
+        </Velo>
       )}
 
       {confirm && (
-        <div className="modal-overlay" {...propsDeVelo(bajoEnVelo, () => setConfirm(null))}>
+        <Velo {...propsDeVelo(bajoEnVelo, () => setConfirm(null))}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3 className="modal-title">{t("Archivar sesión")}</h3>
             <p className="modal-text">
@@ -3631,35 +3638,17 @@ export default function Sidebar({
               </button>
             </div>
           </div>
-        </div>
+        </Velo>
       )}
 
-      {/* Short on purpose. It is one sentence and one button, because the
-          recycle bin is the real safety net: the dialog is here to stop a
-          misclick, not to make him read. */}
       {binning && (
-        <div className="modal-overlay" {...propsDeVelo(bajoEnVelo, () => setBinning(null))}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3 className="modal-title">{t("Borrar la sesión")}</h3>
-            <p className="modal-text">
-              {t(
-                "«{n}» se va a la papelera. Desaparece de Adeorq y también de {p}, así que ya no podrás retomarla. Si te arrepientes, está en la papelera.",
-                { n: binning.title, p: proveedorDe(binning.fuente ?? "claude")?.label ?? "Claude Code" },
-              )}
-            </p>
-            {binning.live && (
-              <AvisoSesionAbierta nota={t("La terminal sigue funcionando, pero su conversación deja de estar en disco: al cerrarla no habrá nada que retomar.")} />
-            )}
-            <div className="modal-actions">
-              <button className="mini modal-cancel" onClick={() => setBinning(null)}>
-                {t("Cancelar")}
-              </button>
-              <button className="np-btn modal-danger" onClick={() => doDelete(binning)}>
-                {t("Borrar")}
-              </button>
-            </div>
-          </div>
-        </div>
+        <BorrarSesionVentana
+          nombre={binning.title}
+          proveedor={proveedorDe(binning.fuente ?? "claude")?.label ?? "Claude Code"}
+          abierta={binning.live ? t("La terminal sigue funcionando, pero su conversación deja de estar en disco: al cerrarla no habrá nada que retomar.") : undefined}
+          onCancelar={() => setBinning(null)}
+          onBorrar={() => doDelete(binning)}
+        />
       )}
     </aside>
   );

@@ -141,6 +141,7 @@ import { sonar } from "../lib/sonidos";
 import { tecladoAlNacer } from "../lib/tecleando";
 import { useBarraDelLienzoCabe } from "../lib/barraDelLienzoCabe";
 import type { Hit } from "../lib/redact";
+import Velo from "./Velo";
 
 // META 5: the cockpit as a board. The grid stays untouched (it works and is
 // used daily); this is a second workspace where terminals can be placed freely
@@ -3990,7 +3991,7 @@ ${ruta}` : ruta;
 
       {ayuda && <CanvasAyuda velo={bajoEnVelo} onCerrar={() => setAyuda(false)} />}
       {editing && (
-        <div className="modal-overlay" {...propsDeVelo(bajoEnVelo, () => setEditing(null))}>
+        <Velo {...propsDeVelo(bajoEnVelo, () => setEditing(null))}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3 className="modal-title">{t("Qué pasa por esta flecha")}</h3>
             <p className="modal-text">
@@ -4042,14 +4043,14 @@ ${ruta}` : ruta;
               </button>
             </div>
           </div>
-        </div>
+        </Velo>
       )}
 
       {/* Importar no es solo pintar: una terminal guardada vuelve a abrirse, y
           eso arranca procesos de verdad. Por eso se cuenta lo que trae el
           archivo y se pregunta, en vez de abrir cinco Claudes de golpe. */}
       {entrante && (
-        <div className="modal-overlay" {...propsDeVelo(bajoEnVelo, () => setEntrante(null))}>
+        <Velo {...propsDeVelo(bajoEnVelo, () => setEntrante(null))}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h3 className="modal-title">{t("Abrir este lienzo")}</h3>
             <ul className="canvas-import">
@@ -4089,7 +4090,7 @@ ${ruta}` : ruta;
               </button>
             </div>
           </div>
-        </div>
+        </Velo>
       )}
 
       {(relays.length > 0 || note) && (

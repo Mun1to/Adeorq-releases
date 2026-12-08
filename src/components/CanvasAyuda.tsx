@@ -1,5 +1,6 @@
 import { propsDeVelo } from "../lib/velo";
 import { useT } from "../lib/i18n";
+import Velo from "./Velo";
 
 // La ayuda del lienzo, abierta con el «?» de su barra. Era solo un globo al
 // pasar el ratón, y al pulsarlo no pasaba nada (Munir, 2026-10-07).
@@ -19,7 +20,7 @@ export default function CanvasAyuda({
     t("El tablero se guarda solo; «Lienzo» lo exporta a un archivo o abre otro."),
   ];
   return (
-    <div className="modal-overlay" {...propsDeVelo(velo, onCerrar)}>
+    <Velo {...propsDeVelo(velo, onCerrar)}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h3 className="modal-title">{t("Cómo va el lienzo")}</h3>
         <ul className="modal-lista">
@@ -33,6 +34,6 @@ export default function CanvasAyuda({
           </button>
         </div>
       </div>
-    </div>
+    </Velo>
   );
 }

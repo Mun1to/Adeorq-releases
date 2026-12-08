@@ -1,6 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { RescateContext } from "./ResguardoPanel";
-import { createPortal } from "react-dom";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { colaDeTamanos, type ColaDeTamanos } from "../lib/tamanoPty";
@@ -58,7 +57,6 @@ import {
   RestoreIcon,
   TrashIcon,
 } from "./Icons";
-import AvisoSesionAbierta from "./AvisoSesionAbierta";
 import AgentesDePanel from "./AgentesDePanel";
 import KindIcon, { kindDeComando } from "./KindIcon";
 import { hueOf } from "../lib/colors";
@@ -94,7 +92,6 @@ import {
 } from "../lib/redimension";
 import { modoRendimiento } from "../lib/rendimiento";
 import { sessionIdOf } from "../lib/comandos";
-import { propsDeVelo } from "../lib/velo";
 import { proveedorDe, sabe } from "../lib/providers";
 import { olvidarTerminal, registrarTerminal } from "../lib/terminales";
 import { elegirEnPanel } from "../lib/elegirEnPanel";
@@ -115,6 +112,7 @@ import { mandoUnaFrase } from "../lib/hablada";
 import { hablarCon } from "../lib/decisiones";
 import DiffEspejo from "./DiffEspejo";
 import { arranqueDeAhora } from "../lib/conserje";
+import BorrarSesionVentana from "./BorrarSesionVentana";
 
 interface Props {
   id: number;
@@ -375,8 +373,6 @@ export default function TerminalPane({
       `null` es «no se está editando»; el texto vive aquí y no en el DOM para
       que Escape pueda tirarlo sin tocar nada. */
   const [nombreEnEdicion, setNombreEnEdicion] = useState<string | null>(null);
-  /** Ver `lib/velo.ts`: distingue pinchar el velo de soltar ahí un arrastre. */
-  const bajoEnVelo = useRef(false);
   const [agents, setAgents] = useState({ live: 0, total: 0 });
   // Per-pane blur for streams: hide THIS terminal without hiding the rest.
   const [blurred, setBlurred] = useState(false);
@@ -2795,48 +2791,24 @@ export default function TerminalPane({
           </div>
         </div>
       )}
-      {/* El diálogo de borrar, con las mismas clases que el de la barra: es la
-          misma pregunta y tiene que verse igual la haga quien la haga.
-          A `document.body` y no aquí donde cae, como el del Capataz: esto tapa
-          y desenfoca la app ENTERA, y un `position: fixed` deja de mirar a la
-          ventana en cuanto un ancestro tiene un filtro o una transformación,
-          que es exactamente lo que tiene el panel de una terminal. */}
-      {borrando &&
-        sidBorrable &&
-        createPortal(
-          <div className="modal-overlay" {...propsDeVelo(bajoEnVelo, () => setBorrando(false))}>
-            <div className="modal" onClick={(e) => e.stopPropagation()}>
-              <h3 className="modal-title">{t("Borrar la sesión")}</h3>
-              <p className="modal-text">
-                {t(
-                  "«{n}» se va a la papelera. Desaparece de Adeorq y también de {p}, así que ya no podrás retomarla. Si te arrepientes, está en la papelera.",
-                  { n: name, p: proveedorDe(kind)?.label ?? "Claude Code" },
-                )}
-              </p>
-              {/* El aviso que la barra solo enseña a veces aquí sale SIEMPRE: si
-                  estás leyendo esto desde el encabezado de una terminal, esa
-                  terminal está abierta por definición. */}
-              <AvisoSesionAbierta nota={t("Se cierra esta terminal y su conversación deja de estar en disco.")} />
-              <div className="modal-actions">
-                <button className="mini modal-cancel" onClick={() => setBorrando(false)}>
-                  {t("Cancelar")}
-                </button>
-                <button
-                  className="np-btn modal-danger"
-                  onClick={() => {
-                    setBorrando(false);
-                    borrarSesionDePanel(id, kind, ctx?.folder ?? "", sidBorrable)
-                      .then(() => onClose(id))
-                      .catch((e) => setNote(`No he podido borrarla: ${e}`));
-                  }}
-                >
-                  {t("Borrar")}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      {/* La misma ventana que la de la barra (`BorrarSesionVentana`). El aviso
+          que la barra solo enseña a veces aquí sale SIEMPRE: si estás leyendo
+          esto desde el encabezado de una terminal, esa terminal está abierta
+          por definición. */}
+      {borrando && sidBorrable && (
+        <BorrarSesionVentana
+          nombre={name}
+          proveedor={proveedorDe(kind)?.label ?? "Claude Code"}
+          abierta={t("Se cierra esta terminal y su conversación deja de estar en disco.")}
+          onCancelar={() => setBorrando(false)}
+          onBorrar={() => {
+            setBorrando(false);
+            borrarSesionDePanel(id, kind, ctx?.folder ?? "", sidBorrable)
+              .then(() => onClose(id))
+              .catch((e) => setNote(`No he podido borrarla: ${e}`));
+          }}
+        />
+      )}
       {/* El aro del estado, encima de todo y sin coger el ratón; el `<i>` es su
           tramo, que solo se ve trabajando (`05-cabina.css`). */}
       <span className="pane-aro" aria-hidden="true">

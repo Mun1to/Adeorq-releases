@@ -121,7 +121,12 @@ caso("sin mods no hay hoja ni línea en el rastro", hojaDeLosMods([]) === "" && 
     ["src/components/TerminalPane.tsx", '<div className="pane-ask" data-sin-mods="">'],
     ["src/components/SettingsView.tsx", '<section className="panel-card" data-sin-mods="">\n                <h2>{t("Modo de permisos")}</h2>'],
     ["src/components/AjustesMcp.tsx", '<section className="panel-card" data-sin-mods="">\n      <h2>{t("Qué puede hacer cada cliente por el MCP")}</h2>'],
-    ["src/components/PedirSecreto.tsx", '<div className="modal-overlay" data-sin-mods=""'],
+    ["src/components/PedirSecreto.tsx", '<Velo data-sin-mods=""'],
+    // Las ventanas de Cuentas cuelgan de `body` (`Velo.tsx`), fuera de la zona
+    // marcada de su pantalla: la marca la lleva su velo.
+    ["src/components/AccountsView.tsx", '<Velo data-sin-mods="" data-pantalla="cuentas" {...propsDeVelo(bajoEnVelo, () => setConfirm(null))}>'],
+    ["src/components/AccountsView.tsx", '<Velo data-sin-mods="" data-pantalla="cuentas" {...propsDeVelo(bajoEnVelo, () => setCerrando(null))}>'],
+    ["src/components/CuentasWeb.tsx", '<Velo data-sin-mods="" data-pantalla="cuentas"'],
     ["src/components/AjustesBotsConexion.tsx", '<section className="panel-card" data-sin-mods="">\n      <h2>{t("Conectar un bot")}</h2>'],
     ["src/components/AccountsView.tsx", '<div className="panel accounts" data-sin-mods="">'],
   ];

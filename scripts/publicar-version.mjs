@@ -72,7 +72,7 @@ console.log(`Prueba declarada — ${r.escalon}: ${r.detalle}\n`);
 // Y los comprobadores de la casa, todos (`comprobar.mjs`). Cada uno nació de un fallo
 // ya pagado, y hasta el 2026-10-06 se lanzaban a mano y de uno en uno: dos
 // bancos llevaban semanas en rojo sin que nadie lo viera. Aquí no se pueden
-// olvidar. Son unos cuatro minutos, y van después del guardián de las notas
+// olvidar. Son unos dos minutos y medio, y van después del guardián de las notas
 // (que es instantáneo) y antes de tocar nada de fuera.
 //
 // `--sin-comprobar` existe por una sola razón: un arreglo de seguridad o de
@@ -80,7 +80,7 @@ console.log(`Prueba declarada — ${r.escalon}: ${r.detalle}\n`);
 // que alguien ponga en verde un banco que no tiene que ver. Se dice en voz alta.
 if (process.argv.includes("--sin-comprobar")) {
   console.log("AVISO: esta versión sale SIN pasar los comprobadores (--sin-comprobar).\n");
-} else if (!todoEnVerde()) {
+} else if (!(await todoEnVerde())) {
   console.error("\nESTA VERSIÓN NO SALE.\n\n  Hay comprobadores en rojo: arriba dice cuáles y por qué.\n");
   process.exit(1);
 }

@@ -37,6 +37,7 @@ import { propsDeVelo } from "../lib/velo";
 import { ChevronIcon, FolderIcon, PlusIcon, RefreshIcon, UnlinkIcon } from "./Icons";
 import { CAJAS, cabeEnCaja, cajasDisponibles, nombreDeCaja, type Caja } from "../lib/cajas";
 import { useTopeAbrir } from "../lib/topeAbrir";
+import Velo from "./Velo";
 
 /** Everything needed to open one terminal, once both steps are answered. */
 export interface Launch {
@@ -390,7 +391,7 @@ export default function NewSession({
   const toolLabel = tools.find((x) => x.id === provider)?.label ?? provider;
 
   return (
-    <div className="modal-overlay" {...propsDeVelo(bajoEnVelo, onClose)}>
+    <Velo {...propsDeVelo(bajoEnVelo, onClose)}>
       <div className="modal wizard" onClick={(e) => e.stopPropagation()}>
         <header className="wiz-head">
           <h3 className="modal-title">{t("Abrir una sesión")}</h3>
@@ -936,6 +937,6 @@ export default function NewSession({
           </div>
         )}
       </div>
-    </div>
+    </Velo>
   );
 }

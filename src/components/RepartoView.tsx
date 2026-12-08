@@ -46,6 +46,7 @@ import { useT } from "../lib/i18n";
 import { propsDeVelo } from "../lib/velo";
 import { useRef } from "react";
 import ProviderMark from "./ProviderMark";
+import Velo from "./Velo";
 
 /**
  * Los cuatro puestos de siempre, como atajo para escribir.
@@ -294,7 +295,7 @@ export default function RepartoView({ cuentas, sugerido, inicial, onAbrirLote, o
   const sobran = crudas.length > MAX_TAREAS;
 
   return (
-    <div className="modal-overlay" {...propsDeVelo(bajoEnVelo, onClose)}>
+    <Velo {...propsDeVelo(bajoEnVelo, onClose)}>
       <div className="modal reparto" onClick={(e) => e.stopPropagation()}>
         <header className="wiz-head">
           <h3 className="modal-title">{t("Repartir varias tareas")}</h3>
@@ -508,6 +509,6 @@ export default function RepartoView({ cuentas, sugerido, inicial, onAbrirLote, o
           </div>
         </footer>
       </div>
-    </div>
+    </Velo>
   );
 }

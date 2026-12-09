@@ -85,6 +85,7 @@ const QUE_HIZO: Record<string, string> = {
   leer_turno: "Leyó una conversación",
   get_agenda: "Miró la agenda",
   get_mods: "Miró los mods",
+  apuntar_fallo: "Apuntó un fallo de Adeorq",
   otra: "Pidió algo que no existe",
 };
 

@@ -1,6 +1,7 @@
 // Saca las fotos de un idioma. Monta la casa (sesiones, agenda, decisiones,
 // lienzo), abre el tablero de la Cabina con las sesiones grabadas y va vista por
 // vista. Uso: node fotos.mjs <en|es> [vista...]   (sin vistas: todas)
+import { readFileSync } from "node:fs";
 import { abrir, apartarRaton, clicExacto, dormir, sinWebgl, vista } from "./escena.mjs";
 import { cabina, montar as montarTablero } from "./tablero.mjs";
 import { TEXTOS } from "./textos.mjs";
@@ -20,13 +21,34 @@ const foto = async (nombre) => {
   console.log(await p.foto(`${SALIDA}/${nombre}.png`));
 };
 
+/** Las grabaciones solo salen limpias pintadas al tamaño en que se hicieron
+ *  (README, punto 2). `repetir.mjs` apunta en `p/rec/repetir.log` cada medida a
+ *  la que pinta; se mira la última de cada grabación desde `desde`, y si alguna
+ *  no es la de las grabaciones la foto no se hace: saldría con letras sueltas. */
+const GRABADAS = "87x21";
+function torcidasDesde(desde) {
+  const ultima = new Map();
+  for (const l of readFileSync(new URL("./p/rec/repetir.log", import.meta.url), "utf8").split(/\r?\n/)) {
+    const [hora, grabacion, medida] = l.trim().split(" ");
+    // Las del otro idioma son de la escena anterior, que aún se estaba cerrando.
+    if (!medida || !grabacion.split(/[\\/]/).pop().startsWith(`${idioma}-`)) continue;
+    if (Date.parse(hora) >= desde) ultima.set(grabacion, medida);
+  }
+  const malas = [...ultima].filter(([, m]) => m !== GRABADAS);
+  for (const [g, m] of malas) console.error(`  ${g} se pinta a ${m} y se grabó a ${GRABADAS}`);
+  if (malas.length) process.exitCode = 1;
+  return malas.length > 0;
+}
+
 const algunaDeCabina = ["cockpit", "dashboard", "profile", "agenda", "decisions", "commands", "accounts", "settings", "canvas"].some(quiere);
 if (algunaDeCabina) {
   // ── La Cabina: cuatro agentes, cada uno en lo suyo ─────────────────────────
+  const montada = Date.now();
   await montar(cabina(idioma));
   if (quiere("cockpit")) {
     // La barra no se toca: un clic en un proyecto le abre una sesión nueva.
-    await foto("cockpit");
+    if (torcidasDesde(montada)) console.error("cockpit: NO se hace (README de las capturas, punto 2)");
+    else await foto("cockpit");
   }
   if (quiere("dashboard")) {
     await vista(p, "panel", 2500);
@@ -37,7 +59,7 @@ if (algunaDeCabina) {
     await foto("dashboard");
   }
   if (quiere("profile")) {
-    // Tu nombre, las cuatro secciones con su resumen y tu uso (el de ejemplo de Sam).
+    // Tu nombre, las cinco secciones (todas con su resumen menos la de la cuota) y tu uso (el de ejemplo de Sam).
     await vista(p, "perfil", 4000);
     await foto("profile");
   }
@@ -45,8 +67,8 @@ if (algunaDeCabina) {
     await vista(p, "agenda", 3000);
     // Con un proyecto elegido, la portada cuenta sus metas. El clic lo quita si
     // ya estaba puesto, así que se mira antes.
-    const elegido = () => p.js(`(document.querySelectorAll('button.ag-cifra')[2]?.textContent ?? '').includes('storefront-api')`);
-    if (!(await elegido())) await p.clic("aside.ag-rail button.project-logo", "SA").catch((e) => console.log(String(e)));
+    const elegido = () => p.js(`document.querySelector('.ag-rail button.ag-proyecto[data-active="true"]')?.textContent.trim() === 'storefront-api'`);
+    if (!(await elegido())) await p.clic(".ag-rail button.ag-proyecto", "storefront-api").catch((e) => console.log(String(e)));
     await dormir(1200);
     console.log("  proyecto elegido:", await elegido());
     // El panel de objetivos del día, que flota sobre cualquier vista.
@@ -86,10 +108,12 @@ if (algunaDeCabina) {
     await foto("settings");
   }
   if (quiere("canvas")) {
+    const alLienzo = Date.now();
     await vista(p, "lienzo", 7000);
     await sinWebgl(p);
     await dormir(3000);
-    await foto("canvas");
+    if (torcidasDesde(alLienzo)) console.error("canvas: NO se hace (README de las capturas, punto 2)");
+    else await foto("canvas");
     // Dónde quedan en esa foto el tablero de tareas y el enjambre, en píxeles
     // de la página: la portada enseña cada uno solo, recortado de `canvas.png`
     // (que va a doble escala, así que el recorte multiplica por dos).

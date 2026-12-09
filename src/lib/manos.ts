@@ -89,6 +89,9 @@ export const MANOS = {
   /** Enseñarle a Munir una imagen, una página o una web del PC en el móvil.
       No toca terminales, va con montar trabajo. */
   compartir: "mcp__adeorq__compartir_en_el_movil",
+  /** Apuntar un fallo de Adeorq en el registro de `_docs` (`mcp/apuntar_fallo.rs`):
+      solo añade una fila, va con montar trabajo, como en el escalón del MCP. */
+  fallo: "mcp__adeorq__apuntar_fallo",
   /** Cómo se cambia el aspecto de Adeorq sin perderlo al actualizar: la guía
       de los mods y los que hay. Solo lee archivos. */
   mods: "mcp__adeorq__get_mods",
@@ -119,7 +122,7 @@ const LECTURA = [
   MANOS.decision,
   MANOS.mods,
 ];
-const MONTAR = [MANOS.abrir, MANOS.enlazar, MANOS.decidir, MANOS.resolver, MANOS.compartir, MANOS.compactarme, MANOS.entregar];
+const MONTAR = [MANOS.abrir, MANOS.enlazar, MANOS.decidir, MANOS.resolver, MANOS.compartir, MANOS.compactarme, MANOS.entregar, MANOS.fallo];
 /** Lo que puede pisar el trabajo de otro: escribirle, mandarle teclas o cerrarlo. */
 const PISAR = [MANOS.teclear, MANOS.teclas, MANOS.cerrar, MANOS.compactar];
 

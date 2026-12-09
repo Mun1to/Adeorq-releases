@@ -68,6 +68,12 @@ export interface PedidoMcp {
    *  de teclas) y lo que se le escribe al acabar (`null`, el de la casa). */
   mensaje?: string;
   seguir?: string | null;
+  /** `cuenta_muerta`: la carpeta de la cuenta (vacía, la principal) y por qué
+   *  no puede trabajar, visto en su pantalla (`mcp/cuenta_muerta.rs`). Lo pone Rust. */
+  dir?: string;
+  porque?: string;
+  /** `uso`: cuántas terminales más caben ahora (memoria y tope de la hora). Lo pone Rust. */
+  caben?: number;
   /** `entrega`: lo que entregó la hija `paneId` a su madre (`entregar`, ya
    *  validado en `mcp/entregar.rs`). */
   madre?: number;

@@ -20,7 +20,8 @@ const armario = new Map<string, string>();
   key: () => null,
   length: 0,
 } as Storage;
-import { abrirElRelevo, apuntarAgotada, comandoDeRelevo, conLasAgotadas, cuentaDelRelevo, deSuComando, elegirParaRelevo, olvidarAgotadas, textoDeSeguir, type ManosDelRelevo } from "../src/lib/relevoCuota";
+import { parteDelEquipo } from "../src/lib/mundo";
+import { abrirElRelevo, apuntarAgotada, apuntarMuerta, comandoDeRelevo, conLasAgotadas, cuentaDelRelevo, deSuComando, elegirParaRelevo, olvidarAgotadas, textoDeSeguir, type ManosDelRelevo } from "../src/lib/relevoCuota";
 import { apuntarCopia, copiaCerrada, copiaDe, soltarCopia } from "../src/lib/copiaAparte";
 import { elegirCuenta, type CuentaViva } from "../src/lib/router";
 
@@ -44,6 +45,70 @@ const viva = (label: string, o: Partial<CuentaViva> = {}): CuentaViva => ({
   ...o,
 });
 const SEGUNDA = "C:\\cuentas\\2da MAIN";
+
+{
+  // 9-dic-2026: la principal al 93 % y la «2da MAIN» con el pago pendiente, que no
+  // dice su gasto. `open_pane` la elegía como «la menos mala» y nacía muerta.
+  // Con la pantalla vista (`apuntarMuerta`), ya no se elige mientras quede otra,
+  // y `get_usage` lo dice.
+  olvidarAgotadas();
+  const l = [viva("Principal", { gastado: 93, renueva: AHORA + 3 * 3_600_000 }), viva("2da MAIN"), viva("Pro", { gastado: 95, renueva: AHORA + 4 * DIA })];
+  apuntarMuerta(SEGUNDA, "tiene un pago pendiente", AHORA);
+  const vistas = conLasAgotadas(l, AHORA);
+  comprueba("la que dijo que no puede trabajar sale marcada", vistas[1].muerta === "tiene un pago pendiente" && !vistas[0].muerta, vistas.map((v) => v.muerta));
+  const e = elegirCuenta(vistas, AHORA);
+  comprueba("y no se elige mientras quede otra, aunque estén sin sitio", !!e && e.viva.cuenta.label !== "2da MAIN", e);
+  const sola = elegirCuenta([vistas[1], vistas[0]], AHORA);
+  comprueba("ni frente a una sola llena", sola?.viva.cuenta.label === "Principal", sola);
+  const conSitio = elegirCuenta(conLasAgotadas([viva("Principal", { gastado: 40, renueva: AHORA + 2 * DIA }), viva("2da MAIN")], AHORA), AHORA);
+  comprueba("el porqué de open_pane dice que no puede trabajar", !!conSitio?.porque.includes("«2da MAIN» no puede trabajar (tiene un pago pendiente)"), conSitio?.porque);
+  const luego = conLasAgotadas(l, AHORA + 6 * 3_600_000 + 1);
+  comprueba("a las seis horas vuelve a contar", !luego[1].muerta, luego[1]);
+  const parte = parteDelEquipo(vistas, AHORA);
+  comprueba("get_usage la enseña como que no puede trabajar", parte.includes("«2da MAIN»") && parte.includes("NO PUEDE TRABAJAR: tiene un pago pendiente"), parte);
+  olvidarAgotadas();
+}
+
+{
+  // 9-dic-2026: la principal al 93 % renovándose en 3 h quedaba fuera por el tope
+  // del 92 %, justo cuando era la que más cuota tiraba. Cerca de renovarse (menos
+  // de 6 h) el tope sube al 99 %, y open_pane y get_usage lo dicen.
+  olvidarAgotadas();
+  const H = 3_600_000;
+  const cerca = elegirCuenta([viva("Principal", { gastado: 93, renueva: AHORA + 3 * H }), viva("Pro", { gastado: 40, renueva: AHORA + 4 * DIA })], AHORA);
+  comprueba("al 93 % y renovándose en 3 h, entra y gana", cerca?.viva.cuenta.label === "Principal" && !cerca.sinSitio, cerca);
+  comprueba("y el porqué dice que su tope sube", !!cerca?.porque.includes("Pasa del 92 %, pero se renueva en 3 h: hasta el 99 %"), cerca?.porque);
+  const lejos = elegirCuenta([viva("Principal", { gastado: 93, renueva: AHORA + 2 * DIA }), viva("Pro", { gastado: 40, renueva: AHORA + 4 * DIA })], AHORA);
+  comprueba("al 93 % con dos días por delante, sigue fuera", lejos?.viva.cuenta.label === "Pro" && !!lejos.porque.includes("no entra por llegar al 92 %"), lejos?.porque);
+  const llena = elegirCuenta([viva("Principal", { gastado: 99.5, renueva: AHORA + 3 * H }), viva("Pro", { gastado: 40, renueva: AHORA + 4 * DIA })], AHORA);
+  comprueba("al 99,5 % ni cerca de renovarse entra", llena?.viva.cuenta.label === "Pro" && !!llena.porque.includes("no entra por llegar al 99 %"), llena?.porque);
+  const justo = elegirCuenta([viva("Principal", { gastado: 93, renueva: AHORA + 6 * H + 60_000 }), viva("Pro", { gastado: 40, renueva: AHORA + 4 * DIA })], AHORA);
+  comprueba("a seis horas y un minuto, el tope sigue en el 92 %", justo?.viva.cuenta.label === "Pro", justo?.porque);
+  const parte = parteDelEquipo([viva("Principal", { gastado: 93, renueva: AHORA + 3 * H })], AHORA);
+  comprueba("get_usage dice que su tope sube y no la da por agotada", parte.includes("su tope sube al 99 %") && !parte.includes("AGOTADA"), parte);
+}
+
+{
+  // Orquio General, 9-dic-2026, 7:50: «Principal» al 95 % y renovándose a las
+  // 8:00, y get_usage decía «⚠ AGOTADA». A menos de 2 h se dice lo contrario.
+  const H = 3_600_000;
+  const renueva = AHORA + 50 * 60_000;
+  const f = new Date(renueva);
+  const hora = `${String(f.getHours()).padStart(2, "0")}:${String(f.getMinutes()).padStart(2, "0")}`;
+  const ya = parteDelEquipo([viva("Principal", { gastado: 94.6, renueva })], AHORA, 3);
+  comprueba("a 50 min de renovarse con un 5 % sin gastar dice ÚSALA YA, el % y la hora", ya.includes(`ÚSALA YA: el 5 % se pierde a las ${hora}`) && !ya.includes("AGOTADA"), ya);
+  comprueba("y cuántas terminales caben ahora", ya.includes("caben 3 terminales más"), ya);
+  const una = parteDelEquipo([viva("Principal", { gastado: 60, renueva })], AHORA, 1);
+  comprueba("también con mucha cuota por gastar, y en singular", una.includes("ÚSALA YA: el 40 %") && una.includes("caben 1 terminal más"), una);
+  const ninguna = parteDelEquipo([viva("Principal", { gastado: 94.6, renueva })], AHORA, 0);
+  comprueba("sin sitio, dice que cierre las que acabaron", ninguna.includes("ÚSALA YA") && ninguna.includes("no cabe ninguna terminal más"), ninguna);
+  const lejos = parteDelEquipo([viva("Principal", { gastado: 94.6, renueva: AHORA + 2 * H + 60_000 })], AHORA, 3);
+  comprueba("a 2 h y un minuto, aún no", !lejos.includes("ÚSALA YA"), lejos);
+  const llena = parteDelEquipo([viva("Principal", { gastado: 99.4, renueva })], AHORA, 3);
+  comprueba("al 99,4 % (por encima del tope) sigue AGOTADA", llena.includes("AGOTADA") && !llena.includes("ÚSALA YA"), llena);
+  const parada5h = parteDelEquipo([viva("Principal", { gastado: 80, renueva, sesion: 100, sesionRenueva: AHORA + 3 * H })], AHORA, 3);
+  comprueba("parada por su tope de 5 horas, no se le dice que la use", !parada5h.includes("ÚSALA YA") && parada5h.includes("PARADA"), parada5h);
+}
 
 {
   olvidarAgotadas();

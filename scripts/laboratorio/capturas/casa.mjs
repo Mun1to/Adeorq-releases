@@ -41,6 +41,13 @@ export function montarCasa(idioma) {
     escribir(join(CASA, ".claude", "skills", nombre, "SKILL.md"), `---\nname: ${nombre}\ndescription: ${descripcion}\n---\n\n# ${nombre}\n\n${descripcion}\n`);
   }
 
+  // ── Cuota ─────────────────────────────────────────────────────────────────
+  // Lo que apunta `usage_of` en cada lectura (`cuota_historia.rs`). Sam no tiene
+  // ninguna, y una de verdad se colaría en la demo: la de Copilot sale de lanzar
+  // el `copilot` de quien vuelca, con su cuenta (pasó el 2026-12-09). La página
+  // ya contesta con cuotas de mentira (`escena.mjs`); esto borra lo de antes.
+  rmSync(join(DATOS, "cuota-historia.jsonl"), { force: true });
+
   // ── Agenda ────────────────────────────────────────────────────────────────
   escribir(join(DATOS, "bandeja.md"), t.bandeja.map((l) => `- ${l}`).join("\n") + "\n");
   rmSync(join(DATOS, "objetivos"), { recursive: true, force: true });

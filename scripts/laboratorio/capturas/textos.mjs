@@ -26,10 +26,12 @@ function lienzo(idioma, t) {
       // se hicieron, el de la Cabina (87 × 21 desde Contraste, 0.9.259): Codex
       // pinta con posiciones absolutas, y Claude Code, con otras filas, deja
       // restos de pantallas anteriores (a 95 × 22 salían letras sueltas y
-      // tachadas). 785 × 500 da 87 × 21 en las tres: se mira en `p/rec/repetir.log`.
-      { tipo: "term", id: "t3", x: 580, y: -260, w: 785, h: 500, kind: "shell", proyecto: "invoice-cli", ruta: P("invoice-cli"), cmd: repetir(`${idioma}-invoice-mid`, "codex") },
-      { tipo: "term", id: "t1", x: -380, y: 320, w: 785, h: 500, kind: "claude", proyecto: "storefront-api", ruta: P("storefront-api"), cmd: repetir(`${idioma}-storefront`) },
-      { tipo: "term", id: "t2", x: 580, y: 320, w: 785, h: 500, kind: "claude", proyecto: "landing-web", ruta: P("landing-web"), cmd: repetir(`${idioma}-landing-mid`) },
+      // tachadas). 794 × 500 da 87 × 21 en las tres (785 daba 86 columnas
+      // desde que el marco de la terminal ensanchó 9 px, medido el 2026-12-09):
+      // se mira en `p/rec/repetir.log`.
+      { tipo: "term", id: "t3", x: 580, y: -260, w: 794, h: 500, kind: "shell", proyecto: "invoice-cli", ruta: P("invoice-cli"), cmd: repetir(`${idioma}-invoice-mid`, "codex") },
+      { tipo: "term", id: "t1", x: -380, y: 320, w: 794, h: 500, kind: "claude", proyecto: "storefront-api", ruta: P("storefront-api"), cmd: repetir(`${idioma}-storefront`) },
+      { tipo: "term", id: "t2", x: 580, y: 320, w: 794, h: 500, kind: "claude", proyecto: "landing-web", ruta: P("landing-web"), cmd: repetir(`${idioma}-landing-mid`) },
       // El enjambre ocupa la esquina de arriba a la derecha y las notas bajan,
       // algo más cortas, hasta donde acaban las terminales: el tablero solo se
       // ensancha 80 px, no crece de alto y el zoom no cae de 0,55.

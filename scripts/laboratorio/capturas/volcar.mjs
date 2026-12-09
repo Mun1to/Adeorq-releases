@@ -6,13 +6,13 @@
 //
 // Uso: node volcar.mjs <en|es> [parte...]   (sin partes: todo)
 //   partes: cabina panel chat perfil agenda decisiones memoria cuentas
-//           comandos ajustes lienzo extras barra hojas
+//           gasto comandos ajustes lienzo extras barra hojas
 // Deja en `volcado/<idioma>/`:
 //   app-cabina.html, app-lienzo.html   la ventana entera en esas dos vistas
 //   v-<vista>.html                     la raíz de cada una de las otras
 //   v-<vista>--<n>.html                la misma con su pestaña n abierta
 //   x-volver-<vista>                   «‹ Perfil › Agenda», encima de las
-//                                      cuatro que viven dentro del Perfil
+//                                      cinco que viven dentro del Perfil
 //   x-porfolio-N                       la lista de tu uso con su pestaña N
 //   x-chatlista-N                      la lista del Chat con su pestaña N
 //   x-posponer                         el menú de «Posponer» de Decisiones
@@ -44,7 +44,7 @@ await montar(p, idioma, cabina(idioma));
  *  fondo, la barra, la Cabina ni la vuelta al Perfil (esa va en su `x-volver`). */
 const RAIZ_VISTA = `[...document.querySelector('.app').children].find((e) => !e.matches('.fondo, header.topbar, .view-cabina, nav.perfil-volver'))`;
 
-/** Las cuatro del Perfil llevan encima «‹ Perfil › Agenda»: se vuelca aparte. */
+/** Las cinco del Perfil llevan encima «‹ Perfil › Agenda»: se vuelca aparte. */
 const volverDe = (nombre) => volcar(`x-volver-${nombre}`, `document.querySelector('.app > nav.perfil-volver')`);
 
 async function volcar(nombre, expr = `document.querySelector('.app')`) {
@@ -81,8 +81,19 @@ if (quiere("cabina")) {
   // uno plegado no existe en la página, y la demostración tiene que poder
   // abrirlos todos. Quién sale plegado lo decide `hacer-demo.mjs`.
   await p.js(`(() => { for (const b of document.querySelectorAll('.projects .project[data-open="false"] > button.project-main')) b.click(); })()`);
+  // La demostración pone al pie del mosaico la tira de las apartadas
+  // (`vivo.js`), y esa tira le quita 34 px al mosaico, 17 a cada una de las dos
+  // terminales de una columna; aquí no está. Con el mismo hueco, las terminales
+  // se ajustan a las filas que tendrán en la web, y en este tablero eso las baja
+  // de 22 filas a las 21 de las grabaciones (medido el 2026-12-09: sin él, la
+  // grabación se pintaba encima de sí misma y en la web se cortaba la última
+  // fila). Con otro tablero u otra letra el número cambia: `hacer-demo.mjs` lo
+  // vigila. El hueco no se vuelca.
+  await p.js(`(() => { const h = document.createElement('div'); h.dataset.huecoTira = ''; h.style.flex = '0 0 34px'; document.querySelector('.view-cabina .cabina-work')?.appendChild(h); })()`);
+  await dormir(4000);
+  await volcar("app-cabina", `(() => { const c = document.querySelector('.app').cloneNode(true); c.querySelector('[data-hueco-tira]')?.remove(); return c; })()`);
+  await p.js(`document.querySelector('[data-hueco-tira]')?.remove()`);
   await dormir(1500);
-  await volcar("app-cabina");
 }
 
 // ── Las vistas de una hoja ──────────────────────────────────────────────────
@@ -136,8 +147,8 @@ if (quiere("agenda")) {
   await vista(p, "agenda", 3000);
   // Con un proyecto elegido, la portada cuenta sus metas (el clic lo quita si
   // ya estaba puesto, así que se mira antes).
-  const elegido = () => p.js(`(document.querySelectorAll('button.ag-cifra')[2]?.textContent ?? '').includes('storefront-api')`);
-  if (!(await elegido())) await intentar(() => p.clic("aside.ag-rail button.project-logo", "SA"));
+  const elegido = () => p.js(`document.querySelector('.ag-rail button.ag-proyecto[data-active="true"]')?.textContent.trim() === 'storefront-api'`);
+  if (!(await elegido())) await intentar(() => p.clic(".ag-rail button.ag-proyecto", "storefront-api"));
   await dormir(1200);
   await volcar("v-agenda", RAIZ_VISTA);
   await volverDe("agenda");
@@ -187,6 +198,16 @@ if (quiere("cuentas")) {
   await vista(p, "cuentas", 5000);
   await secciones("cuentas");
   await volverDe("cuentas");
+}
+
+// «En qué se va la cuota» (desde la 0.9.277): lee las conversaciones grabadas
+// de la casa de pruebas, que son las de Sam.
+if (quiere("gasto")) {
+  await vista(p, "gasto", 2000);
+  // Sale cuando han contestado todas las cuentas.
+  for (let i = 0; i < 40 && !(await p.js(`!!document.querySelector('.gasto-cuerpo')`)); i++) await dormir(1000);
+  await secciones("gasto");
+  await volverDe("gasto");
 }
 
 if (quiere("comandos")) {

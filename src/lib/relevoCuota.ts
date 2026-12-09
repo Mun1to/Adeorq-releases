@@ -48,9 +48,26 @@ export function apuntarAgotada(dir: string, renuevaS: number | null | undefined,
   if (hasta > ahora) AGOTADAS.set(dir.replace(/[\\/]+$/, "").toLowerCase(), { hasta, tipo: tipo ?? undefined });
 }
 
+/**
+ * Las cuentas que no pueden trabajar aunque tengan la sesión iniciada: la
+ * terminal que `open_pane` abrió en ella dijo que su suscripción no vale (un
+ * pago pendiente) o que su sesión caducó (`mcp/cuenta_muerta.rs`). Su cuota no
+ * se puede leer, así que `elegirCuenta` la contaba al 50 % y la volvía a elegir
+ * («2da MAIN», dos veces el 9-dic-2026). Apartadas seis horas, o hasta reiniciar
+ * Adeorq: lo que tarda en arreglarse un pago o un `/login`.
+ */
+const MUERTAS = new Map<string, { hasta: number; porque: string }>();
+const MUERTA_MS = 6 * 3_600_000;
+
+/** Aparta la cuenta (por su carpeta; vacía, la principal) y dice por qué. */
+export function apuntarMuerta(dir: string, porque: string, ahora = Date.now()): void {
+  MUERTAS.set(dir.replace(/[\\/]+$/, "").toLowerCase(), { hasta: ahora + MUERTA_MS, porque });
+}
+
 /** Solo para los bancos. */
 export function olvidarAgotadas(): void {
   AGOTADAS.clear();
+  MUERTAS.clear();
 }
 
 /**
@@ -60,10 +77,15 @@ export function olvidarAgotadas(): void {
  * de 5 horas»), en `open_pane`, en `get_usage` y en el relevo.
  */
 export function conLasAgotadas(vivas: CuentaViva[], ahora = Date.now()): CuentaViva[] {
-  if (!AGOTADAS.size) return vivas;
-  return vivas.map((v) => {
-    const a = AGOTADAS.get((v.cuenta.dir ?? "").replace(/[\\/]+$/, "").toLowerCase());
-    if (!a || a.hasta <= ahora || v.cuenta.provider !== "claude") return v;
+  if (!AGOTADAS.size && !MUERTAS.size) return vivas;
+  return vivas.map((viva) => {
+    // Las dos listas son de cuentas de Claude, y la principal de cada CLI tiene la carpeta vacía.
+    if (viva.cuenta.provider !== "claude") return viva;
+    const clave = (viva.cuenta.dir ?? "").replace(/[\\/]+$/, "").toLowerCase();
+    const m = MUERTAS.get(clave);
+    const v = m && m.hasta > ahora ? { ...viva, muerta: m.porque } : viva;
+    const a = AGOTADAS.get(clave);
+    if (!a || a.hasta <= ahora) return v;
     return a.tipo?.startsWith("seven_day")
       ? { ...v, gastado: 100, renueva: a.hasta }
       : { ...v, sesion: 100, sesionRenueva: a.hasta };

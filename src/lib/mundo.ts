@@ -59,7 +59,7 @@ export function conReloj<T>(promesa: Promise<T>, ms: number): Promise<T | null> 
 }
 import { enCache, limitesDe, partesDe, type Partes } from "./cuota";
 import { PROVIDERS, providerOf, sabe } from "./providers";
-import { elegirCuenta, enCuanto, parada, type CuentaViva } from "./router";
+import { elegirCuenta, enCuanto, parada, topeDe, type CuentaViva } from "./router";
 
 /** Los CLIs del equipo cambian cuando instalas uno, o sea casi nunca. */
 const VIDA_PROGRAMAS = 5 * 60 * 1000;
@@ -270,6 +270,22 @@ async function mirarMundoSinReloj(cuentas: Account[]): Promise<CuentaViva[]> {
   return vivas;
 }
 
+/** A menos de esto de renovarse, lo que le queda a una cuenta se dice «ÚSALA YA». */
+const USALA_YA_MS = 2 * 3_600_000;
+
+/** «08:00»: la hora de esta máquina, con sus dos cifras. */
+function horaEnPunto(ms: number): string {
+  const f = new Date(ms);
+  return `${String(f.getHours()).padStart(2, "0")}:${String(f.getMinutes()).padStart(2, "0")}`;
+}
+
+/** Cuántas terminales le puede mandar quien lee el parte ahora mismo. */
+function cabenEnPalabras(caben: number | undefined): string {
+  if (caben === undefined) return "así que mándale trabajo ahora";
+  if (caben <= 0) return "pero ahora no cabe ninguna terminal más (memoria o tope de la hora): cierra las que ya acabaron y ábrele trabajo";
+  return `y ahora caben ${caben} terminal${caben === 1 ? "" : "es"} más: ábrelas en ella`;
+}
+
 /**
  * El parte del equipo, escrito para que lo lea el Capataz.
  *
@@ -292,7 +308,7 @@ async function mirarMundoSinReloj(cuentas: Account[]): Promise<CuentaViva[]> {
  * es tener poca cuota: es gastar la buena en trabajo que no la necesita, y
  * dejar sin usar cuentas que ya están pagadas.
  */
-export function parteDelEquipo(vivas: CuentaViva[], ahora = Date.now()): string {
+export function parteDelEquipo(vivas: CuentaViva[], ahora = Date.now(), caben?: number): string {
   const l: string[] = [];
   const listas = vivas.filter((v) => v.instalado && v.conectada);
   const dormidas = vivas.filter((v) => v.instalado && !v.conectada);
@@ -310,7 +326,15 @@ export function parteDelEquipo(vivas: CuentaViva[], ahora = Date.now()): string 
       trozos.push(`su última lectura es de antes de que se renovara su ${periodo}: no se sabe cuánto lleva (se cuenta como 50 %)`);
     } else if (v.gastado !== undefined) {
       trozos.push(`lleva gastado el ${Math.round(v.gastado)} % de su ${periodo}`);
-      if (v.gastado >= 92) trozos.push("⚠ AGOTADA: no le mandes nada que pueda esperar");
+      const tope = topeDe(v, ahora);
+      const sePierde = Math.floor(100 - v.gastado);
+      // A menos de dos horas de renovarse, lo que le queda se tira: «AGOTADA» al
+      // 95 % frenó a Orquio General y se perdió casi una hora de cuota (9-dic-2026).
+      if (v.renueva && v.renueva - ahora < USALA_YA_MS && v.gastado < tope && sePierde >= 1 && !v.muerta && !parada(v, ahora)) {
+        trozos.push(`ÚSALA YA: el ${sePierde} % se pierde a las ${horaEnPunto(v.renueva)}, ${cabenEnPalabras(caben)}`);
+      } else if (v.gastado >= tope) trozos.push("⚠ AGOTADA: no le mandes nada que pueda esperar");
+      // Cerca de renovarse el tope sube (`topeDe`): lo que no gaste se pierde.
+      else if (v.gastado >= 92) trozos.push(`se renueva pronto, así que su tope sube al ${tope} %: gástala, que lo que no gaste se pierde`);
       else if (v.gastado >= 78) trozos.push("⚠ apretada: gástala solo en lo que lo merezca");
     } else {
       // Y se dice, en vez de callarlo: un hueco leído como «cero» haría que el
@@ -326,7 +350,9 @@ export function parteDelEquipo(vivas: CuentaViva[], ahora = Date.now()): string 
     }
     // El tope de 5 horas va APARTE: no se pierde nada por no usarlo, solo dice
     // si ahora mismo la cuenta puede trabajar.
-    if (parada(v, ahora)) {
+    if (v.muerta) {
+      trozos.push(`⛔ NO PUEDE TRABAJAR: ${v.muerta} (lo dijo la terminal que nació en ella; Adeorq no le manda nada durante 6 h)`);
+    } else if (parada(v, ahora)) {
       trozos.push(
         `⛔ PARADA ahora por su tope de 5 horas${v.sesionRenueva ? `, vuelve ${cuandoEnPalabras(v.sesionRenueva, ahora)}` : ""}`,
       );

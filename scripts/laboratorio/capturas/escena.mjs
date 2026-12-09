@@ -47,6 +47,12 @@ const DEMO = {
     note: "",
     plan: "plus",
   },
+  // La de Copilot, como la saca `cuota_de_copilot` (el mes, en «Premium»).
+  limitesCopilot: {
+    lines: [{ label: "Current month (Premium)", percent: 24, resets: "", resetsAt: 500 }],
+    note: "",
+    plan: "",
+  },
   // Lo que cuenta de la MÁQUINA de quien hace la foto: su memoria, sus núcleos,
   // los modelos que tiene descargados y la versión de su binario de pruebas.
   // El equipo de Sam es un portátil corriente.
@@ -118,6 +124,111 @@ function historiaDeSam(ahora) {
   return { cubos, archivos: 412 };
 }
 
+/** `uso_historia` de verdad devuelve solo los cubos de las cuentas pedidas, cada
+ *  uno con la suya (`cliente|carpeta`, como `claveDe`), y la curva de «En qué se
+ *  va la cuota» tira los que no son de la cuenta que pinta: sin esto salía una
+ *  recta. Lo de Claude se reparte como en `conversacionesDeSam`: lo de
+ *  mobile-app es de la cuenta del trabajo. Viaja a la página con su texto. */
+function deSusCuentas(historia, cuentas, ahora) {
+  if (!Array.isArray(cuentas) || !cuentas.length) return historia;
+  const deTrabajo = (c) => String(c.dir).includes("claude-work");
+  const cubos = [];
+  for (const c of historia.cubos) {
+    const trabajo = c.cli === "claude" && c.carpeta.endsWith("mobile-app");
+    const suya = cuentas.find((x) => x.provider === c.cli && (c.cli !== "claude" || deTrabajo(x) === trabajo));
+    if (suya) cubos.push({ ...c, cuenta: `${suya.provider}|${suya.dir}` });
+  }
+  // En la historia no hay nada de Copilot y su curva no tenía de dónde salir: su
+  // única conversación de `conversacionesDeSam`, «Textos del pie», hace tres
+  // horas (la vista une los puntos con rectas, así que sube en diagonal).
+  const copilot = cuentas.find((x) => x.provider === "copilot");
+  if (copilot) {
+    const d = new Date(ahora - 3 * 3600000);
+    const dos = (n) => String(n).padStart(2, "0");
+    const t = 0.8e6;
+    cubos.push({
+      hora: `${d.getUTCFullYear()}-${dos(d.getUTCMonth() + 1)}-${dos(d.getUTCDate())}T${dos(d.getUTCHours())}`,
+      cli: "copilot",
+      modelo: "claude-sonnet-5-5",
+      carpeta: "P:\\projects\\landing-web",
+      entrada: Math.round(t * 0.004),
+      salida: Math.round(t * 0.011),
+      cacheLeida: Math.round(t * 0.955),
+      cacheEscrita: Math.round(t * 0.03),
+      respuestas: 1,
+      cuenta: `${copilot.provider}|${copilot.dir}`,
+    });
+  }
+  return { ...historia, cubos };
+}
+
+/** Las conversaciones de Sam desde que se renovó cada cuenta
+ *  (`uso_conversaciones`), que pinta «En qué se va la cuota». Las grabadas son
+ *  de noviembre y caen fuera de la ventana de hoy: la lista saldría vacía. Las
+ *  de sus cuatro paneles llevan su mismo título, y las cifras son las mismas en
+ *  inglés y en español. Viaja a la página con su texto, como la de arriba. */
+function conversacionesDeSam(args, ahora, ingles) {
+  const cuenta = (args.cuentas || [])[0] || { provider: "claude", dir: "" };
+  const trabajo = String(cuenta.dir).includes("claude-work");
+  const H = 3600000;
+  // [proyecto, título en español, en inglés, modelo, millones de tokens, horas atrás, clase, abierta por]
+  const DE = {
+    claude: [
+      ["storefront-api", "Fallo en la prueba del descuento", "Discount test failure", "claude-opus-5-5", 38.4, 0.4, "propia", ""],
+      ["landing-web", "Botón de modo oscuro", "Header dark mode toggle", "claude-opus-5-5", 17.9, 1.2, "propia", ""],
+      ["storefront-api", "Revisión aparte del descuento", "Separate review of the discount", "claude-sonnet-5-5", 9.6, 0.9, "delegada", "Fallo en la prueba del descuento|Discount test failure"],
+      ["docs-site", "Guía de instalación", "Install guide", "claude-sonnet-5-5", 6.2, 26, "propia", ""],
+      ["design-tokens", "Paleta del modo oscuro", "Dark mode palette", "claude-opus-5-5", 4.1, 30, "escritorio", ""],
+      ["docs-site", "Resumen del changelog", "Changelog summary", "claude-haiku-5-5", 1.3, 49, "programa", ""],
+    ],
+    trabajo: [
+      ["mobile-app", "Dependencias y pruebas", "Dependencies and test suite", "claude-opus-5-5", 44.7, 0.3, "propia", ""],
+      ["mobile-app", "Pantalla de pago en iOS", "iOS checkout screen", "claude-sonnet-5-5", 22.5, 5, "propia", ""],
+      ["storefront-api", "Índices de la tabla de pedidos", "Orders table indexes", "claude-opus-5-5", 12.8, 29, "propia", ""],
+    ],
+    codex: [
+      ["invoice-cli", "Opción de moneda para el total", "Currency flag for the total", "gpt-5.6-terra", 11.2, 0.6, "propia", ""],
+      ["storefront-api", "Migración de los cupones", "Coupons migration", "gpt-5.6-terra", 4.7, 2.5, "propia", ""],
+    ],
+    copilot: [["landing-web", "Textos del pie", "Footer copy", "claude-sonnet-5-5", 0.8, 3, "propia", ""]],
+  };
+  const lista = cuenta.provider === "claude" ? (trabajo ? DE.trabajo : DE.claude) : DE[cuenta.provider] || [];
+  const dos = (n) => String(n).padStart(2, "0");
+  const horaUtc = (d) => `${d.getUTCFullYear()}-${dos(d.getUTCMonth() + 1)}-${dos(d.getUTCDate())}T${dos(d.getUTCHours())}`;
+  // Todas dentro de la ventana que se pidió, aunque sea la de cinco horas.
+  const desde = Date.parse(`${args.desde || ""}:00:00Z`) || ahora - 7 * 24 * H;
+  const caben = Math.max(0.2, (ahora - desde) / H - 0.1);
+  return lista.map(([proyecto, es, en, modelo, millones, atras, clase, madre], i) => {
+    const t = millones * 1e6;
+    const codex = modelo.startsWith("gpt");
+    // Nunca antes de la renovación, aunque la ventana se abriera hace minutos.
+    const fin = Math.max(desde, ahora - Math.min(atras, caben * 0.9) * H);
+    const empieza = Math.max(desde, fin - (1 + (i % 3)) * H);
+    return {
+      id: `sam-${cuenta.provider}-${trabajo ? "t" : "p"}-${i}`,
+      cli: cuenta.provider,
+      cuenta: `${cuenta.provider}|${cuenta.dir}`,
+      proyecto: "P:\\projects\\" + proyecto,
+      titulo: ingles ? en : es,
+      clase,
+      abiertaPor: madre ? madre.split("|")[ingles ? 1 : 0] : "",
+      nombre: clase === "delegada" ? (ingles ? en : es) : "",
+      desde: horaUtc(new Date(empieza)),
+      hasta: horaUtc(new Date(fin)),
+      ultima: new Date(fin).toISOString(),
+      gastos: [{
+        modelo,
+        subagentes: false,
+        entrada: Math.round(t * (codex ? 0.1 : 0.004)),
+        salida: Math.round(t * (codex ? 0.02 : 0.011)),
+        cacheLeida: Math.round(t * (codex ? 0.88 : 0.955)),
+        cacheEscrita: codex ? 0 : Math.round(t * 0.03),
+        respuestas: 1 + Math.round(t / 900000),
+      }],
+    };
+  });
+}
+
 /** Lo que la casa falsa no aísla, tapado en la página antes de que cargue nada.
  *  La brújula no sale a la red: tiene que ser un FALLO de red, porque con una
  *  respuesta de error la app borra la credencial guardada. Lo que suena en el
@@ -129,6 +240,8 @@ const GUARDA = `(() => {
   const responde = (valor) => Promise.resolve(new Response(JSON.stringify(valor), { status: 200, headers: { "content-type": "application/json", "Tauri-Response": "ok" } }));
   const enHoras = (l) => ({ ...l, lines: l.lines.map((x) => (x.resetsAt ? { ...x, resetsAt: Date.now() + x.resetsAt * 3600000 } : x)) });
   const historiaDeSam = ${historiaDeSam.toString()};
+  const conversacionesDeSam = ${conversacionesDeSam.toString()};
+  const deSusCuentas = ${deSusCuentas.toString()};
   // Sin WebGL2, las terminales nacen con el pintado de reserva, que es texto y
   // el que sale en las fotos y en el volcado. Si nacían con WebGL y luego se
   // les quitaba (sinWebgl), las columnas se quedaban las que midió WebGL, que a
@@ -170,8 +283,11 @@ const GUARDA = `(() => {
       if (cmd === "account_ready") return responde(dir ? dir.includes("claude-work") : DEMO.conectadas.includes(args.homeDir || ""));
       if (cmd === "plan_info") return responde(dir.includes("claude-work") ? DEMO.planTrabajo : DEMO.plan);
       if (cmd === "usage_limits") return responde(dir.includes("claude-work") ? DEMO.limitesTrabajo : DEMO.limites);
-      if (cmd === "usage_of") return args.provider === "codex" ? responde(enHoras(DEMO.limitesCodex)) : real(a, b);
-      if (cmd === "uso_historia") return responde(historiaDeSam(Date.now()));
+      // Copilot lanzaría el «copilot» de verdad, con la cuenta de quien vuelca.
+      if (cmd === "usage_of" && args.provider === "codex") return responde(enHoras(DEMO.limitesCodex));
+      if (cmd === "usage_of" && args.provider === "copilot") return responde(enHoras(DEMO.limitesCopilot));
+      if (cmd === "uso_historia") return responde(deSusCuentas(historiaDeSam(Date.now()), args.cuentas, Date.now()));
+      if (cmd === "uso_conversaciones") return responde(conversacionesDeSam(args, Date.now(), localStorage.getItem("adeorq-lang") === "en"));
       if (cmd === "memoria_vaults") return responde(DEMO.bovedas);
       // Un error de Tauri también llega con 200: lo dice su cabecera, no el estado.
       if (cmd === "claude_conexiones") return real(a, b).then((r) => (r.headers.get("Tauri-Response") === "ok" ? r.json().then((plan) => responde({ ...plan, comando: DEMO.comandoMcp })) : r));
@@ -279,7 +395,7 @@ export async function sinWebgl(p) {
 
 /** Las pantallas que viven dentro del Perfil (`DEL_PERFIL` de `lib/vistas.ts`)
  *  ya no tienen pestaña: se llega a ellas tocando su resumen en el Perfil. */
-const DEL_PERFIL = ["cuentas", "agenda", "memoria", "comandos"];
+const DEL_PERFIL = ["cuentas", "gasto", "agenda", "memoria", "comandos"];
 
 export async function vista(p, clave, espera = 1500) {
   if (DEL_PERFIL.includes(clave)) {
@@ -304,9 +420,19 @@ export function panelGrabado({ nombre, proyecto, grabacion, cli = "claude" }) {
   };
 }
 
-/** Recargar la página no cierra las terminales de antes: se cierran aquí. */
+/** Recargar la página no cierra las terminales de antes: se cierran aquí. Recién
+ *  abierta, la app sigue restaurando una a una las de la vez anterior, y la que
+ *  nace después de matar se queda viva y sin panel: tras recargar salía en la
+ *  Cabina como «· recuperada» (seis en la primera tanda del 2026-12-09). Se mata
+ *  hasta que tres miradas seguidas, a un segundo, no encuentran ninguna. */
 export async function cerrarTerminales(p) {
-  const vivas = await p.inv("pty_vivas").catch(() => []);
-  for (const v of vivas) await p.inv("pty_kill", { id: v.id }).catch(() => {});
-  return vivas.length;
+  let total = 0;
+  for (let vacias = 0, i = 0; vacias < 3 && i < 30; i++) {
+    const vivas = await p.inv("pty_vivas").catch(() => []);
+    for (const v of vivas) await p.inv("pty_kill", { id: v.id }).catch(() => {});
+    total += vivas.length;
+    vacias = vivas.length ? 0 : vacias + 1;
+    await dormir(1000);
+  }
+  return total;
 }

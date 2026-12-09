@@ -169,6 +169,29 @@ function trozo(html) {
   return dom.window.document.body;
 }
 
+/* Las terminales de la demostración enseñan grabaciones, y una grabación solo
+   sale limpia pintada al tamaño EXACTO en que se hizo: 87 × 21 celdas, que con la
+   letra de la app son 765 × 452 px (`scripts/laboratorio/capturas/README.md`).
+   A otra medida salen letras sueltas, rayas y la última fila cortada, y eso pasó
+   dos veces (0.9.259 y 2026-12-09) sin que nada avisara: aquí se para. Si se
+   vuelve a grabar a otro tamaño, esta medida cambia con las grabaciones. Y han de
+   estar las siete (cuatro en la Cabina y tres en el Lienzo): si el Lienzo no llega
+   o su zoom baja tanto que pinta tarjetas en vez de terminales, también se para. */
+const MEDIDA_GRABACIONES = 'width: 765px; height: 452px;';
+const TERMINALES_DEMO = 7;
+function aLaMedida(app, idioma) {
+  const pantallas = [...app.querySelectorAll('.xterm-screen')].map((e) => (e.getAttribute('style') || '').trim());
+  const malas = pantallas.filter((s) => s !== MEDIDA_GRABACIONES);
+  if (pantallas.length !== TERMINALES_DEMO) {
+    console.error(`hacer-demo: en «${idioma}» la ventana trae ${pantallas.length} terminales y la demostración enseña ${TERMINALES_DEMO} (cuatro en la Cabina y tres en el Lienzo)`);
+    process.exit(1);
+  }
+  if (malas.length) {
+    console.error(`hacer-demo: en «${idioma}», ${malas.length} de ${pantallas.length} terminales ${malas.length === 1 ? 'no mide' : 'no miden'} lo que las grabaciones (${MEDIDA_GRABACIONES}), sino ${[...new Set(malas)].join(' o ')}: se vuelca otra vez a esa medida (el README de las capturas dice cómo)`);
+    process.exit(1);
+  }
+}
+
 let total = 0;
 
 for (const idioma of IDIOMAS) {
@@ -193,6 +216,7 @@ for (const idioma of IDIOMAS) {
     else app.querySelector('.view-cabina').appendChild(traido);
   }
   limpiar(app);
+  aLaMedida(app, idioma);
 
   // La barra se volcó con todos los proyectos desplegados, para que la lista de
   // sesiones de cada uno exista y se pueda abrir. De entrada solo queda abierto
@@ -278,11 +302,13 @@ function sinAnchura(css) {
    adeorq.com dan 404, y la demostración caía en silencio a otra letra (así salió
    hasta la 0.9.258). Se copian a `demo/fuentes/` y la hoja apunta allí; las que ya
    no use nadie se quitan. Si falta un archivo, se para: mejor eso que publicar
-   una demostración con otra letra sin saberlo. */
+   una demostración con otra letra sin saberlo. Volcada desde un worktree con
+   `node_modules` enlazado al del repo, Vite las sirve por su ruta de verdad,
+   `/@fs/C:/…/node_modules/…`: el prefijo se quita y se cogen de aquí igual. */
 function conFuentes(css) {
   const carpeta = resolve(DEMO, 'fuentes');
   const usadas = new Map();
-  const salida = css.replace(/url\("?(\/node_modules\/[^)"]+\.woff2)"?\)/g, (_, ruta) => {
+  const salida = css.replace(/url\("?(?:\/@fs\/[^)"]*?)?(\/node_modules\/[^)"]+\.woff2)"?\)/g, (_, ruta) => {
     const origen = resolve(AQUI, '../..', '.' + ruta);
     if (!existsSync(origen)) {
       console.error(`hacer-demo: falta la letra ${ruta} (se busca en ${origen}); ¿falta pnpm install?`);

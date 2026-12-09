@@ -89,11 +89,25 @@ ffmpeg -f lavfi -i color=c=black:s=1920x1080 -filter_script:v fondo.filtro -fram
    mientras corre un gancho; el corte se busca en un instante en que no lo digan.
    **Las grabaciones solo salen limpias reproducidas al tamaño EXACTO en que se hicieron**: Codex pinta
    con posiciones absolutas, y Claude Code con otras filas también deja texto suelto de pantallas
-   anteriores. Hoy ese tamaño es **87 × 21**, el de la Cabina con Contraste (antes de la 0.9.259 era
-   90 × 22). `p/rec/repetir.log` dice a qué tamaño se pintó cada panel, y las tres terminales del Lienzo
-   miden 87 × 21 con `w: 785, h: 500` en `textos.mjs`. Si cambia la hoja (otro tema de fábrica, otro
-   borde, otra letra) o se toca el lienzo, se mira ahí ANTES de grabar, con `node fotos.mjs en cockpit
-   canvas`, y los ocho guiones van a esa medida (`cols` y `rows`).
+   anteriores. Las grabaciones de hoy son de **87 × 21**, el tamaño de la Cabina con Contraste en la
+   0.9.259 (antes era 90 × 22). `p/rec/repetir.log` dice a qué tamaño se pintó cada panel, y las tres
+   terminales del Lienzo miden 87 × 21 con `w: 794, h: 500` en `textos.mjs` (con 785 daban 86 columnas
+   desde el 2026-12-09). Si cambia la hoja (otro tema de fábrica, otro borde, otra letra) o se toca el
+   lienzo, se mira ahí ANTES de grabar, con `node fotos.mjs en cockpit canvas`, y los ocho guiones van
+   a esa medida (`cols` y `rows`). `fotos.mjs` no hace la foto `cockpit` ni la `canvas` si alguna
+   grabación se pinta a otra medida: lo dice y acaba con código 1.
+   **Ojo, el 2026-12-09 la Cabina de la casa ya no mide eso: da 87 × 22** (cada terminal ganó unos
+   17 px de alto desde la 0.9.259), así que `node fotos.mjs <idioma> cockpit` se para hasta que se
+   arregle una de dos cosas: volver a grabar los ocho guiones a 87 × 22 (gasta turnos de las cuentas
+   y obliga a rehacer la demo a esa medida), o poner en la escena de la Cabina dos terminales
+   apartadas, como las de la demo, para que la tira de verdad le quite esos 17 px.
+   **El volcado de la demo ya lo compensa**: la demo pone al pie de la Cabina la tira de las apartadas,
+   que le quita 34 px al mosaico (17 a cada una de las dos terminales de una columna), y `volcar.mjs`
+   deja ese mismo hueco antes de volcar: en este tablero las baja de 22 filas a 21. Las siete
+   terminales de la demo (cuatro de la Cabina y tres del Lienzo) tienen que medir
+   `width: 765px; height: 452px`, y `web/scripts/hacer-demo.mjs` se para sin escribir nada si falta
+   alguna o alguna mide otra cosa (`MEDIDA_GRABACIONES` y `TERMINALES_DEMO`, que cambian si se vuelve
+   a grabar a otro tamaño o cambia la escena).
 3. **Sesiones**: `node preparar-sesiones.mjs en` (y `es`; con el Vite del worktree encendido el
    renombrado final puede dar `EPERM`: se copia `sesiones/<idioma>.nuevo` a `sesiones/<idioma>`). Pone en `PANELES` de `textos.mjs` los
    títulos que imprime. Guarda además el transcript entero de cada grabada en `respaldo/<idioma>/`,

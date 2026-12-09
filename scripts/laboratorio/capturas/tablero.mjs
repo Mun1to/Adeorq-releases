@@ -66,6 +66,8 @@ export async function montar(p, idioma, layout, lateral = "") {
     "adeorq-novedades-vista": "99.0.0",
     "adeorq-cuentas-abiertos": ["claude", "codex"],
     "adeorq-cuentas-seccion": null,
+    // Las cuotas guardadas de la tanda anterior: las de ahora, de `escena.mjs`.
+    "adeorq-cuota": null,
     "adeorq-objetivos-abierto": null,
     // La Memoria lee la bóveda de mentira de la casa, nunca una de verdad.
     "adeorq-boveda": BOVEDA,

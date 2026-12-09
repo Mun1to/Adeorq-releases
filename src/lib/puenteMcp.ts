@@ -29,7 +29,7 @@ import { soltarAlSalir } from "./arranque";
 import { apuntarTecleado } from "./claudeTecleado";
 import { cuentaDeArranque, cuentaPedida, cuentasDe } from "./frenoCuota";
 import { cuantasPesan, elegirCuenta, modeloParaSuPlan, type CuentaViva } from "./router";
-import { abrirElRelevo, conLasAgotadas, elegirParaRelevo, type ManosDelRelevo } from "./relevoCuota";
+import { abrirElRelevo, apuntarMuerta, conLasAgotadas, elegirParaRelevo, type ManosDelRelevo } from "./relevoCuota";
 import { isModelAlias } from "./models";
 import { proveedorDe, sabe } from "./providers";
 import { esEstadoEntrega } from "./vueltaArriba";
@@ -287,6 +287,14 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
           responder({ parte: alEntregar({ hija, madre, estado: p.estado, resumen: String(p.resumen ?? "") }) });
           return;
         }
+        // La terminal que abrió `open_pane` dijo que su cuenta no puede trabajar
+        // (`mcp/cuenta_muerta.rs`): fuera del reparto, y `get_usage` lo dice.
+        if (p.clase === "cuenta_muerta") {
+          if (typeof p.dir !== "string" || typeof p.porque !== "string") return responder({ error: "pedido sin cuenta o sin porqué" });
+          apuntarMuerta(p.dir, p.porque);
+          responder({});
+          return;
+        }
         if (p.clase === "uso") {
           // Con reloj: el puente de Rust espera 25 s como mucho, y refrescar la
           // cuota de tres cuentas frías son tres procesos de cinco segundos.
@@ -296,7 +304,7 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
           // cada cuenta: su última línea dice a cuál va la siguiente terminal, y
           // tiene que ser a la que irá de verdad.
           const vivas = conSusAbiertas(await fotoRapida(conLasPrincipales(accountsRef.current.list), 8000));
-          responder({ parte: parteDelEquipo(vivas) });
+          responder({ parte: parteDelEquipo(vivas, Date.now(), typeof p.caben === "number" ? p.caben : undefined) });
           return;
         }
         // Lo que enseña la ventana de abrir desde fuera antes de abrir nada: la
@@ -501,7 +509,8 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
           pane_id: abierto.id,
           donde: abierto.donde,
           // Lo que Rust guarda por su conversación (`mcp/delegadas.rs`).
-          datos: { name: label, cwd, command: command ?? [], abiertaPor: abiertaPor ?? null },
+          // Y en qué cuenta nació, por si su pantalla dice que no puede trabajar.
+          datos: { name: label, cwd, command: command ?? [], abiertaPor: abiertaPor ?? null, cuenta: cuenta ? { label: cuenta.label, dir: cuenta.dir } : null },
           parte: [
             parteDeApertura({
               paneId: abierto.id,

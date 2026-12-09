@@ -17,7 +17,7 @@
        con Ctrl+Mayús+A) y la paleta de Ctrl+K
      · Adeo flotando, en las demás vistas; el Chat con sus dos pestañas
      · el Lienzo: arrastrar las piezas, mover y acercar el tablero, tachar tareas
-     · el Perfil y sus cuatro secciones, tu uso, las decisiones con su menú de
+     · el Perfil y sus cinco secciones, tu uso, las decisiones con su menú de
        Posponer, los objetivos, los comandos y las cuentas
 
    Lo que no se puede imitar sin mentir (abrir una terminal de verdad, llamar a
@@ -528,13 +528,13 @@ function hojaDe(vista, seccion = 0) {
   return unaPieza(`v-${vista}--${seccion}`) ?? unaPieza(`v-${vista}`);
 }
 
-/** «‹ Perfil › Agenda», encima de las cuatro que viven dentro del Perfil. */
+/** «‹ Perfil › Agenda», encima de las cinco que viven dentro del Perfil. */
 const vueltas = new Map();
 
-/* Cuentas, Agenda, Memoria y Comandos ya no tienen pestaña (`DEL_PERFIL` en la
-   app): se llega a ellas desde su resumen en el Perfil, y estando en una se
-   enciende la del Perfil. */
-const DEL_PERFIL = ['cuentas', 'agenda', 'memoria', 'comandos'];
+/* Cuentas, «En qué se va la cuota», Agenda, Memoria y Comandos no tienen
+   pestaña (`DEL_PERFIL` en la app): se llega a ellas desde su resumen en el
+   Perfil, y estando en una se enciende la del Perfil. */
+const DEL_PERFIL = ['cuentas', 'gasto', 'agenda', 'memoria', 'comandos'];
 const pestanaDe = (vista) => (DEL_PERFIL.includes(vista) ? 'perfil' : vista);
 
 function irA(vista) {

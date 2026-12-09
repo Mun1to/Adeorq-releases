@@ -106,7 +106,9 @@ try {
         const page = await ctx.newPage();
         const fallos = [];
         page.on('pageerror', (e) => fallos.push(String(e)));
-        await page.goto(`http://127.0.0.1:${puerto}/demo/?${idioma === 'en' ? 'lang=en&' : ''}vista=cabina`);
+        /* `tour=0`: el recorrido de Adeo sale a los 900 ms de abrir la demo, y
+           sin él una foto salía con su globo encima de una terminal. */
+        await page.goto(`http://127.0.0.1:${puerto}/demo/?${idioma === 'en' ? 'lang=en&' : ''}vista=cabina&tour=0`);
         await page.waitForFunction(() => !document.getElementById('root').hasAttribute('aria-busy'));
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(800);

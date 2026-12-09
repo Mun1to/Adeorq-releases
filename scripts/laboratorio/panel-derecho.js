@@ -119,15 +119,20 @@ async (page) => {
   pasos.titulo = await page.textContent(".lateral-title");
   // El borde encendido y las cajas con halo (Munir, 2026-10-18, «2 y 3»), con
   // la barra por encima de la terminal enfocada (z 2) para que el halo se vea.
+  // Desde Contraste (2026-11-16, `41-contraste.css`) la barra abierta cambia el
+  // resplandor por una raya que se ve; la franja lo conserva.
   await page.locator(".lateral .bat").first().waitFor({ timeout: 15000 });
-  pasos.glow = await page.evaluate(() => ({
-    lateral: getComputedStyle(document.querySelector(".lateral")).boxShadow,
-    franja: getComputedStyle(document.querySelector(".franja")).boxShadow,
-    z: getComputedStyle(document.querySelector(".lateral-zona")).zIndex,
-    caja: getComputedStyle(document.querySelector(".lateral .bat")).boxShadow,
-  }));
+  pasos.glow = await page.evaluate(() => {
+    const lateral = getComputedStyle(document.querySelector(".lateral"));
+    return {
+      raya: `${lateral.borderLeftWidth} ${lateral.borderLeftStyle}`,
+      franja: getComputedStyle(document.querySelector(".franja")).boxShadow,
+      z: getComputedStyle(document.querySelector(".lateral-zona")).zIndex,
+      caja: getComputedStyle(document.querySelector(".lateral .bat")).boxShadow,
+    };
+  });
   const g = pasos.glow;
-  debe(/-14px 0px 40px -10px/.test(g.lateral) && /-14px 0px 40px -10px/.test(g.franja) && Number(g.z) > 3 && /0px 10px 28px/.test(g.caja), `el glow: borde encendido, por encima de las terminales, y las cajas con halo (${JSON.stringify(g)})`);
+  debe(g.raya === "1px solid" && /-14px 0px 40px -10px/.test(g.franja) && Number(g.z) > 3 && /0px 10px 28px/.test(g.caja), `el glow: la raya de la barra, la franja encendida, por encima de las terminales, y las cajas con halo (${JSON.stringify(g)})`);
 
   // 2. El Uso: todas a la vez.
   pasos.uso = await page.$$eval(".lateral .bat", (bs) => bs.map((b) => ({

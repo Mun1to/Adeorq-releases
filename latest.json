@@ -1,11 +1,11 @@
 {
-  "version": "0.9.280",
-  "notes": "Los botones de una sesion ya no se montan y las ventanas tapan siempre la pantalla entera",
-  "pub_date": "2026-12-08T23:22:21Z",
+  "version": "0.9.281",
+  "notes": "Agents log Adeorq failures with apuntar_fallo, open_pane sets aside accounts with a past-due payment or expired session, 99 percent cap near renewal and USALA YA in get_usage",
+  "pub_date": "2026-12-09T07:41:17Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzAzNUpVb2h5bzlYQi8wT3lTZjMvcWx6ajNBckZhZHFaUEFLYVNteXRaaElnRXNtdUdzcTZtODB5VWJPMERkSVpqeks0OENrUk1FUVhBU1cyRkduN2dZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzcxOTgyCWZpbGU6QWRlb3JxXzAuOS4yODBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODAKYkhEVFNmTzJ6TjVGVURTdkRjZTRGTmNOV3JidUQrNVFwSlFuTnlzNnMzN3JxaUwyU096ZlFpbWxKTWxDN3RldHdrK2sxZ2JpWFhaYUNZMVdMR2l4QXc9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.280/Adeorq_0.9.280_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNL3hkN05GN1JITjM3OHdELzRJZnBhV1RUcWR4MU1USS9yejFhSHo4dlJ1QVltV21YK1VjQW0ralhuclhZRHk1TXBLYWxobjBORkVVYlhIdzA5SGlKR3djPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2ODAyMDcwCWZpbGU6QWRlb3JxXzAuOS4yODFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODEKQm5hSFNXUGc2alhaSUlEdnlUeU1ONEpsYTZXc3ZtVkJ2ZEY0eGZVZm1BcXQ2M0RGTjVpR29Ma2tDN25jTFNqRjY1ckM3QnYvOFJkYjNqaGdlNVZsQ1E9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.281/Adeorq_0.9.281_x64-setup.exe"
     }
   }
 }

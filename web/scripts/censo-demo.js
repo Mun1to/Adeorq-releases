@@ -2,7 +2,7 @@
    Adeorq · web/scripts/censo-demo.js
    EL CENSO DE BOTONES MUDOS DE LA DEMOSTRACIÓN.
 
-   Recorre las once vistas de `web/demo/` en español y en inglés, pulsa TODOS los
+   Recorre las doce vistas de `web/demo/` en español y en inglés, pulsa TODOS los
    botones que se ven y apunta los que no hacen nada: ni cambian la ventana, ni
    mueven una hoja, ni sacan su aviso. En una demostración que dice «pruébalo
    aquí mismo», un botón mudo es peor que no ponerlo, y a ojo no se cazan: son
@@ -23,7 +23,7 @@
    ========================================================================= */
 async (page) => {
   const BASE = 'http://demo.localhost:5199/demo/';
-  const VISTAS = ['cabina', 'panel', 'chat', 'perfil', 'agenda', 'decisiones', 'lienzo', 'memoria', 'cuentas', 'comandos', 'ajustes'];
+  const VISTAS = ['cabina', 'panel', 'chat', 'perfil', 'agenda', 'decisiones', 'lienzo', 'memoria', 'cuentas', 'gasto', 'comandos', 'ajustes'];
   const errores = [];
   page.on('pageerror', (e) => errores.push(String(e.stack || e.message).slice(0, 400)));
   await page.setViewportSize({ width: 1920, height: 1080 });

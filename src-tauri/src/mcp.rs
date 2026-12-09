@@ -9,8 +9,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{Emitter, Manager};
 
+mod apuntar_fallo;
 mod campos_open_pane;
 mod compactarme;
+mod cuenta_muerta;
 mod delegadas;
 mod entregar;
 pub(crate) mod preguntar;
@@ -679,6 +681,30 @@ pub fn tecla(nombre: &str) -> Option<Vec<u8>> {
     })
 }
 
+/// Mira la primera pantalla de una terminal recién abierta hasta que trabaja o
+/// dice que su cuenta no puede (`mcp/cuenta_muerta.rs`): qué cuenta y por qué.
+fn cuenta_que_no_vale(app: &tauri::AppHandle, pane_id: u32, datos: Option<&Value>, encargo: &str) -> Option<(String, &'static str)> {
+    let hasta = Instant::now() + cuenta_muerta::MIRAR_COMO_MUCHO;
+    let mut vigia = cuenta_muerta::Vigia::new(encargo);
+    while Instant::now() < hasta {
+        if let Some(filas) = pantalla_de(app, pane_id) {
+            match vigia.mirar(&filas, Instant::now()) {
+                cuenta_muerta::Veredicto::Muerta(porque) => {
+                    let cuenta = datos.and_then(|d| d["cuenta"]["label"].as_str()).unwrap_or("la de arranque").to_string();
+                    return Some((cuenta, porque));
+                }
+                cuenta_muerta::Veredicto::Vale => return None,
+                cuenta_muerta::Veredicto::Sigue => {}
+            }
+        }
+        if !crate::pty::existe(app, pane_id) {
+            return None;
+        }
+        std::thread::sleep(cuenta_muerta::CADA);
+    }
+    None
+}
+
 /// La pantalla pintada de un panel, fila a fila, pedida a la ventana.
 fn pantalla_de(app: &tauri::AppHandle, pane_id: u32) -> Option<Vec<String>> {
     let r = pedir_a_la_ventana_con(app, "pantalla", json!({ "paneId": pane_id }), Duration::from_secs(4)).ok()?;
@@ -979,6 +1005,24 @@ fn reservar_sitio<'a>(puente: &'a Puente, app: &tauri::AppHandle) -> Result<Rese
     // Con `aperturas` en la mano: nadie más mira los topes entre medias.
     puente.en_curso.fetch_add(1, Ordering::Relaxed);
     Ok(Reserva(&puente.en_curso))
+}
+
+/// Para cuántas terminales más hay sitio ahora: lo que deja la memoria (o el
+/// número de Ajustes) y lo que queda del tope de la hora, con las que se están abriendo.
+fn caben_ahora(puente: &Puente, app: &tauri::AppHandle) -> usize {
+    // Antes del candado, como en `reservar_sitio`: medir la memoria recorre los procesos.
+    let tope = crate::cabida::tope_ahora(app);
+    let mut aperturas = puente.aperturas.lock().unwrap();
+    aperturas.retain(|(cuando, _)| cuando.elapsed() < VENTANA);
+    let vivas = vivas_por_mcp(&aperturas, &paneles_vivos(app));
+    let en_curso = puente.en_curso.load(Ordering::Relaxed);
+    sitio_ahora(aperturas.len(), vivas, en_curso, &tope)
+}
+
+/// Las mismas cuentas que `cabe_otra`, dichas en número: cabe otra si sale 1 o más.
+/// Las que se están abriendo aún no ocupan memoria, pero van a ocuparla.
+fn sitio_ahora(en_la_hora: usize, vivas: usize, en_curso: usize, tope: &crate::cabida::TopeAhora) -> usize {
+    tope.sitio(vivas).saturating_sub(en_curso).min(MAX_POR_HORA.saturating_sub(en_la_hora + en_curso))
 }
 
 /// Run the stdio-to-TCP bridge for MCP clients executing from console.
@@ -2225,7 +2269,7 @@ pub fn lista_de_herramientas() -> Vec<Value> {
                                         },
                                         "account": {
                                             "type": "string",
-                                            "description": "Leave it out: Adeorq then picks the account of that CLI that would waste the most quota if left idle ((100 - % of the week spent) / days until it renews), skipping one stopped by its 5-hour cap or past 92 % of its week, and the reply says which one and why. Pass a label from get_usage only if you have a reason, or 'principal' for the main one. An account that does not exist is an error, never another one."
+                                            "description": "Leave it out: Adeorq then picks the account of that CLI that would waste the most quota if left idle ((100 - % of the week spent) / days until it renews), skipping one stopped by its 5-hour cap, one past 92 % of its week (99 % when it renews within 6 hours, since what it does not spend is lost) and one whose terminals said it cannot work (a past-due payment, an expired session), and the reply says which one and why. Pass a label from get_usage only if you have a reason, or 'principal' for the main one. An account that does not exist is an error, never another one."
                                         },
                                         "name": {
                                             "type": "string",
@@ -2348,7 +2392,26 @@ pub fn lista_de_herramientas() -> Vec<Value> {
     todas.extend(herramientas_de_decisiones());
     todas.push(herramienta_de_mods());
     todas.push(herramienta_de_compartir());
+    todas.push(herramienta_de_apuntar_fallo());
     todas
+}
+
+/// El registro de fallos de uso (`mcp/apuntar_fallo.rs`): que apuntar un fallo
+/// de Adeorq cueste una llamada, y que la descripción diga cuándo.
+fn herramienta_de_apuntar_fallo() -> Value {
+    json!({
+        "name": "apuntar_fallo",
+        "description": "Logs a problem you hit while USING Adeorq (its terminals, this MCP, open_pane picking a bad account, get_usage, `adeorq secreto`, the phone, the Cockpit, its notices) in the shared log of Adeorq's usage failures, newest first, so the Adeorq session fixes it. Call it in the same turn you hit it, even if you worked around it and even if it is small: something broken, slow, confusing, a wrong notice, or anything that made you take a detour. It costs one call: Adeorq adds the date, who you are (your terminal and session) and the state «Abierto», writes atomically and never overwrites what other sessions write. Not for your own mistakes or a bug in the project you are working on: only Adeorq's. Write the three fields in Spanish, one or two sentences each.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "que_paso": { "type": "string", "description": "What happened, concretely: the tool or screen, what you expected and what you got (quote the message if there was one)." },
+                "que_costo": { "type": "string", "description": "What it cost: time, a lost terminal, quota, a detour, a scare for Munir." },
+                "que_haria_mejor": { "type": "string", "description": "What Adeorq should do instead, as a concrete change." }
+            },
+            "required": ["que_paso", "que_costo", "que_haria_mejor"]
+        }
+    })
 }
 
 /// Enseñarle algo a Munir en el móvil (`compartidos.rs`).
@@ -3121,7 +3184,10 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
         // minutos de vida). Leerlo desde aquí sería pagar otra vez, más lento,
         // por un número que ya está en la casa.
         "get_usage" => {
-            let r = pedir_a_la_ventana(app, "uso", json!({}))?;
+            // Cuántas caben ahora: una cuenta a punto de renovarse dice «ÚSALA YA»
+            // y cuántas terminales le puede mandar quien lo lee (`parteDelEquipo`).
+            let caben = caben_ahora(&app.state::<Puente>(), app);
+            let r = pedir_a_la_ventana(app, "uso", json!({ "caben": caben }))?;
             let texto = r
                 .parte
                 .unwrap_or_else(|| "La ventana no supo decir cómo va el uso.".to_string());
@@ -3301,10 +3367,7 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                 }
             }
 
-            let r = pedir_a_la_ventana(
-                app,
-                "open_pane",
-                json!({
+            let pedido = json!({
                     "cli": cli,
                     "cwd": cwd,
                     "project": project,
@@ -3323,8 +3386,14 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                     // Su cabecera dirá «de: Hermes»: un bot no tiene panel que nombrar.
                     "deBot": de_fuera.filter(|f| f.bot.is_some()).map(|f| f.nombre),
                     "caja": caja,
-                }),
-            )?;
+                });
+            // Si nace en una cuenta que no puede trabajar (`mcp/cuenta_muerta.rs`),
+            // se cierra y, si la cuenta la eligió Adeorq, se abre en la siguiente.
+            let mut de_cuentas_muertas = String::new();
+            let mut intentos = 0;
+            let (r, pane_id) = loop {
+            intentos += 1;
+            let r = pedir_a_la_ventana(app, "open_pane", pedido.clone())?;
 
             let pane_id = r.pane_id.ok_or("la ventana no devolvió el número del panel")?;
             // caja: pedida y no puesta es lo único que no puede pasar: un agente que
@@ -3351,6 +3420,25 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
             while !crate::pty::existe(app, pane_id) && Instant::now() < hasta {
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
+            // Solo un Claude con encargo: es al contestarlo cuando sale el aviso.
+            if cli == "claude" && !brief.is_empty() && intentos <= 3 {
+                if let Some((cuenta, porque)) = cuenta_que_no_vale(app, pane_id, r.datos.as_ref(), &brief) {
+                    let _ = pedir_a_la_ventana(app, "close_pane", json!({ "paneId": pane_id }));
+                    let apartada = r.datos.as_ref().and_then(|d| d["cuenta"]["dir"].as_str()).is_some_and(|dir| {
+                        pedir_a_la_ventana(app, "cuenta_muerta", json!({ "dir": dir, "porque": porque })).is_ok()
+                    });
+                    // Con `account` no se cambia de cuenta en silencio; y sin poder
+                    // apartarla, la siguiente vuelta caería en la misma.
+                    if !account.is_empty() || !apartada {
+                        drop(hueco);
+                        return Err(format!("{de_cuentas_muertas}{}", cuenta_muerta::parte(pane_id, &cuenta, porque, false, apartada)));
+                    }
+                    de_cuentas_muertas.push_str(&cuenta_muerta::parte(pane_id, &cuenta, porque, true, true));
+                    continue;
+                }
+            }
+            break (r, pane_id);
+            };
             // Se apunta DESPUÉS de que naciera de verdad: un intento fallido no
             // debe gastar presupuesto.
             puente.aperturas.lock().unwrap().push((Instant::now(), pane_id));
@@ -3374,12 +3462,13 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
             // ya no se le añade nada: hasta el 2026-08-27 esto pegaba un «lee lo
             // que va haciendo…» fijo, y cuando la ventana empezó a decir eso
             // mismo mejor, el agente recibía la instrucción dos veces.
-            let mut parte = r.parte.unwrap_or_else(|| {
+            let mut parte = de_cuentas_muertas;
+            parte.push_str(&r.parte.unwrap_or_else(|| {
                 format!(
                     "Terminal {} abierta con «{}». Míralo con read_pane_screen({}) antes de darla por trabajando, y háblale con send_command({}, \"...\").",
                     pane_id, cli, pane_id, pane_id
                 )
-            });
+            }));
             // Y cuánto llevan las otras que ya tiene, para que el que reparte vea
             // la carga antes de añadir más.
             let otras: Vec<(u32, Carga)> = mis_delegadas(app, quien, conexion)
@@ -3801,6 +3890,24 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
         // hacia arriba», `docs/propuestas/orquestador.md`). Se guarda por su
         // conversación y la ventana se lo teclea a la madre cuando pare en su
         // caja vacía (`lib/vueltaArriba.ts`). Ver `mcp/entregar.rs`.
+        "apuntar_fallo" => {
+            let fallo = apuntar_fallo::leer(&args)?;
+            let nombre = quien.and_then(|id| {
+                pedir_a_la_ventana_con(app, "paneles", json!({}), Duration::from_secs(2))
+                    .ok()
+                    .and_then(|r| r.datos)
+                    .and_then(|d| d.as_array().cloned())
+                    .and_then(|ps| ps.iter().find(|p| p["id"].as_u64() == Some(id as u64)).and_then(|p| p["name"].as_str().map(str::to_string)))
+            });
+            let sesion = quien.and_then(|id| sesion_del_panel(app, id));
+            let cliente = de_fuera.as_ref().map(|d| d.bot.unwrap_or(d.nombre));
+            let de_quien = apuntar_fallo::quien(nombre.as_deref(), sesion.as_deref(), quien, cliente);
+            let fecha: String = crate::ahora().chars().take(16).collect();
+            let ruta = crate::workspace::raiz_por_defecto().join("_docs").join(apuntar_fallo::NOMBRE_DEL_REGISTRO);
+            apuntar_fallo::apuntar(&ruta, &apuntar_fallo::fila(&fecha, &de_quien, &fallo))?;
+            let texto = format!("Apuntado arriba de {} ({fecha}, {de_quien}). La sesión de Adeorq lo lee al abrir; sigue con lo tuyo.", ruta.display());
+            Ok(json!({ "content": [{ "type": "text", "text": texto }] }))
+        }
         "entregar" => {
             let ficha = quien.and_then(|id| la_ficha(app, id));
             let madre = quien.and_then(|id| app.state::<Puente>().delegadas.lock().unwrap().get(&id).cloned());
@@ -4370,6 +4477,16 @@ mod tests {
         assert!(cabe_otra(1, 1, 1, &justa).is_ok());
         assert!(cabe_otra(1, 1, 2, &justa).unwrap_err().contains("memoria"));
         assert!(cabe_otra(MAX_POR_HORA, 0, 0, &justa).unwrap_err().contains("última hora"), "la hora manda también por memoria");
+        // Y `get_usage` dice el mismo sitio en número: cabe otra justo cuando sale 1 o más.
+        for (hora, vivas, curso) in [(0, 0, 0), (MAX_POR_HORA - 1, 0, 0), (MAX_POR_HORA, 0, 0), (MAX_POR_HORA - 1, 0, 1), (1, 5, 0), (1, 6, 0), (1, 0, 6)] {
+            assert_eq!(sitio_ahora(hora, vivas, curso, &seis) >= 1, cabe_otra(hora, vivas, curso, &seis).is_ok(), "{hora} {vivas} {curso}");
+        }
+        for (hora, vivas, curso) in [(1, 1, 1), (1, 1, 2), (MAX_POR_HORA, 0, 0)] {
+            assert_eq!(sitio_ahora(hora, vivas, curso, &justa) >= 1, cabe_otra(hora, vivas, curso, &justa).is_ok(), "{hora} {vivas} {curso}");
+        }
+        assert_eq!(sitio_ahora(0, 0, 0, &seis), 6);
+        assert_eq!(sitio_ahora(MAX_POR_HORA - 2, 0, 0, &seis), 2, "lo que queda de la hora");
+        assert_eq!(sitio_ahora(0, 1, 0, &justa), 2, "lo que deja la memoria");
         let en_curso = AtomicUsize::new(1);
         drop(Reserva(&en_curso));
         assert_eq!(en_curso.load(Ordering::Relaxed), 0, "el hueco se suelta solo");

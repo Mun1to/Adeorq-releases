@@ -674,6 +674,14 @@
   }
   .ahora[data-tipo="pregunta"] .ahora-cab { color: var(--pregunta); font-size: calc(12px * var(--z)); font-weight: 750; letter-spacing: 0.05em; text-transform: uppercase; }
   .ahora[data-tipo="pregunta"] .ahora-que { margin-left: 0; font-size: calc(15.5px * var(--z)); font-weight: 600; line-height: 1.35; color: var(--tinta); }
+  /* La X de una pregunta: 48 px de dedo metidos en el margen de la tarjeta, para
+     que la cabecera no crezca, y más apagada que el texto. */
+  .cerrar-preg {
+    flex: none; align-self: center; width: 48px; height: 48px; margin: -12px -10px -12px auto; padding: 0; display: grid; place-items: center;
+    border: 0; border-radius: var(--r-btn); background: none; color: var(--suave); cursor: pointer;
+  }
+  .cerrar-preg:active { background: var(--capa-fuerte); color: var(--tinta); }
+  .ver-preg { justify-self: start; min-height: 44px; margin: 4px 0 0 47px; color: var(--tinta); }
   .opciones-menu { display: grid; gap: 6px; margin-top: 8px; }
   .opciones-menu button {
     display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: var(--r-btn);
@@ -1793,6 +1801,8 @@ const EN = {
   "Se abre en otra pestaña y la puedes tocar.": "It opens in another tab and you can use it.",
   // Una terminal
   "Te pregunta": "Asking you",
+  "Cerrar esta pregunta": "Close this question",
+  "Ver la pregunta": "Show the question",
   "Es tu turno:": "Your turn:",
   "{que}. Contéstale abajo.": "{que}. Answer it below.",
   "Ha terminado.": "It has finished.",
@@ -2472,6 +2482,7 @@ const trazo = (d, t) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fil
 const ICONO = {
   menu: trazo('<path d="M4 7h16M4 12h16M4 17h10"/>', 24),
   atras: trazo('<path d="M15 18l-6-6 6-6"/>', 22),
+  cerrar: trazo('<path d="M6 6l12 12M18 6L6 18"/>', 22),
   chat: trazo('<path d="M20.5 14.6a2.4 2.4 0 0 1-2.4 2.4H8.4L4 20.5V6.4A2.4 2.4 0 0 1 6.4 4h11.7a2.4 2.4 0 0 1 2.4 2.4z"/>', 20),
   terminal: trazo('<rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M6.5 10l2.5 2-2.5 2M12 14h5"/>', 18),
   decision: trazo('<path d="M12 21 V12 L5 5 M12 12 L19 5"/><path d="M5 10 V5 h5 M19 10 V5 h-5"/>', 18),
@@ -2514,8 +2525,8 @@ const ESTADO_TERMINAL = {
   "": [tr("quieta"), "cerrada"],
 };
 const estadoTerminal = (t) => ESTADO_TERMINAL[t.estado] || ESTADO_TERMINAL[""];
-/** Las terminales que te preguntan algo ahora: cuentan como lo que te espera. */
-const preguntanDe = (vt) => (vt?.terminales || []).filter((t) => estadoTerminal(t)[1] === "pregunta");
+/** Las terminales que te preguntan algo ahora, menos las que cerraste con la X: cuentan como lo que te espera. */
+const preguntanDe = (vt) => (vt?.terminales || []).filter((t) => !sigueCerrada(vt.arranque, t) && estadoTerminal(t)[1] === "pregunta");
 /** Si su agente está escribiendo ahora mismo: lleva el hilo de luz. */
 const estaTrabajando = (t) => estadoTerminal(t)[1] === "trabajando";
 
@@ -3051,6 +3062,9 @@ function ponerEsperan(n) {
   c.textContent = n ? String(n) : "";
   c.setAttribute("aria-label", tr("{n} te esperan", { n }));
 }
+/** Vuelve a contarlas ahora, al cerrar una pregunta o traerla de vuelta. */
+const contarEsperan = () => Promise.all([api("GET", "/api/decisiones"), terminalesAhora()])
+  .then(([v, vt]) => ponerEsperan(vivas(v.decisiones).length + preguntanDe(vt).length), () => {});
 function montarBotonCajon() {
   document.getElementById("abrir-cajon")?.addEventListener("click", () => abrirCajon());
 }
@@ -3083,7 +3097,7 @@ function abrirCajon() {
   clearInterval(vigiaCajon);
   vigiaCajon = setInterval(refrescarCajon, 4000);
   Promise.all([
-    api("GET", "/api/terminales").catch((err) => ({ fallo: err.message })),
+    terminalesAhora().catch((err) => ({ fallo: err.message })),
     api("GET", "/api/lista").catch(() => []),
     api("GET", "/api/decisiones").catch(() => null),
     traerSesiones(),
@@ -3120,7 +3134,7 @@ function refrescarCajon() {
   if (!cajonVisible() || !delCajon) return;
   if (cajonFijo() && document.visibilityState !== "visible") return;
   Promise.all([
-    api("GET", "/api/terminales"),
+    terminalesAhora(),
     api("GET", "/api/lista").catch(() => delCajon?.lista || []),
     cajonFijo() ? api("GET", "/api/decisiones").catch(() => null) : null,
   ]).then(([vt, lista, vd]) => {
@@ -3585,7 +3599,7 @@ function pintarEmparejar() {
 /* El ánimo de la mascota de la portada, que es el de todo tu PC de un vistazo:
    la misma cuenta que hace la campana del escritorio (`animoDe`, lib/campana.ts). */
 function animoDeTodo(terminales, esperan) {
-  if (esperan || terminales.some((t) => estadoTerminal(t)[1] === "pregunta")) return "espera";
+  if (esperan) return "espera";
   if (terminales.some((t) => t.estado === "a_medias")) return "trabaja";
   if (terminales.some((t) => t.estado === "lista")) return "lista";
   return terminales.length ? "quieta" : "dormida";
@@ -3650,7 +3664,7 @@ async function pintarLista() {
   const mirar = async () => {
     const [vd, vt] = await Promise.all([
       api("GET", "/api/decisiones").catch(() => null),
-      api("GET", "/api/terminales").catch((err) => ({ fallo: err.message })),
+      terminalesAhora().catch((err) => ({ fallo: err.message })),
     ]);
     const reclaman = document.getElementById("reclaman");
     if (!reclaman) return;
@@ -3659,7 +3673,7 @@ async function pintarLista() {
     if (Array.isArray(vd?.decisiones)) alDiaEnvios(decisiones);
     const esperan = vivas(decisiones);
     const terminales = (vt.terminales || []).slice().sort((a, b) => Number(b.agente) - Number(a.agente) || a.panel - b.panel);
-    const preguntan = terminales.filter((t) => estadoTerminal(t)[1] === "pregunta");
+    const preguntan = preguntanDe({ terminales, arranque: vt.arranque });
     // «En marcha» es lo que está trabajando AHORA (Munir, 2026-10-15): las que
     // terminaron o están quietas viven en «Terminales», en el cajón.
     const enMarcha = terminales.filter(estaTrabajando);
@@ -3669,7 +3683,7 @@ async function pintarLista() {
     ponerEsperan(esperan.length + preguntan.length);
 
     alEnvio = () => mirar().catch(() => {});
-    const nuevo = animoDeTodo(terminales, esperan.length);
+    const nuevo = animoDeTodo(terminales, esperan.length + preguntan.length);
     if (nuevo !== animo) {
       animo = nuevo;
       document.getElementById("masc-portada").innerHTML = mascota(animo, MASC_PORTADA, "portada");
@@ -3683,7 +3697,7 @@ async function pintarLista() {
         || (terminales.length ? tr("todo tranquilo") : tr("sin terminales abiertas"));
 
     // Con el arranque: si Adeorq se reinicia, los botones se rehacen con el nuevo.
-    const firma = JSON.stringify([esperan, terminales, vt.fallo || "", vt.arranque]);
+    const firma = JSON.stringify([esperan, preguntan.length, terminales, vt.fallo || "", vt.arranque]);
     if (firma === pintado) return;
     const primera = pintado === null;
     pintado = firma;
@@ -4994,7 +5008,7 @@ function tarjetaDecision(d) {
 function tarjetaPregunta({ t, a }) {
   const menu = a?.tipo === "pregunta";
   return `<div class="preg-term" data-panel="${t.panel}">
-    <span class="tarjeta-cab"><b>${esc(t.nombre)} · ${esc(hoja(t.carpeta))}</b><span class="estado"><i></i>${tr("Te pregunta")}</span></span>
+    <span class="tarjeta-cab"><b>${esc(t.nombre)} · ${esc(hoja(t.carpeta))}</b><span class="estado"><i></i>${tr("Te pregunta")}</span>${botonCerrarPregunta()}</span>
     ${menu ? menuHtml(a, "preg-que") : `<p class="preg-que porque">${tr("Te espera: contéstale en su terminal.")}</p>`}
     <button class="mini ir-term" type="button">${tr("Abrir la terminal")}</button>
   </div>`;
@@ -5022,6 +5036,7 @@ async function pintarDecisiones() {
   // el latido de las vivas y te quitaba el toque a medio pulsar.
   let pintado = null;
   let arranque = null;
+  let leidas = [];
   // «Anteriores» va plegado cada vez que entras: en la lista, solo lo que te espera.
   let anterioresAbiertas = false;
   const cargar = async () => {
@@ -5030,10 +5045,9 @@ async function pintarDecisiones() {
     const ahora = Number(v.ahora) || Date.now();
     arranque = vt.arranque ?? null;
     // Lo que te pregunta cada terminal, leído de su pantalla como en su chat.
-    const preguntas = await Promise.all(preguntanDe(vt).map((t) => api("GET", `/api/terminal?panel=${t.panel}&arranque=${vt.arranque}`).then((x) => {
-      if (!x.filas && Array.isArray(x.trozos)) x.filas = x.trozos.map((l) => l.map((y) => y[0]).join(""));
-      return { t, a: ahoraDe(x) };
-    }, () => ({ t, a: null }))));
+    // También las cerradas: solo su pantalla dice si ahora pregunta otra cosa.
+    leidas = await Promise.all((vt.terminales || []).filter((t) => estadoTerminal(t)[1] === "pregunta").map((t) => leerPregunta(t, vt.arranque)));
+    const preguntas = leidas.filter(({ t, a }) => !cerradaDe(t.panel, vt.arranque, a, t.activo));
     const aqui = document.getElementById("decisiones");
     if (!aqui) return;
     const lista = v.decisiones || [];
@@ -5081,7 +5095,7 @@ async function pintarDecisiones() {
     // Por lo que dice la lista y no por el HTML, que lleva dentro a la mascota
     // y esa cambia de postura sola. Lo hablado que se va a su hora no cambia la
     // lista, así que va aparte.
-    const firma = JSON.stringify([lista, preguntas.map((p) => [p.t.panel, p.t.nombre, p.t.carpeta, p.a]), saliendo.map((d) => d.id), hablaste.map((d) => d.id)]);
+    const firma = loQueSePinta([lista, preguntas.map((p) => [p.t.panel, p.t.nombre, p.t.carpeta, p.a]), saliendo.map((d) => d.id), hablaste.map((d) => d.id)]);
     if (firma === pintado) return;
     pintado = firma;
     conservarEscrito(aqui, () => { aqui.innerHTML = html; });
@@ -5102,6 +5116,13 @@ async function pintarDecisiones() {
     if (!tarjeta) return;
     const panel = Number(tarjeta.dataset.panel);
     if (ev.target.closest(".ir-term")) return ir({ vista: "terminal", panel, arranque });
+    if (ev.target.closest(".cerrar-preg")) {
+      const suya = leidas.find(({ t }) => t.panel === panel);
+      if (suya) cerrarPregunta(panel, arranque, suya.a || {}, suya.t.activo);
+      tarjeta.remove();
+      pintado = null;
+      return cargar().catch(() => {});
+    }
     if (!ev.target.closest("button")) return;
     const num = ev.target.closest("button[data-num]:not([data-escribir])")?.dataset.num;
     const botones = [...tarjeta.querySelectorAll("button:not(.ir-term)")];
@@ -6450,6 +6471,21 @@ function modoDe(v) {
   return null;
 }
 
+/** Lo que había en la pantalla encima de una pregunta: si el agente ya hizo algo
+    entre medias, cambia, y así la misma pregunta otra vez no se toma por la que
+    cerraste. Sin huecos ni rayas (dependen del ancho), ni bolas que parpadean, ni relojes. */
+const loDeEncima = (filas) => filas.join(" ").replace(/\d+(\.\d+)?\s?(ms|s|m|h|k)\b/g, "").replace(/[●⏺•○◦·✻✳✢✶✽*─━═╌┄┈╍┅┉\s]+/g, "").slice(-300);
+/** La última pregunta que se lee en su pantalla, para saber si es la misma que cerraste. */
+function loUltimoQuePregunta(filas) {
+  for (let i = filas.length - 1; i >= 0 && i >= filas.length - 45; i--) {
+    if (/^\s*[❯›>]/.test(filas[i]) || !/\?[*_`)\s]*$/.test(filas[i])) continue;
+    let k = i;
+    while (k > 0 && i - k < 8 && filas[k - 1].trim()) k--;
+    return { dice: filas.slice(k, i + 1).join(" ").trim(), encima: loDeEncima(filas.slice(Math.max(0, k - 45), k)) };
+  }
+  return { dice: "", encima: "" };
+}
+
 /* Lo que está haciendo una terminal de agente AHORA, leído de su pantalla.
    Munir, 2026-10-09, desde el móvil: «¿qué pasa?», con el chat parado en lo
    último dicho mientras el agente trabajaba, porque el transcript solo se
@@ -6465,7 +6501,7 @@ function ahoraDe(v) {
   if (["pregunta", "ofrece"].includes(v.estado)) {
     const m = menuDe(filas);
     // Sin menú que pulsar sigue siendo tu turno: se dice, y contestas en la caja.
-    return m ? { tipo: "pregunta", ...m } : { tipo: "espera", que: estadoTerminal(v)[0] };
+    return m ? { tipo: "pregunta", ...m } : { tipo: "espera", que: estadoTerminal(v)[0], ...loUltimoQuePregunta(filas) };
   }
   // Ni trabaja ni te pregunta: acabó, o está quieta. Antes aquí no se pintaba
   // nada y el pie del chat se quedaba mudo justo cuando había terminado.
@@ -6519,6 +6555,25 @@ const RAYA_DE_PUNTOS = /^\s*[╌┄┈╍┅┉]{8,}\s*$/;
 const OPCION = /^\s*([❯›>]\s*)?(\d{1,2})[.)]\s+(.+?)\s*$/;
 const PESTANAS = /[☐☒]\s+\S/;
 const PIE_DEL_MENU = /^\s*(Enter to |Esc to |↑\/↓ |Tab to )/;
+// El botón sin número de las casillas, y si el cursor está bajado en él.
+const ENVIAR_CASILLAS = /^\s*([❯›>]\s*)?(Submit|Next)\s*$/;
+// Una bola en la primera columna es otro mensaje del agente: lo de encima es historia.
+const OTRO_MENSAJE = /^[●⏺•✦]\s/;
+// Lo que corta un mensaje por abajo: el resumen del turno, una raya, la caja.
+const FIN_DEL_MENSAJE = /^(\s*[─━═▄▀╭╰]|[❯›>✻✳✢✶✽·*•●⏺✦※](\s|$))/;
+/* Si una pregunta pide elegir entre lo numerado. «¿Los subo?» detrás de una
+   lista de lo que falta no lo pide, y salía con un botón por punto (Munir,
+   2026-12-18, con «Qué falta»: «no lo puedo cerrar»). De sus respuestas de 30
+   días con una lista y una pregunta al final, 24 daban tarjeta y ninguna era de
+   elegir. «Prefieres» suelto no vale: «¿lo hago yo, o prefieres hacerlo tú?». */
+const PIDE_ELEGIR = /(^|[^\p{L}])(cu[aá]l(es)?(?! (es|son|era|fue|ser[ií]a) (?!((el|la) )?(mejor|tu|que)(?![\p{L}])))|qu[eé] (opci[oó]n|camino|alternativa|versi[oó]n|v[ií]a|prefieres|eliges|escoges)|eliges?|escoges?|which|choose|pick|what (do|would) you (prefer|choose)|primer[ao]? o ((con|por|a|en) )?((la|el) )?segund[ao]|\d+\s*(,|\/|o|ó|u|or)\s*((con|por|a|en)\s+)?((la|el|option|opci[oó]n)\s+)?\d+)(?![\p{L}])/iu;
+const pideElegir = (texto) => {
+  const fin = texto.lastIndexOf("?");
+  if (fin < 0) return false;
+  const abre = texto.lastIndexOf("¿", fin);
+  return PIDE_ELEGIR.test(abre >= 0 ? texto.slice(abre, fin) : texto.slice(0, fin).split(/[.!?:]\s/).pop());
+};
+const RECOMIENDA = /recom|aconsej|yo (iría|haría|elegiría|tiraría)|suggest|i('d| would) (go|pick|choose)/i;
 function menuDe(filas) {
   // El borde de un recuadro («│ ¿Dónde…») se cambia por espacios y no se
   // quita: lo que se mide para saber si una línea sigue debajo es el ancho
@@ -6536,13 +6591,17 @@ function menuDe(filas) {
   if (opciones.length < 2) return null;
   const primera = opciones[0].fila;
   const ultima = opciones[opciones.length - 1].fila;
-  // Un menú del programa lleva su cursor («❯») en una de las opciones; una
+  // Un menú del programa lleva su cursor («❯») en una de las opciones (o en el
+  // botón de las casillas, si alguien lo bajó desde el PC); una
   // lista numerada en un mensaje del agente («1. Arreglarlo ya…  ¿Cuál
   // prefieres?»), no. Esa no se contesta con el número solo, que el programa
   // tomaría por una tecla de menú y dejaría escrito en su caja sin mandarlo
   // (medido el 2026-11-11 con `movil-elegir-de-verdad.mjs`): con un mensaje
   // que dice la opción.
-  const prosa = !opciones.some((o) => o.sel);
+  const prosa = !opciones.some((o) => o.sel) && !abajo.slice(primera).some((f) => /[❯›>]/.test(f) && ENVIAR_CASILLAS.test(f));
+  // Lo que escribiste tú también sale con «❯» delante: si era una lista, con la
+  // respuesta del agente debajo, no es un menú.
+  if (!prosa && abajo.slice(ultima + 1).some((f) => OTRO_MENSAJE.test(f))) return null;
   // Hasta dónde llega el texto del cuadro: la línea más larga desde la raya
   // de encima. No es la raya: un permiso parte sus líneas antes del borde (a
   // 82 columnas en un panel de 89, medido).
@@ -6568,7 +6627,7 @@ function menuDe(filas) {
     for (let k = o.fila + 1; k < hasta; k++) {
       const f = abajo[k];
       // «Submit» va sin número debajo de las casillas: lo hace «Listo».
-      if (!f.trim() || RAYA_LLENA.test(f) || RAYA_DE_PUNTOS.test(f) || PIE_DEL_MENU.test(f) || f.trim() === "Submit") break;
+      if (!f.trim() || RAYA_LLENA.test(f) || RAYA_DE_PUNTOS.test(f) || PIE_DEL_MENU.test(f) || ENVIAR_CASILLAS.test(f)) break;
       if (!desc.length && partida(ultima, f)) { o.texto = pegar(o.texto, ultima, f); ultima = f; continue; }
       desc.push(f);
     }
@@ -6595,17 +6654,32 @@ function menuDe(filas) {
   }
   const pregunta = parrafos(deLaPregunta).join(" ");
   if (prosa) {
-    // En un mensaje la pregunta suele ir DEBAJO de la lista, tras su hueco; lo
-    // de encima es lo que dijo antes, sin rayas que lo corten: no se enseña.
+    // La lista de un mensaje solo es una pregunta si el mensaje acaba en ella:
+    // con su pregunta de elegir justo debajo (o tras un párrafo o dos que
+    // recomiendan una), o con la pregunta encima y nada detrás. Cualquier otra lista es lo
+    // que el agente cuenta, aunque luego pregunte otra cosa.
+    const sangria = (f) => f.search(/\S/);
+    const bloques = [];
     let j = ultima + 1;
-    while (j < abajo.length && abajo[j].trim()) j++;
-    while (j < abajo.length && !abajo[j].trim()) j++;
-    const debajo = [];
-    for (; j < abajo.length && abajo[j].trim() && !RAYA_LLENA.test(abajo[j]) && !/^\s*[❯✻✳✢✶✽·*•●⏺]\s/.test(abajo[j]); j++) debajo.push(abajo[j]);
-    const trasLaLista = parrafos(debajo).join(" ");
+    while (j < abajo.length && abajo[j].trim() && !FIN_DEL_MENSAJE.test(abajo[j])) j++;
+    for (; j < abajo.length && !FIN_DEL_MENSAJE.test(abajo[j]); j++) {
+      if (!abajo[j].trim()) continue;
+      if (j && abajo[j - 1].trim() && bloques.length) bloques[bloques.length - 1].push(abajo[j]);
+      else bloques.push([abajo[j]]);
+    }
+    // Lo que sigue más adentro que su número es de la última opción.
+    while (bloques.length && sangria(bloques[0][0]) > sangria(abajo[ultima])) bloques.shift();
+    const debajo = bloques.map((b) => parrafos(b).join(" "));
+    const cierre = debajo[debajo.length - 1] ?? "";
+    const antes = pregunta.replace(/^[●⏺•✦]\s*/, "");
+    const alPie = debajo.length
+      ? pideElegir(cierre) && (debajo.length === 1 || (debajo.length <= 3 && debajo.slice(0, -1).some((b) => RECOMIENDA.test(b))))
+      : antes.endsWith("?") && !OTRO_MENSAJE.test(abajo[j] ?? "") && !opciones.some((o) => /\?[*_`)\s]*$/.test(o.desc ?? o.texto));
+    if (!alPie) return null;
     return {
-      pregunta: /\?/.test(trasLaLista) ? trasLaLista : pregunta.replace(/^[●⏺]\s*/, ""),
+      pregunta: debajo.length ? cierre : antes,
       opciones, multi: false, pasos: [], contexto: [], comando: "", prosa: true,
+      encima: loDeEncima(abajo.slice(0, primera)),
     };
   }
   // Lo de encima: desde la última raya entera hasta la pregunta. Ahí están las
@@ -6637,8 +6711,91 @@ function menuDe(filas) {
   return {
     pregunta, opciones, multi, pasos,
     contexto: corto(contexto, 6), comando: corto(comando, 8).join("\n"),
+    encima: loDeEncima(abajo.slice(0, desde + 1)),
   };
 }
+
+/* Las preguntas que cerraste con la X (Munir, 2026-12-18: «no lo puedo
+   cerrar»). Cerrarla no manda nada: la quita de la vista y de la cuenta de lo
+   que te espera, en el chat y en Decisiones, y la pregunta siguiente sale como
+   siempre (`mismaPregunta`). Se guarda, que Chrome descarga la pestaña en cuanto
+   te vas a otra app. */
+const CERRADAS = "adeorq-movil-preguntas-cerradas";
+let cerradas = null;
+function lasCerradas() {
+  if (!cerradas) {
+    try { cerradas = JSON.parse(localStorage.getItem(CERRADAS)) || {}; } catch (_) { cerradas = {}; }
+  }
+  return cerradas;
+}
+const guardarCerradas = () => { try { localStorage.setItem(CERRADAS, JSON.stringify(cerradas)); } catch (_) {} };
+const claveCerrada = (panel, arranque) => `${arranque}:${panel}`;
+/** Lo que dice una pregunta, sin sus huecos (dependen del ancho del panel) ni qué casillas lleva marcadas. */
+const firmaPregunta = (a) => [a.pregunta ?? a.dice, ...(a.opciones || []).map((o) => o.texto), ...(a.contexto || []), a.comando].join("|").replace(/\s+/g, "");
+/** Si es la que cerraste, y no otra con las mismas palabras (un «git status» que
+    pide permiso dos veces). Contestarla escribe siempre en su transcript: si no
+    se ha movido, es la misma, cambie lo que cambie encima (los contadores de sus
+    subagentes). Que se haya movido no prueba lo contrario: en 11 de 126 preguntas
+    suyas Claude Code escribió en él mientras esperaba (el título, el modo). Ahí
+    lo dice lo de encima, y con poco a la vista, sale: volver a cerrarla es un
+    toque, y esconder un permiso nuevo deja parado al agente. */
+function mismaPregunta(a, c, activo) {
+  if (firmaPregunta(a) !== c.firma) return false;
+  const seSabe = activo != null && c.activo != null;
+  if (seSabe && !(activo > c.activo)) return true;
+  return (a.encima ?? "") === c.encima && (!seSabe || c.encima.length >= 60);
+}
+function cerrarPregunta(panel, arranque, a, activo) {
+  // Las de otro arranque ya no son de nadie: el panel 4 de hoy es otra terminal.
+  cerradas = Object.fromEntries(Object.entries(lasCerradas()).filter(([k]) => k.startsWith(`${arranque}:`)));
+  cerradas[claveCerrada(panel, arranque)] = { firma: firmaPregunta(a), encima: a.encima ?? "", tipo: a.tipo, activo: activo ?? null };
+  guardarCerradas();
+}
+function olvidarCerrada(panel, arranque) {
+  delete lasCerradas()[claveCerrada(panel, arranque)];
+  guardarCerradas();
+  return false;
+}
+/** Para contar sin leer su pantalla: sigue cerrada si no ha escrito nada desde entonces. */
+function sigueCerrada(arranque, t) {
+  const c = lasCerradas()[claveCerrada(t.panel, arranque)];
+  if (!c) return false;
+  if (estadoTerminal(t)[1] !== "pregunta") return olvidarCerrada(t.panel, arranque);
+  if (c.activo == null && t.activo) { c.activo = t.activo; guardarCerradas(); }
+  return !(t.activo > c.activo);
+}
+/** Si lo que se lee ahora en su pantalla (`ahoraDe`) es la que cerraste. */
+function cerradaDe(panel, arranque, a, activo) {
+  const c = lasCerradas()[claveCerrada(panel, arranque)];
+  if (!c) return false;
+  // Sin poder leerla no se sabe que haya cambiado.
+  if (!a) return true;
+  if (!["pregunta", "espera"].includes(a.tipo)) return olvidarCerrada(panel, arranque);
+  if (mismaPregunta(a, c, activo)) {
+    if (activo > (c.activo ?? 0)) { c.activo = activo; guardarCerradas(); }
+    return true;
+  }
+  // Un menú a medio pintar se lee como «espera» una vuelta: no la olvida.
+  if (a.tipo === "espera" && c.tipo === "pregunta") return !(activo > c.activo);
+  return olvidarCerrada(panel, arranque);
+}
+/** Las terminales, para contar las que te esperan: si una que cerraste ha escrito
+    algo desde entonces, se lee su pantalla antes de volver a contarla. */
+async function terminalesAhora() {
+  const vt = await api("GET", "/api/terminales");
+  await Promise.all((vt.terminales || [])
+    .filter((t) => estadoTerminal(t)[1] === "pregunta" && lasCerradas()[claveCerrada(t.panel, vt.arranque)] && !sigueCerrada(vt.arranque, t))
+    .map((t) => leerPregunta(t, vt.arranque).then(({ a }) => cerradaDe(t.panel, vt.arranque, a, t.activo))));
+  return vt;
+}
+/** Lo que pregunta una terminal, leído de su pantalla como en su chat; sin `a` si no contesta. */
+const leerPregunta = (t, arranque) => api("GET", `/api/terminal?panel=${t.panel}&arranque=${arranque}`).then((x) => {
+  if (!x.filas && Array.isArray(x.trozos)) x.filas = x.trozos.map((l) => l.map((y) => y[0]).join(""));
+  return { t, a: ahoraDe(x) };
+}, () => ({ t, a: null }));
+/** Para saber si hay que repintar: lo de encima solo sirve para reconocerla. */
+const loQueSePinta = (x) => JSON.stringify(x, (k, v) => (k === "encima" ? undefined : v));
+const botonCerrarPregunta = () => `<button class="cerrar-preg" type="button" aria-label="${tr("Cerrar esta pregunta")}">${ICONO.cerrar}</button>`;
 
 /* Una pregunta de la terminal, con sus opciones a un toque. La misma en su
    chat (`ahoraHtml`) y en Decisiones (`tarjetaPregunta`): eran dos copias del
@@ -6731,9 +6888,9 @@ function ahoraHtml(a) {
   if (!a) return "";
   const m = mascota(ANIMO_AHORA[a.tipo] || "quieta", 26, "ahora");
   if (a.tipo === "pregunta") {
-    return `<div class="ahora-cab">${m}${tr("Te pregunta")}</div>${menuHtml(a, "ahora-que")}`;
+    return `<div class="ahora-cab">${m}${tr("Te pregunta")}${botonCerrarPregunta()}</div>${menuHtml(a, "ahora-que")}`;
   }
-  if (a.tipo === "espera") return `<div class="ahora-cab">${m}<span><b>${tr("Es tu turno:")}</b> ${tr("{que}. Contéstale abajo.", { que: esc(a.que) })}</span></div>`;
+  if (a.tipo === "espera") return `<div class="ahora-cab">${m}<span><b>${tr("Es tu turno:")}</b> ${tr("{que}. Contéstale abajo.", { que: esc(a.que) })}</span></div>${a.cerrada ? `<button class="mini ver-preg" type="button">${tr("Ver la pregunta")}</button>` : ""}`;
   if (a.tipo === "termino") return `<div class="ahora-cab">${m}<span><b>${tr("Ha terminado.")}</b> ${tr("Si quieres que siga, díselo abajo.")}</span></div>`;
   if (a.tipo === "quieta") return `<div class="ahora-cab">${m}<span>${tr("Quieta, esperando a que le digas algo.")}</span></div>`;
   if (a.tipo === "cerrada") return `<div class="ahora-cab">${m}<span>${esc(a.que)}</span></div>`;
@@ -6950,6 +7107,11 @@ function pintarTerminal() {
     });
   };
   const leer = async () => {
+    // Con una pregunta cerrada, cuándo escribió por última vez su agente: antes
+    // que la pantalla, para no tomar una nueva por la que cerraste.
+    const activo = lasCerradas()[claveCerrada(e.panel, e.arranque)]
+      ? (await api("GET", "/api/terminales").catch(() => null))?.terminales?.find((t) => t.panel === e.panel)?.activo
+      : undefined;
     const v = await api("GET", `/api/terminal?panel=${e.panel}&arranque=${e.arranque}`);
     // Con color, el PC manda solo los trozos: el texto de cada línea sale de ellos.
     if (!v.filas && Array.isArray(v.trozos)) v.filas = v.trozos.map((t) => t.map((x) => x[0]).join(""));
@@ -6982,6 +7144,9 @@ function pintarTerminal() {
     menuDelPrograma = a?.tipo === "pregunta" && !a.prosa;
 
     if (ahora === "pantalla") {
+      // La tarjeta vive en la caja, que se ve en las dos caras: sin esto, desde
+      // «Pantalla» se quedaba la última aunque la terminal ya hubiera seguido.
+      pintarAhora(a, activo);
       // A pantalla completa, xterm no tiene nada por encima de lo que se ve:
       // lo de antes viene del transcript. Si no hay (aún no escribió nada), la
       // nota con el camino al chat.
@@ -6999,7 +7164,7 @@ function pintarTerminal() {
     }
     // Lo de ahora antes que el transcript: se ve aunque este tarde o falle.
     const seguia = pegadoAbajo(conversa);
-    pintarAhora(a);
+    pintarAhora(a, activo);
     if (!saludada) {
       saludada = true;
       if (a?.tipo === "quieta" || a?.tipo === "trabajando") reaccionaMascota("ahora", "hola");
@@ -7165,9 +7330,17 @@ function pintarTerminal() {
   // Si lo último que se vio es un menú del programa: entonces un número suelto
   // escrito en la caja es elegir esa opción, y no un mensaje.
   let menuDelPrograma = false;
-  const pintarAhora = (a) => {
+  // Lo último leído de su pantalla, sin mirar si lo cerraste.
+  let ahoraLeido = null;
+  const pintarAhora = (leido, activo) => {
+    ahoraLeido = leido;
+    const a = leido?.tipo === "pregunta" && cerradaDe(e.panel, e.arranque, leido, activo)
+      ? { tipo: "espera", que: tr("te pregunta"), cerrada: true }
+      : leido;
+    // Si ya hace otra cosa, la que cerraste se olvida.
+    if (leido && !["pregunta", "espera", "cerrada"].includes(leido.tipo)) cerradaDe(e.panel, e.arranque, leido);
     const el = document.getElementById("ahora");
-    const dice = JSON.stringify(a);
+    const dice = loQueSePinta(a);
     if (!el || dice === ahoraPintado) return;
     ahoraPintado = dice;
     const cambiaDeTipo = el.dataset.tipo !== (a?.tipo || "");
@@ -7188,6 +7361,13 @@ function pintarTerminal() {
   ahoraEl.addEventListener("mousedown", (ev) => { if (ev.target.closest("button")) ev.preventDefault(); });
   ahoraEl.addEventListener("click", async (ev) => {
     if (!ev.target.closest("button")) return;
+    // La X no manda nada a la terminal; «Ver la pregunta» la trae de vuelta.
+    if (ev.target.closest(".cerrar-preg, .ver-preg")) {
+      if (ev.target.closest(".ver-preg")) olvidarCerrada(e.panel, e.arranque);
+      else if (ahoraLeido) cerrarPregunta(e.panel, e.arranque, ahoraLeido);
+      pintarAhora(ahoraLeido);
+      return contarEsperan();
+    }
     const botones = [...ahoraEl.querySelectorAll("button")];
     botones.forEach((x) => { x.disabled = true; });
     try {

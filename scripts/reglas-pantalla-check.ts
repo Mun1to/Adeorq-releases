@@ -207,6 +207,26 @@ ok(
   (["pregunta", "ofrece", "lista", "a_medias", "tuya", ""] as const).every((s) => estadoDelPanel({ ...base, transcript: s }).porque.length > 20),
 );
 
+// La respuesta terminada que en el móvil salió como pregunta (2026-12-18, con
+// «Qué falta» y tres botones). Aquí nunca lo fue: sin el texto de un diálogo no
+// hay botones ni aviso «espera tu OK», y la terminal dice lo que es, que su
+// último mensaje acaba en una pregunta. Lo del móvil, en `movil-menu-check.mjs`.
+const conUnaLista = [
+  "  Qué falta",
+  "  1. El folleto de la tienda de bicis, con tus colores.",
+  "  2. El dibujo de los cascos: una terminal prepara uno de muestra.",
+  "  3. El resto está apuntado sin empezar.",
+  "",
+  "  ¿Te cambio el pedido así?",
+  "",
+  "✻ Cogitated for 5m 19s · done 12:48",
+  "",
+  "──────────────────────────────────────────",
+  "❯ ",
+  "──────────────────────────────────────────",
+].join("\n");
+es("una lista en una respuesta terminada no da botones ni aviso en el PC", parseAsk(conUnaLista), null);
+es("y la terminal te espera por lo que es, una pregunta en prosa", estadoDelPanel({ exited: false, ask: parseAsk(conUnaLista), needsLogin: false, transcript: "ofrece" }).state, "ofrece");
 // --- Codex: la pregunta está en pantalla y el cursor, arriba --------------------------
 // Las dos pantallas son las de un Codex 0.147 de verdad dentro de un panel
 // (2026-10-13). Con el cursor aparcado en la primera fila, de las quince filas

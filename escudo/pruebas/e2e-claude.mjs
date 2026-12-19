@@ -13,6 +13,9 @@ import net from "node:net";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { seSalta } from "./guardia.mjs";
+
+if (seSalta("claude", "e2e-claude.mjs")) process.exit(0);
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const ESCUDO = path.resolve(AQUI, "..");
@@ -26,7 +29,7 @@ const PROY = path.join(T, "proyectos");
 const DEMO = path.join(PROY, "Demo");
 const ESTADO = path.join(T, "datos", "Adeorq", "escudo");
 fs.mkdirSync(COPIA, { recursive: true });
-for (const f of ["gancho.mjs", "lista.json"]) fs.copyFileSync(path.join(ESCUDO, f), path.join(COPIA, f));
+for (const f of ["gancho.mjs", "origen.mjs", "lista.json"]) fs.copyFileSync(path.join(ESCUDO, f), path.join(COPIA, f));
 const { publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 fs.writeFileSync(path.join(COPIA, "llave-publica.der"), publicKey.export({ format: "der", type: "spki" }));
 const escribir = (p, s) => {
@@ -52,7 +55,7 @@ const servidor = net.createServer((s) => {
   s.on("error", () => {});
 });
 await new Promise((r) => servidor.listen(0, "127.0.0.1", r));
-fs.writeFileSync(path.join(COPIA, "ajustes.json"), JSON.stringify({ casa: b(CASA), proyectos: b(PROY), datos: b(path.join(T, "datos")), programas: b(path.join(T, "programas")), puerto: servidor.address().port, abrir_navegador: false }));
+fs.writeFileSync(path.join(COPIA, "ajustes.json"), JSON.stringify({ origen: false, casa: b(CASA), proyectos: b(PROY), datos: b(path.join(T, "datos")), programas: b(path.join(T, "programas")), puerto: servidor.address().port, abrir_navegador: false }));
 
 const comando = `/usr/bin/env -u NODE_OPTIONS -u NODE_PATH "${bash(process.execPath)}" "${bash(path.join(COPIA, "gancho.mjs"))}" claude`;
 const ganchos = (extra = []) => ({

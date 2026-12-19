@@ -3763,6 +3763,7 @@ const EN: Record<string, string> = {
   "Un agente": "An agent",
   "{q}, con tu verificación": "{q}, with your check",
   "{q}, sin preguntarte: no había leído nada de fuera": "{q}, without asking you: it had not read anything from outside",
+  "{q}, sin preguntarte: habías hablado tú de ese cambio": "{q}, without asking you: you had talked about that change yourself",
   "{q}, sin preguntarte, justo después de leer algo de fuera: míralo": "{q}, without asking you, right after reading something from outside: check it",
   "{q}, sin verificación": "{q}, without verification",
   deshecho: "undone",

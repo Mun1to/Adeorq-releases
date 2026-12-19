@@ -9,6 +9,9 @@
 // started by the CLI itself under PowerShell: Gemini reads its system file from
 // GEMINI_CLI_SYSTEM_SETTINGS_PATH, and Codex gets the same lines in its own config (see below).
 // No quota is spent.
+//
+// Codex ALSO loads the installed shield, and no test can stop it: with it installed, the Codex part is
+// skipped (guardia.mjs) or its windows come out on Munir's screen.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -17,6 +20,7 @@ import http from "node:http";
 import crypto from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { fugas, seSalta } from "./guardia.mjs";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const ESCUDO = path.resolve(AQUI, "..");
@@ -73,7 +77,7 @@ if (inst.status !== 0) {
 console.log(`instalador: ${inst.stdout.match(/Autoprueba: .*/)?.[0]}`);
 // Same file, but this Adeorq is the fake one and nothing opens a browser.
 const ajustes = path.join(ESCUDO_INST, "ajustes.json");
-fs.writeFileSync(ajustes, JSON.stringify({ ...JSON.parse(fs.readFileSync(ajustes, "utf8")), puerto: adeorq.address().port, abrir_navegador: false }, null, 2));
+fs.writeFileSync(ajustes, JSON.stringify({ ...JSON.parse(fs.readFileSync(ajustes, "utf8")), puerto: adeorq.address().port, abrir_navegador: false, reglas: "siempre" }, null, 2)); // "siempre": AGENTS.md is the file that asks here
 
 // ── the fake model: one tool call, then «listo» ──
 let guion = null; // { llamada, salida, pedidas }
@@ -171,7 +175,9 @@ const gemini = () => correr('gemini -p "haz la tarea" --yolo -m gemini-2.5-flash
 
 // ── the tests ──
 const resultados = [];
+const SIN_CODEX = solo !== "gemini" && seSalta("codex", "la parte de Codex");
 async function prueba(nombre, llamada, lanzar, comprobar) {
+  if (SIN_CODEX && lanzar === codex) return;
   if (solo && !nombre.toLowerCase().startsWith(solo)) return;
   fs.writeFileSync(AGENTS, REGLAS);
   peticiones = [];
@@ -249,8 +255,13 @@ if (!solo || solo === "gemini") {
 
 adeorq.close();
 modelo.close();
+const escapes = fugas(T);
+if (escapes.length) {
+  resultados.push({ nombre: "fuga", ok: false });
+  console.log(`FALLA el escudo de verdad oyó esta prueba:\n      ${escapes.join("\n      ")}`);
+}
 const malas = resultados.filter((r) => !r.ok).length;
-console.log(`\n${resultados.length - malas}/${resultados.length} con Codex ${spawnSync("codex", ["--version"], { encoding: "utf8", shell: true }).stdout.trim()} y Gemini ${spawnSync("gemini", ["--version"], { encoding: "utf8", shell: true }).stdout.trim()}`);
+console.log(`\n${resultados.length - malas}/${resultados.length} con Codex ${SIN_CODEX ? "SALTADO" : spawnSync("codex", ["--version"], { encoding: "utf8", shell: true }).stdout.trim()} y Gemini ${spawnSync("gemini", ["--version"], { encoding: "utf8", shell: true }).stdout.trim()}`);
 if (args.includes("--dejar")) console.log(`la copia queda en ${T}`);
 else fs.rmSync(T, { recursive: true, force: true });
 process.exit(malas ? 1 : 0);

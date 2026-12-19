@@ -113,10 +113,18 @@ struct Candado(PathBuf);
 impl Candado {
     fn coger(ruta: &Path) -> Result<Candado, String> {
         let candado = ruta.with_extension("md.lock");
+        let mut negado = None;
         for _ in 0..100 {
             match std::fs::OpenOptions::new().write(true).create_new(true).open(&candado) {
                 Ok(_) => return Ok(Candado(candado)),
+                // En Windows, crear el candado que otro está borrando da «acceso
+                // denegado» y no «ya existe»: se espera igual (2026-12-19).
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    negado = Some(e);
+                    std::thread::sleep(Duration::from_millis(50));
+                }
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    negado = None;
                     let viejo = std::fs::metadata(&candado)
                         .and_then(|m| m.modified())
                         .ok()
@@ -131,7 +139,10 @@ impl Candado {
                 Err(e) => return Err(format!("No pude coger el candado de {}: {e}", candado.display())),
             }
         }
-        Err(format!("Otra sesión lleva más de 5 s escribiendo en {}; vuelve a intentarlo.", ruta.display()))
+        Err(match negado {
+            Some(e) => format!("No pude coger el candado de {} en 5 s: {e}", candado.display()),
+            None => format!("Otra sesión lleva más de 5 s escribiendo en {}; vuelve a intentarlo.", ruta.display()),
+        })
     }
 }
 
@@ -272,6 +283,25 @@ mod tests {
         let t = std::fs::read_to_string(&ruta).unwrap();
         assert!(t.contains("|---|---|---|---|---|---|\n| a | b | c | d | e | Abierto |\n"));
         assert!(!ruta.with_extension("md.lock").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Una carpeta donde de verdad no se puede escribir: espera lo suyo y lo dice.
+    #[cfg(windows)]
+    #[test]
+    fn sin_permiso_se_rinde_a_los_cinco_segundos_y_dice_por_que() {
+        let d = carpeta("sin-permiso");
+        let permisos = |args: &[&str]| {
+            let s = std::process::Command::new("icacls").arg(&d).args(args).output().unwrap();
+            assert!(s.status.success(), "icacls {args:?}");
+        };
+        permisos(&["/deny", "*S-1-1-0:(WD)"]);
+        let t0 = std::time::Instant::now();
+        let r = Candado::coger(&d.join(NOMBRE_DEL_REGISTRO)).err();
+        permisos(&["/remove:d", "*S-1-1-0"]);
+        let r = r.expect("cogió el candado sin permiso");
+        assert!(r.starts_with("No pude coger el candado de ") && r.contains(" en 5 s: ") && r.contains("os error 5"), "{r}");
+        assert!(t0.elapsed() >= Duration::from_secs(5), "no esperó");
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -147,6 +147,8 @@ export default function AjustesEscudo() {
     if (c.verificado) return t("{q}, con tu verificación", { q: quien });
     // «reglas-limpia»: un AGENTS.md o CLAUDE.md con el editor, sin nada de fuera ni enlaces (decisión G2).
     if (c.porque === "memoria-limpia" || c.porque === "reglas-limpia") return t("{q}, sin preguntarte: no había leído nada de fuera", { q: quien });
+    // Desde el 12-dic-2026 el PIN es solo para lo que viene de fuera (escudo/origen.mjs).
+    if (c.porque === "pedido-tuyo") return t("{q}, sin preguntarte: habías hablado tú de ese cambio", { q: quien });
     if (c.porque === "memoria-manchada") return t("{q}, sin preguntarte, justo después de leer algo de fuera: míralo", { q: quien });
     return t("{q}, sin verificación", { q: quien });
   };

@@ -55,6 +55,7 @@ export const COMPROBADORES = [
   "xterm-check.mjs",
   "mascota-movil-check.mjs",
   "movil-idioma-check.mjs",
+  "movil-menu-check.mjs",
   "capacidades-check.mjs",
   "modelos-check.mjs",
   "agents-check.mjs",

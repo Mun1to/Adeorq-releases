@@ -836,6 +836,19 @@ http
           pintarMenu(t);
           return json(res, 200, { ok: true });
         }
+        // Solo del banco: la pantalla entera de una terminal y su estado, para lo
+        // que no es un menú (una respuesta terminada con una lista).
+        case "/api/sembrar-pantalla": {
+          const t = terminalDe(v.panel);
+          if (!t) return json(res, 404, { error: "Esa terminal ya no está." });
+          menus.delete(t.panel);
+          escrito.delete(t.panel);
+          t.estado = String(v.estado);
+          // «quieta»: cambia lo que se ve sin que su agente escriba nada.
+          if (t.sesion && !v.quieta) t.activo = Date.now();
+          pantallas.set(t.panel, v.filas.map(String));
+          return json(res, 200, { ok: true });
+        }
         case "/api/menu-hecho": {
           const m = menus.get(Number(url.searchParams.get("panel")));
           return json(res, 200, m ? { recibido: m.recibido, hecho: m.hecho, paso: m.paso, marcadas: [...m.marcadas] } : { recibido: [], hecho: null });

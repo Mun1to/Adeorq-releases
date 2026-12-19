@@ -7,7 +7,7 @@
 //   node escudo/instalar.mjs --aplicar --destino <carpeta>   the same into a test folder, no «Sí»
 //
 // What goes where:
-//   C:\Program Files\Adeorq Escudo\        gancho.mjs, lista.json, ajustes.json, llave-publica.der
+//   C:\Program Files\Adeorq Escudo\        gancho.mjs, origen.mjs, lista.json, casa.json, ajustes.json, llave-publica.der
 //   C:\Program Files\ClaudeCode\managed-settings.json   the hooks for Claude Code (a user cannot remove them)
 //   C:\ProgramData\OpenAI\Codex\requirements.toml       the hooks for Codex, required, and hooks pinned on
 //   C:\ProgramData\gemini-cli\settings.json             the hooks for Gemini (Gemini lets any user turn
@@ -60,20 +60,43 @@ function comandoPowerShell(cli) {
   return `$env:NODE_OPTIONS=$null; $env:NODE_PATH=$null; & "${nodeExe}" "${path.join(CASA_ESCUDO, "gancho.mjs")}" ${cli}`;
 }
 
+/** The private folders of casa.json, as a permission rule writes them: `//c/carpeta`. */
+function privadas() {
+  const c = JSON.parse(fs.readFileSync(path.join(AQUI, "casa.json"), "utf8"));
+  return c.carpetas.filter((x) => x.privado).map((x) => barras(x.carpeta.replace("{proyectos}", proyectos).replace("{casa}", casa).replace("{datos}", datos)).replace(/^([A-Za-z]):/, (m, l) => `//${l.toLowerCase()}`));
+}
+
 export function ganchosClaude() {
   return {
     PreToolUse: [
       {
-        matcher: "^(Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell)$|^mcp__claude_ai_Supabase__",
+        // Grep and Glob: they can look into a private folder. The mcp__adeorq__ ones, SendMessage and the timers:
+        // what an agent types into a terminal must not pass for Munir's (origen.mjs).
+        matcher: "^(Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|Monitor|Grep|Glob|SendMessage|ScheduleWakeup|CronCreate)$|^mcp__claude_ai_Supabase__|^mcp__adeorq__(open_pane|send_command|send_keys|entregar|compactarme|compactar_terminal)$",
         hooks: [{ type: "command", shell: "bash", command: comandoBash("claude"), timeout: 360, onFailure: "block" }],
       },
+      // Read is called thousands of times and each hook starts a Node: only for the folders nobody opens.
+      ...privadas().map((carpeta) => ({
+        matcher: "^Read$",
+        hooks: [{ type: "command", shell: "bash", if: `Read(${carpeta}/**)`, command: comandoBash("claude"), timeout: 360, onFailure: "block" }],
+      })),
     ],
     PostToolUse: [
       {
-        matcher: "^(Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|Read|WebFetch|WebSearch)$|^mcp__",
+        matcher: "^(Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|Monitor|Read|Grep|WebFetch|WebSearch|ReadMcpResourceTool|TaskOutput|AskUserQuestion)$|^mcp__",
         hooks: [{ type: "command", shell: "bash", command: comandoBash("claude"), timeout: 30 }],
       },
     ],
+    // A command that prints a page and ends in an error comes through here, not through the one above.
+    PostToolUseFailure: [
+      {
+        matcher: "^(Bash|PowerShell|Monitor|WebFetch)$|^mcp__",
+        hooks: [{ type: "command", shell: "bash", command: comandoBash("claude"), timeout: 30 }],
+      },
+    ],
+    // Who typed each message: Munir, a paste, or another terminal. And a subagent that ends brings its report in.
+    UserPromptSubmit: [{ hooks: [{ type: "command", shell: "bash", command: comandoBash("claude"), timeout: 30 }] }],
+    SubagentStop: [{ hooks: [{ type: "command", shell: "bash", command: comandoBash("claude"), timeout: 30 }] }],
   };
 }
 
@@ -89,7 +112,8 @@ export function requisitosCodex() {
     "hooks = true",
     "",
     "[[hooks.PreToolUse]]",
-    `matcher = ${tomlTexto("^(Bash|apply_patch)$")}`,
+    // what it types into another terminal is written down, so it does not pass for Munir's
+    `matcher = ${tomlTexto("^(Bash|apply_patch)$|^mcp__adeorq__(open_pane|send_command|send_keys|entregar)$")}`,
     "[[hooks.PreToolUse.hooks]]",
     'type = "command"',
     `command = ${tomlTexto(pre)}`,
@@ -110,14 +134,14 @@ export function ajustesGemini() {
   return {
     hooksConfig: { enabled: true },
     hooks: {
-      BeforeTool: [{ matcher: "^(run_shell_command|write_file|replace)$", hooks: [{ type: "command", name: MARCA, command: c, timeout: 360000 }] }],
+      BeforeTool: [{ matcher: "^(run_shell_command|write_file|replace)$|^(mcp_adeorq_|mcp__adeorq__|adeorq__)(open_pane|send_command|send_keys|entregar)$", hooks: [{ type: "command", name: MARCA, command: c, timeout: 360000 }] }],
       AfterTool: [{ matcher: "^(run_shell_command|write_file|replace|web_fetch|google_web_search|read_file|read_many_files)$", hooks: [{ type: "command", name: `${MARCA}-despues`, command: c, timeout: 30000 }] }],
     },
   };
 }
 
 function ajustesGancho() {
-  return { casa, proyectos, datos, programas, puerto: 3012, abrir_navegador: true, memoria: "nunca", mancha_min: 60, plazo_rojo_min: 30, reinicio_por_fuera: true };
+  return { casa, proyectos, datos, programas, puerto: 3012, abrir_navegador: true, memoria: "nunca", mancha_min: 60, plazo_rojo_min: 30, reinicio_por_fuera: true, origen: true };
 }
 
 // ───────── the plan ─────────
@@ -126,10 +150,13 @@ function plan() {
   const pasos = [];
   const llave = fs.existsSync(LLAVE_USUARIO) ? fs.readFileSync(LLAVE_USUARIO) : null;
   const fuente = (n) => fs.readFileSync(path.join(AQUI, n));
-  pasos.push({ ruta: path.join(CASA_ESCUDO, "gancho.mjs"), contenido: fuente("gancho.mjs") });
+  pasos.push({ ruta: path.join(CASA_ESCUDO, "origen.mjs"), contenido: fuente("origen.mjs") });
   pasos.push({ ruta: path.join(CASA_ESCUDO, "lista.json"), contenido: fuente("lista.json") });
+  pasos.push({ ruta: path.join(CASA_ESCUDO, "casa.json"), contenido: fuente("casa.json") });
   pasos.push({ ruta: path.join(CASA_ESCUDO, "ajustes.json"), contenido: Buffer.from(`${JSON.stringify(ajustesGancho(), null, 2)}\n`) });
   pasos.push({ ruta: path.join(CASA_ESCUDO, "llave-publica.der"), contenido: llave, falta: llave ? null : `no está tu llave en ${LLAVE_USUARIO}: créala antes en Adeorq › Ajustes › Escudo` });
+  // After everything it reads: a terminal working right now may start it between two of these.
+  pasos.push({ ruta: path.join(CASA_ESCUDO, "gancho.mjs"), contenido: fuente("gancho.mjs") });
   // Claude Code: merge into an existing managed file instead of replacing it
   let gestionado = {};
   if (fs.existsSync(CLAUDE_MANAGED)) {

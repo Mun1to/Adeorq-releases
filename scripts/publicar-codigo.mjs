@@ -116,9 +116,15 @@ const FUERA = [
   // `escudo/` sí sale: escudo.rs y sus pruebas leen `lista.json` y
   // `pruebas/vector.json`, también en el Linux del repo público.
   "escudo/gancho.mjs",
+  // Quién pide cada cambio (12-dic-2026) y lo que es solo suyo: carpetas privadas y sus webs.
+  "escudo/origen.mjs",
+  "escudo/casa.json",
   // Sus pruebas solo corren contra el gancho, que no sale, y nombran los mismos
   // archivos de la casa (0.9.247: «Reglas_de_los_proyectos» en una de G2).
   "escudo/pruebas/pruebas.mjs",
+  "escudo/pruebas/banco-origen.mjs",
+  "escudo/pruebas/e2e-origen.mjs",
+  "escudo/pruebas/huecos.mjs",
 ];
 
 /**

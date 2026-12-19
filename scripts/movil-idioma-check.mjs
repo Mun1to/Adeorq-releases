@@ -58,6 +58,10 @@ export const EN_DURO_A_PROPOSITO = [
   "COMPACTACI[ÓO]N",
   // Ajustes > Idioma: cada idioma se llama en el suyo, se vea la página en el que se vea.
   '["es", "Español"]',
+  // Reconocen si una pregunta del agente pide elegir (`menuDe`), en español y en inglés.
+  "const PIDE_ELEGIR = ",
+  'texto.lastIndexOf("¿", fin)',
+  "const RECOMIENDA = ",
 ];
 
 const ESPANOL = /[áéíóúüñ¿¡«»]/i;

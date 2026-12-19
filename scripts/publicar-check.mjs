@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { faltanEnElInstalador, faltanNovedades, huellaDeEntrada, leerSello, sellarAlCompilar } from "./novedades-publicar.mjs";
+import { frasesNuevas, frasesQueSalen, leerLista } from "./frases-privadas.mjs";
 import { contar, recoger } from "./recoger-publicadas.mjs";
 import { queTrae as tituloDe } from "./titulo-publico.mjs";
 
@@ -186,6 +187,18 @@ ok("«Merge the…» de producto si titula", mergeDeProducto.endsWith("Merge the
   } finally {
     rmSync(casa, { recursive: true, force: true });
   }
+}
+
+// ── Ninguna frase suya en el código público (`frases-privadas.mjs`) ────────────
+{
+  const lista = leerLista("# un comentario\n\nlos sillines después de agosto\r\n");
+  ok("la lista se lee sin comentarios ni huecos", lista.length === 1 && lista[0] === "los sillines después de agosto", JSON.stringify(lista));
+  ok("una frase de la lista se ve aunque cambien tildes, mayúsculas y espacios", frasesQueSalen('["  ¿Y Los  sillines DESPUES de agosto?"]', lista).length === 1);
+  ok("y partida en dos líneas también", frasesQueSalen("los sillines después\n  de agosto", lista).length === 1);
+  ok("otra parecida, no", frasesQueSalen("los sillines antes de agosto", lista).length === 0);
+  const diff = '+++ b/scripts/x.mjs\n+  "  1. El folleto de la tienda, con tus colores: hoy", "corta",\n-  "una frase larga que se quita y por eso no cuenta nada",\n';
+  const nuevas = frasesNuevas(diff);
+  ok("de un diff, las frases largas que entran y solo esas", nuevas.length === 1 && nuevas[0].startsWith("1. El folleto"), JSON.stringify(nuevas));
 }
 
 // ── Lo nuevo de la versión: sin su entrada no sale (`novedades-publicar.mjs`) ──

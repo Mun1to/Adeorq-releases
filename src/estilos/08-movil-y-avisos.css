@@ -756,6 +756,27 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+/* Lo que el escudo tiene esperando a tu PIN: arriba, con sus dos respuestas a mano. */
+.avisos-pin .aviso {
+  cursor: default;
+}
+
+.avisos-pin .aviso-nombre {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.avisos-pin-quien {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.avisos-pin-botones {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .avisos-vacio {
   display: grid;
   justify-items: center;

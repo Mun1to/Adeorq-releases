@@ -21,7 +21,7 @@
     var(--sombra-3);
 }
 
-.escudo-modal[data-tipo="pin"] {
+.escudo-modal:is([data-tipo="pin"], [data-tipo="tarea"]) {
   border-color: var(--warn);
   box-shadow:
     var(--glass-edge),
@@ -36,7 +36,7 @@
   color: var(--mal);
 }
 
-.escudo-modal[data-tipo="pin"] .escudo-quien {
+.escudo-modal:is([data-tipo="pin"], [data-tipo="tarea"]) .escudo-quien {
   color: var(--warn);
 }
 
@@ -47,6 +47,11 @@
 
 .escudo-modal .modal-text {
   font-size: 14px;
+}
+
+/* Una dirección larga no tiene espacios: sin esto se salía de la caja (Munir, 2026-12-18). */
+.escudo-modal :is(.escudo-quien, .escudo-titulo, .modal-text) {
+  overflow-wrap: anywhere;
 }
 
 .escudo-que code {
@@ -84,6 +89,34 @@
 
 .escudo-diff [data-signo="menos"] {
   color: var(--mal);
+}
+
+.escudo-orden {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
+.escudo-orden summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.escudo-orden .escudo-diff {
+  margin: 8px 0 0;
+}
+
+.escudo-orden .modal-text {
+  margin: 10px 0 0;
+}
+
+/* A la izquierda de los botones. */
+.escudo-detras {
+  margin-right: auto;
+  align-self: center;
+  color: var(--warn);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .escudo-sigue {
@@ -188,6 +221,92 @@
   color: var(--mal);
 }
 
+/* Coge el foco solo para que Escape le llegue. */
+.escudo-modal:focus {
+  outline: none;
+}
+
+/* Los cambios que esperan, juntos por guía: su nombre y sus botones arriba, y
+   debajo una frase por cambio. */
+.escudo-guias {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: 14px;
+}
+
+.escudo-guia {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.escudo-guia-cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.escudo-guia-cabeza b {
+  min-width: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.escudo-frase {
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.escudo-propuesta .escudo-orden {
+  margin: 2px 0 0;
+}
+
+.escudo-aparte {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
+.escudo-todas {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.escudo-semana {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 36px;
+  margin: 8px 0 12px;
+}
+
+.escudo-semana div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.escudo-semana dt {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.escudo-semana dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.escudo-semana small {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
 .escudo-cambio-botones {
   display: flex;
   flex: none;
@@ -199,7 +318,7 @@
    y las de la lista van dentro de su caja: sin esto, cada fila medía 1.500 px y
    el campo o el «Deshacer» se iban a la otra punta de su nombre. */
 @container (min-width: 1000px) {
-  .settings .set-marco:not([data-ancha]) .panel-card > :is(.escudo-formulario, .escudo-cambios) {
+  .settings .set-marco:not([data-ancha]) .panel-card > :is(.escudo-formulario, .escudo-cambios, .escudo-guias) {
     display: contents;
   }
 

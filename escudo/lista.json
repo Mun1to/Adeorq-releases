@@ -10,6 +10,8 @@
     "solo_si_leyo_fuera: true (decision G2 de Munir, 2026-11-08, para los documentos de reglas de cada proyecto) deja pasar sin preguntar una escritura con el editor si esa terminal no leyo nada de fuera en la ultima hora y lo nuevo no trae un enlace ni una descarga; queda en la lista de cambios. Por comando se pregunta siempre, porque no se sabe que escribe. Si la ruta cae tambien en una entrada roja sin la marca, manda esa. El vigilante no la usa.",
     "Desde el 12-dic-2026, en Claude Code el gancho no pregunta por el archivo sino por de donde sale la orden: una entrada roja pide el PIN si entro algo de fuera y Munir no ha hablado de ese cambio despues (escudo/origen.mjs). solo_si_leyo_fuera sigue mandando en Codex y Gemini, y en Claude Code dice que se escribe con el editor.",
     "siempre: \"motivo\" pide el PIN venga de donde venga la orden, y el motivo sale en la ventana. El vigilante no la usa.",
+    "nunca: true se para solo, sin ventana y sin permiso posible (19-dic-2026). El motivo sale de siempre. El vigilante no la usa.",
+    "Desde el 19-dic-2026, en Claude Code una entrada roja sin siempre ya no abre ventana: si nadie puede demostrar que Munir lo pidio, se para y el cambio le queda en propuestas.jsonl.",
     "fuera: lo que mancha una terminal durante una hora (decisiones A1 y B1). herramientas: nombres de herramienta, con * para cualquier cosa. carpetas y trozos: un Read de ahi dentro, o de una ruta que lleve ese trozo, es de fuera. Las webs que baja un comando (curl, wget, Invoke-WebRequest, gh issue view) las reconoce el gancho."
   ],
   "clases": {

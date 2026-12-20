@@ -1818,7 +1818,7 @@ fn handle_mcp_client(stream: TcpStream, app: tauri::AppHandle) -> Result<(), Box
                 let quien = quien_conecta::quien_pide(presentado, || quien_conecta::terminal_del_que_pide(&app, puntas));
                 let res = match crate::escudo::atender(&app, &v, quien) {
                     Ok(firma) => json!({ "ok": true, "firma": firma }),
-                    Err(e) => json!({ "error": e }),
+                    Err(e) => json!({ "error": e.porque, "pendiente": e.pendiente }),
                 };
                 enviar(&escritor, &format!("{res}\n"))?;
                 return Ok(());

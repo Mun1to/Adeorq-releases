@@ -7,7 +7,7 @@
 //   node escudo/instalar.mjs --aplicar --destino <carpeta>   the same into a test folder, no «Sí»
 //
 // What goes where:
-//   C:\Program Files\Adeorq Escudo\        gancho.mjs, origen.mjs, lista.json, casa.json, ajustes.json, llave-publica.der
+//   C:\Program Files\Adeorq Escudo\        gancho.mjs, origen.mjs, tarea.mjs, lista.json, casa.json, ajustes.json, llave-publica.der
 //   C:\Program Files\ClaudeCode\managed-settings.json   the hooks for Claude Code (a user cannot remove them)
 //   C:\ProgramData\OpenAI\Codex\requirements.toml       the hooks for Codex, required, and hooks pinned on
 //   C:\ProgramData\gemini-cli\settings.json             the hooks for Gemini (Gemini lets any user turn
@@ -71,8 +71,9 @@ export function ganchosClaude() {
     PreToolUse: [
       {
         // Grep and Glob: they can look into a private folder. The mcp__adeorq__ ones, SendMessage and the timers:
-        // what an agent types into a terminal must not pass for Munir's (origen.mjs).
-        matcher: "^(Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|Monitor|Grep|Glob|SendMessage|ScheduleWakeup|CronCreate)$|^mcp__claude_ai_Supabase__|^mcp__adeorq__(open_pane|send_command|send_keys|entregar|compactarme|compactar_terminal)$",
+        // what an agent types into a terminal must not pass for Munir's (origen.mjs). A page it opens, a search and the
+        // connected tools: a key may go out in what they are given (tarea.mjs).
+        matcher: "^(Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|Monitor|Grep|Glob|WebFetch|WebSearch|SendMessage|ScheduleWakeup|CronCreate)$|^mcp__(?!adeorq__|ccd|ide__)|^mcp__adeorq__(open_pane|send_command|send_keys|entregar|compactarme|compactar_terminal)$",
         hooks: [{ type: "command", shell: "bash", command: comandoBash("claude"), timeout: 360, onFailure: "block" }],
       },
       // Read is called thousands of times and each hook starts a Node: only for the folders nobody opens.
@@ -141,7 +142,7 @@ export function ajustesGemini() {
 }
 
 function ajustesGancho() {
-  return { casa, proyectos, datos, programas, puerto: 3012, abrir_navegador: true, memoria: "nunca", mancha_min: 60, plazo_rojo_min: 30, reinicio_por_fuera: true, origen: true };
+  return { casa, proyectos, datos, programas, puerto: 3012, memoria: "nunca", mancha_min: 60, plazo_rojo_min: 30, reinicio_por_fuera: true, origen: true };
 }
 
 // ───────── the plan ─────────
@@ -151,6 +152,7 @@ function plan() {
   const llave = fs.existsSync(LLAVE_USUARIO) ? fs.readFileSync(LLAVE_USUARIO) : null;
   const fuente = (n) => fs.readFileSync(path.join(AQUI, n));
   pasos.push({ ruta: path.join(CASA_ESCUDO, "origen.mjs"), contenido: fuente("origen.mjs") });
+  pasos.push({ ruta: path.join(CASA_ESCUDO, "tarea.mjs"), contenido: fuente("tarea.mjs") });
   pasos.push({ ruta: path.join(CASA_ESCUDO, "lista.json"), contenido: fuente("lista.json") });
   pasos.push({ ruta: path.join(CASA_ESCUDO, "casa.json"), contenido: fuente("casa.json") });
   pasos.push({ ruta: path.join(CASA_ESCUDO, "ajustes.json"), contenido: Buffer.from(`${JSON.stringify(ajustesGancho(), null, 2)}\n`) });

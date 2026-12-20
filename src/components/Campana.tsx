@@ -14,6 +14,7 @@ import { useT, type Translate } from "../lib/i18n";
 import { conectarSaludAgentes } from "../lib/saludAgentesVivo";
 import { ARRANQUE_MS, hayNuevas, sonar } from "../lib/sonidos";
 import { useSuena } from "../lib/suena";
+import { conectarEscudo, contestarPendiente, descartarPendiente, quienPide, useEscudo } from "../lib/escudoVivo";
 import { conectarVueltaArriba } from "../lib/vueltaArribaVivo";
 import { useProgramados } from "./AgendaProgramados";
 import { EstadoIcon } from "./Icons";
@@ -73,6 +74,10 @@ export default function Campana({
   useEffect(() => conectarVueltaArriba(), []);
   // Y a la hora de cierre de Ajustes › Salud, que cierren (`saludAgentesVivo.ts`).
   useEffect(() => conectarSaludAgentes(), []);
+  // Y lo que el escudo tiene esperando a tu PIN (`escudoVivo.ts`).
+  useEffect(() => conectarEscudo(), []);
+  const esperanPin = useEscudo((s) => s.pendientes);
+  const nombres = useEscudo((s) => s.nombres);
   // Solo al CAMBIAR de terminal, que es algo que haces tú: si un agente termina
   // en la que ya tenías delante, puede que no estés mirando.
   useEffect(() => {
@@ -177,7 +182,7 @@ export default function Campana({
         onClick={() => alternar()}
       >
         <Mascota animo={animo} toque={toque} />
-        {cuantos > 0 && <span className="campana-n">{cuantos}</span>}
+        {cuantos + esperanPin.length > 0 && <span className="campana-n">{cuantos + esperanPin.length}</span>}
       </button>
       {abierta &&
         // Fuera de la barra: la barra recorta lo que se sale de ella, y su
@@ -187,12 +192,45 @@ export default function Campana({
             <header className="avisos-cab">
               <b>{t("Avisos")}</b>
             </header>
-            {visibles.length === 0 ? (
+            {esperanPin.length > 0 && (
+              <ul className="avisos-lista avisos-pin" aria-label={t("Esperan tu PIN")}>
+                {esperanPin.map((p) => (
+                  <li key={p.id}>
+                    <div className="aviso" data-tipo="espera">
+                      <span className="aviso-cuerpo">
+                        <span className="aviso-nombre">
+                          {p.titulo}
+                          <em>{t("espera tu PIN")}</em>
+                        </span>
+                        <span className="avisos-pin-quien stream-hide">{quienPide(t, p.panel, nombres)}</span>
+                        <span className="avisos-pin-botones">
+                          <button className="mini" onClick={() => void descartarPendiente(p.id).catch(() => {})}>
+                            {t("No")}
+                          </button>
+                          <button
+                            className="np-btn"
+                            onClick={() => {
+                              cerrar();
+                              void contestarPendiente(p.id).catch(() => {});
+                            }}
+                          >
+                            {t("Contestar")}
+                          </button>
+                        </span>
+                      </span>
+                      <span className="aviso-cuando">{haceCuanto(ahora - p.cuando) || t("ahora")}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {visibles.length === 0 && esperanPin.length === 0 && (
               <div className="avisos-vacio">
                 <Mascota animo={animo === "dormida" ? "dormida" : "quieta"} alto={56} />
                 <p>{t("Nada te reclama ahora.")}</p>
               </div>
-            ) : (
+            )}
+            {visibles.length > 0 && (
               <ul className="avisos-lista">
                 {visibles.map((a) => {
                   const hace = haceCuanto(ahora - a.cuando);

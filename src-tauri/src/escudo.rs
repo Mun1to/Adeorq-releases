@@ -11,28 +11,34 @@
 //
 //   1. El gancho manda una línea por el puerto del MCP: `{"adeorq":"escudo",…}`
 //      (la rama de `mcp.rs`, copiada de la de `secreto`). Se acusa enseguida.
-//   2. `atender` la valida (tipo, hora, plazo, nonce), mira el tope (una ventana
-//      a la vez; tres «no» seguidos de una terminal la callan diez minutos) y
-//      emite `escudo-pedido` para la ventana (`EscudoVentana.tsx`).
+//   2. `atender` la valida (tipo, hora, plazo, nonce) y la pone en la cola: hay
+//      una ventana a la vez y la segunda espera su turno. Tres «no» seguidos de
+//      una terminal la callan diez minutos. Cuando le toca, emite
+//      `escudo-pedido` para la ventana (`EscudoVentana.tsx`).
 //   3. Munir pone su PIN (`escudo_firmar`: firma Windows Hello, y la firma se
 //      queda aquí, no va al front) y, en el rojo y si tiene ese paso puesto, la
 //      respuesta a su pregunta (`escudo_comprobar`, contra su huella argon2id).
 //   4. Con todo bien, la firma vuelve por el socket: `{"ok":true,"firma":…}`.
+//   5. Si en cinco minutos no contesta nadie, la terminal lo sabe
+//      (`"pendiente":true`) y sigue con otra cosa, y a él le queda en una lista.
+//      Puede decir que sí después: entonces es Adeorq quien guarda el permiso
+//      firmado, y la terminal se entera por una línea (`escudo-contestado`).
 //
 // La pregunta es fricción contra aprobar sin mirar, no criptografía: lo que un
 // agente no puede falsificar es la firma del PIN. Por eso el PIN va siempre y la
 // pregunta se enciende aparte (Munir, 2026-11-08: «quitar la contraseña de
 // Adeorq… yo solo quiero el del pin del sistema de momento»).
 
+pub mod guardado;
 pub mod hello;
 pub mod lista;
 pub mod vigilante;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -49,6 +55,24 @@ const DESFASE_MAX_MS: i64 = 2 * 60 * 1000;
 /// desde el 2026-11-07, para que un despliegue que falla y se repite no pida otro).
 const PLAZO_ROJO_MS: i64 = 30 * 60 * 1000;
 const PLAZO_PIN_MS: i64 = 10 * 60 * 1000;
+/// Un sí a una tarea entera: esa versión, ese repositorio y esa terminal. Qué
+/// cubre lo decide el gancho (`escudo/tarea.mjs`): si entra algo de fuera y el
+/// código cambia, vuelve a preguntar aunque queden horas.
+const PLAZO_TAREA_MS: i64 = 12 * 60 * 60 * 1000;
+/// Las que pueden esperar detrás de la ventana abierta.
+const COLA_POR_TERMINAL: usize = 3;
+const COLA_MAX: usize = 12;
+/// Lo que se le da de más si el cuadro del PIN está puesto cuando se acaba el
+/// tiempo. El gancho espera 20 segundos más que esta app.
+const GRACIA: Duration = Duration::from_secs(15);
+/// Una que llega al turno con menos que esto no se enseña: saldría y se iría.
+const MIN_ABIERTA: Duration = Duration::from_secs(10);
+/// Lo que nadie contestó, para cuando vuelva.
+const PENDIENTES_MAX: usize = 20;
+const PENDIENTE_VALE_MS: u64 = 24 * 60 * 60 * 1000;
+/// Dos ventanas sin contestar en media hora: no está. Las siguientes de esa
+/// terminal van a la lista sin abrir otra, hasta que conteste a algo.
+const SIN_NADIE_MS: u64 = 30 * 60 * 1000;
 /// Tres «no» seguidos de la misma terminal en diez minutos la callan diez
 /// minutos: contra cansar a Munir a base de ventanas.
 const RECHAZOS_PARA_CALLAR: usize = 3;
@@ -174,6 +198,26 @@ pub struct Peticion {
     pub desde: String,
     pub hasta: String,
     pub nonce: String,
+    /// En el de una tarea, el código y la orden que vio: van dentro del objeto
+    /// firmado, y el gancho los necesita sueltos para volver a hacer la cuenta.
+    #[serde(default)]
+    pub partes: Option<Partes>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct Partes {
+    pub codigo: String,
+    pub orden: String,
+}
+
+/// Lo que vale como mucho un permiso de ese tipo.
+fn plazo_de(tipo: &str) -> Option<i64> {
+    match tipo {
+        "rojo" => Some(PLAZO_ROJO_MS),
+        "pin" => Some(PLAZO_PIN_MS),
+        "tarea" => Some(PLAZO_TAREA_MS),
+        _ => None,
+    }
 }
 
 /// El mensaje que se firma, construido IGUAL en los dos lados a partir de los
@@ -192,10 +236,8 @@ fn es_huella(h: &str) -> bool {
 
 /// Si la petición se puede enseñar y firmar. `ahora`: la hora de este equipo.
 pub fn validar(p: &Peticion, ahora: i64) -> Result<(), String> {
-    let plazo = match p.tipo.as_str() {
-        "rojo" => PLAZO_ROJO_MS,
-        "pin" => PLAZO_PIN_MS,
-        otro => return Err(format!("tipo de verificación desconocido: «{otro}»")),
+    let Some(plazo) = plazo_de(&p.tipo) else {
+        return Err(format!("tipo de verificación desconocido: «{}»", p.tipo));
     };
     // Un salto de línea en un campo firmado colaría una línea de más en el
     // mensaje: `objeto=x\nhasta=…`. Ni ahí ni en lo que se enseña.
@@ -218,13 +260,19 @@ pub fn validar(p: &Peticion, ahora: i64) -> Result<(), String> {
         return Err("la explicación tiene que ser de una a tres líneas cortas".into());
     }
     // El objeto es una ruta o `accion:` y una huella (lo que no es un archivo:
-    // publicar, un comando escondido). En el de PIN, siempre lo segundo.
+    // publicar, un comando escondido). En el de PIN y en el de una tarea, siempre
+    // lo segundo: un sí de horas no puede abrir un archivo.
     let es_accion = p.objeto.strip_prefix("accion:").is_some_and(es_huella);
     if p.objeto.trim().is_empty() || p.objeto.len() > 1024 {
         return Err("falta el objeto, o es demasiado largo".into());
     }
-    if p.tipo == "pin" && !es_accion {
+    if p.tipo != "rojo" && !es_accion {
         return Err("en el de PIN, el objeto es «accion:» y un SHA-256".into());
+    }
+    match &p.partes {
+        Some(x) if !es_huella(&x.codigo) || !es_huella(&x.orden) => return Err("las partes de la tarea son dos SHA-256".into()),
+        None if p.tipo == "tarea" => return Err("a la tarea le faltan sus partes".into()),
+        _ => {}
     }
     if p.nonce.len() != 43 || !p.nonce.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
         return Err("el nonce tiene que ser de 43 caracteres base64url".into());
@@ -243,7 +291,26 @@ pub fn validar(p: &Peticion, ahora: i64) -> Result<(), String> {
     Ok(())
 }
 
-// ── El tope: una ventana a la vez, y la terminal que insiste se calla ───────
+// ── El turno: una ventana a la vez, y las demás hacen cola ──────────────────
+
+/// Por qué no hay firma. `pendiente`: nadie dijo que no, es que no estaba.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Negado {
+    pub porque: String,
+    pub pendiente: bool,
+}
+
+impl From<String> for Negado {
+    fn from(porque: String) -> Negado {
+        Negado { porque, pendiente: false }
+    }
+}
+
+impl From<&str> for Negado {
+    fn from(porque: &str) -> Negado {
+        porque.to_string().into()
+    }
+}
 
 struct Abierta {
     id: u64,
@@ -256,11 +323,45 @@ struct Abierta {
     /// Si esta roja pide también la respuesta (el paso está puesto).
     pide_pregunta: bool,
     fallos: u32,
+    /// Ya tiene su respuesta: falta que se cierre su ventana.
+    contestada: bool,
+}
+
+/// Lo que pidió una terminal y nadie contestó. Vive en la memoria de la app: en
+/// un archivo, quien lo cambiara le pondría delante otra cosa para firmar.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pendiente {
+    pub id: u64,
+    /// Cuándo salió su ventana por última vez, en milisegundos.
+    pub cuando: u64,
+    pub panel: Option<u32>,
+    pub cli: String,
+    pub titulo: String,
+    pub explicacion: Vec<String>,
+    /// Las ventanas que han salido para esto sin que nadie contestara.
+    pub veces: u32,
+    #[serde(skip)]
+    p: Peticion,
+    #[serde(skip)]
+    clave: String,
+}
+
+/// Cómo acabó una ventana.
+#[derive(Clone, Copy, PartialEq)]
+enum Cierre {
+    Si,
+    No,
+    /// Sin respuesta, o no llegó a salir: no cuenta como un «no».
+    Nadie,
 }
 
 #[derive(Default)]
 struct Turno {
     abierta: Option<Abierta>,
+    /// Las que esperan detrás, con la terminal de cada una.
+    cola: VecDeque<(u64, String)>,
+    pendientes: Vec<Pendiente>,
     rechazos: HashMap<String, Vec<u64>>,
     callada: HashMap<String, u64>,
     /// Los nonce ya vistos, hasta cuándo se guardan.
@@ -269,65 +370,131 @@ struct Turno {
 }
 
 impl Turno {
-    fn entrar(&mut self, p: Peticion, quien: &str, ahora: u64, tx: Sender<Result<String, String>>) -> Result<u64, String> {
-        self.nonces.retain(|_, hasta| *hasta > ahora);
+    fn id_nuevo(&mut self) -> u64 {
+        self.siguiente += 1;
+        self.siguiente
+    }
+
+    /// Error si esa terminal está callada.
+    fn no_callada(&mut self, quien: &str, ahora: u64) -> Result<(), String> {
         self.callada.retain(|_, hasta| *hasta > ahora);
-        if let Some(hasta) = self.callada.get(quien) {
-            let min = (hasta - ahora).div_ceil(60_000);
-            return Err(format!("esta terminal ha recibido tres «no» seguidos: no puede pedir otra verificación hasta dentro de {min} minutos"));
+        match self.callada.get(quien) {
+            Some(hasta) => {
+                let min = (hasta - ahora).div_ceil(60_000);
+                Err(format!("esta terminal ha recibido tres «no» seguidos: no puede pedir otra verificación hasta dentro de {min} minutos"))
+            }
+            None => Ok(()),
         }
-        if self.abierta.is_some() {
-            return Err("ya hay una verificación abierta".into());
-        }
+    }
+
+    /// Ponerse a la cola. Devuelve el número con el que saldrá su ventana.
+    fn pedir_turno(&mut self, p: &Peticion, quien: &str, ahora: u64) -> Result<u64, String> {
+        self.nonces.retain(|_, hasta| *hasta > ahora);
+        self.no_callada(quien, ahora)?;
         if self.nonces.contains_key(&p.nonce) {
             return Err("ese nonce ya se ha usado".into());
         }
+        if self.cola.len() >= COLA_MAX || self.cola.iter().filter(|(_, q)| q == quien).count() >= COLA_POR_TERMINAL {
+            return Err("ya hay demasiadas verificaciones esperando".into());
+        }
         let guardar_hasta = iso_a_ms(&p.hasta).unwrap_or(0).max(0) as u64 + 60_000;
         self.nonces.insert(p.nonce.clone(), guardar_hasta.max(ahora + 60_000));
-        self.siguiente += 1;
-        let id = self.siguiente;
-        self.abierta = Some(Abierta { id, p, tx, firma: None, firmando: false, pide_pregunta: false, fallos: 0 });
+        let id = self.id_nuevo();
+        self.cola.push_back((id, quien.to_string()));
         Ok(id)
     }
 
-    fn pedir_pregunta(&mut self, id: u64, si: bool) {
-        if let Some(a) = self.abierta.as_mut().filter(|a| a.id == id) {
-            a.pide_pregunta = si;
+    /// Abrir la de `id` si es su turno. `Ok(false)`: todavía no.
+    fn abrir(&mut self, id: u64, p: &Peticion, pide_pregunta: bool, quien: &str, ahora: u64, tx: &Sender<Result<String, String>>) -> Result<bool, String> {
+        // Los «no» de la de delante pueden haberla callado mientras esperaba.
+        self.no_callada(quien, ahora).inspect_err(|_| self.cola.retain(|(n, _)| *n != id))?;
+        if self.abierta.is_some() || self.cola.front().is_none_or(|(n, _)| *n != id) {
+            return Ok(false);
         }
+        self.cola.pop_front();
+        self.abierta = Some(Abierta { id, p: p.clone(), tx: tx.clone(), firma: None, firmando: false, pide_pregunta, fallos: 0, contestada: false });
+        Ok(true)
     }
 
     /// Se cerró la ventana `id`: con un sí, se olvidan los «no» de esa
-    /// terminal; con un no (o sin respuesta), se cuenta.
-    fn salir(&mut self, id: u64, aprobada: bool, quien: &str, ahora: u64) {
+    /// terminal; con un no, se cuenta.
+    fn salir(&mut self, id: u64, como: Cierre, quien: &str, ahora: u64) {
         if self.abierta.as_ref().is_some_and(|a| a.id == id) {
             self.abierta = None;
         }
-        if aprobada {
-            self.rechazos.remove(quien);
-            return;
+        if como != Cierre::Nadie {
+            // Está delante: lo que no contestó antes vuelve a poder abrir ventana.
+            self.pendientes.iter_mut().for_each(|x| x.veces = 0);
         }
-        let r = self.rechazos.entry(quien.to_string()).or_default();
-        r.retain(|t| ahora.saturating_sub(*t) < VENTANA_DE_RECHAZOS_MS);
-        r.push(ahora);
-        if r.len() >= RECHAZOS_PARA_CALLAR {
-            self.rechazos.remove(quien);
-            self.callada.insert(quien.to_string(), ahora + CALLADA_MS);
+        match como {
+            Cierre::Si => {
+                self.rechazos.remove(quien);
+            }
+            Cierre::No => {
+                let r = self.rechazos.entry(quien.to_string()).or_default();
+                r.retain(|t| ahora.saturating_sub(*t) < VENTANA_DE_RECHAZOS_MS);
+                r.push(ahora);
+                if r.len() >= RECHAZOS_PARA_CALLAR {
+                    self.rechazos.remove(quien);
+                    self.callada.insert(quien.to_string(), ahora + CALLADA_MS);
+                }
+            }
+            Cierre::Nadie => {}
         }
     }
 
     fn la_abierta(&mut self, id: u64) -> Result<&mut Abierta, String> {
-        self.abierta.as_mut().filter(|a| a.id == id).ok_or_else(|| "Esa verificación ya se ha cerrado.".to_string())
+        self.abierta.as_mut().filter(|a| a.id == id && !a.contestada).ok_or_else(|| "Esa verificación ya se ha cerrado.".to_string())
     }
 
-    /// Entregar el resultado al que espera y cerrar.
+    /// Entregar el resultado al que espera. La ventana la cierra él (`salir`),
+    /// para que la siguiente no salga hasta que esta se haya ido.
     fn entregar(&mut self, id: u64, r: Result<String, String>) {
-        if let Some(a) = self.abierta.take() {
-            if a.id == id {
-                let _ = a.tx.send(r);
-            } else {
-                self.abierta = Some(a);
-            }
+        if let Ok(a) = self.la_abierta(id) {
+            a.contestada = true;
+            let _ = a.tx.send(r);
         }
+    }
+
+    fn limpiar_pendientes(&mut self, ahora: u64) {
+        self.pendientes.retain(|x| ahora.saturating_sub(x.cuando) < PENDIENTE_VALE_MS);
+    }
+
+    /// Si a esa terminal ya no le contestaba nadie hace un momento.
+    fn no_esta(&mut self, quien: &str, ahora: u64) -> bool {
+        self.limpiar_pendientes(ahora);
+        self.pendientes.iter().filter(|x| x.clave == quien && ahora.saturating_sub(x.cuando) < SIN_NADIE_MS).map(|x| x.veces).sum::<u32>() >= 2
+    }
+
+    /// Lo que nadie contestó. Lo mismo otra vez es la misma línea, con lo último
+    /// que pidió.
+    fn dejar_pendiente(&mut self, p: &Peticion, panel: Option<u32>, clave: &str, salio: bool, ahora: u64) {
+        self.limpiar_pendientes(ahora);
+        let veces = self.olvidar_pendiente(p).map_or(0, |x| x.veces) + u32::from(salio);
+        let id = self.id_nuevo();
+        self.pendientes.push(Pendiente {
+            id,
+            cuando: ahora,
+            panel,
+            cli: p.cli.clone(),
+            titulo: p.titulo.clone(),
+            explicacion: p.explicacion.clone(),
+            veces,
+            p: p.clone(),
+            clave: clave.to_string(),
+        });
+        let sobran = self.pendientes.len().saturating_sub(PENDIENTES_MAX);
+        self.pendientes.drain(..sobran);
+    }
+
+    fn olvidar_pendiente(&mut self, p: &Peticion) -> Option<Pendiente> {
+        let i = self.pendientes.iter().position(|x| x.p.sesion == p.sesion && x.p.titulo == p.titulo)?;
+        Some(self.pendientes.remove(i))
+    }
+
+    fn sacar_pendiente(&mut self, id: u64) -> Option<Pendiente> {
+        let i = self.pendientes.iter().position(|x| x.id == id)?;
+        Some(self.pendientes.remove(i))
     }
 }
 
@@ -336,39 +503,99 @@ fn turno() -> MutexGuard<'static, Turno> {
     T.get_or_init(|| Mutex::new(Turno::default())).lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Se avisa cada vez que se cierra una ventana o alguien deja la cola.
+static LIBRE: Condvar = Condvar::new();
+
 fn b64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-/// Lo que el `adeorq` de una terminal le pide al escudo, por la rama de
-/// `mcp.rs`. Devuelve la firma en base64 o por qué no.
-pub fn atender(app: &tauri::AppHandle, v: &Value, quien: QuienPide) -> Result<String, String> {
-    use tauri::{Emitter, Manager};
-    let emitir = |evento: &str, carga: Value| app.emit(evento, carga).map_err(|e| e.to_string());
-    let frente = || {
-        if de_laboratorio() {
-            return;
-        }
-        // Delante de todo un momento, para que se vea aunque estuviera detrás o
-        // en la bandeja. Encima del todo no se queda: taparía el cuadro del PIN.
-        if let Some(w) = app.get_webview_window("main") {
-            let _ = w.unminimize();
-            let _ = w.show();
-            let _ = w.set_always_on_top(true);
-            let _ = w.set_focus();
-            let _ = w.set_always_on_top(false);
-            let _ = w.request_user_attention(Some(tauri::UserAttentionType::Critical));
-        }
-    };
-    atender_con(&emitir, &frente, v, quien, ESPERA)
+/// Traer Adeorq delante un momento, para que la ventana se vea aunque estuviera
+/// detrás o en la bandeja. Encima del todo no se queda: taparía el cuadro del PIN.
+fn traer_delante(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    if de_laboratorio() {
+        return;
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_always_on_top(true);
+        let _ = w.set_focus();
+        let _ = w.set_always_on_top(false);
+        let _ = w.request_user_attention(Some(tauri::UserAttentionType::Critical));
+    }
 }
 
-fn atender_con(emitir: &dyn Fn(&str, Value) -> Result<(), String>, frente: &dyn Fn(), v: &Value, quien: QuienPide, espera: Duration) -> Result<String, String> {
+fn emisor(app: &tauri::AppHandle) -> impl Fn(&str, Value) -> Result<(), String> + '_ {
+    use tauri::Emitter;
+    move |evento: &str, carga: Value| app.emit(evento, carga).map_err(|e| e.to_string())
+}
+
+/// Lo que el `adeorq` de una terminal le pide al escudo, por la rama de
+/// `mcp.rs`. Devuelve la firma en base64 o por qué no.
+pub fn atender(app: &tauri::AppHandle, v: &Value, quien: QuienPide) -> Result<String, Negado> {
+    let r = atender_con(&emisor(app), &|| traer_delante(app), v, quien, ESPERA);
+    if r.as_ref().is_err_and(|n| n.pendiente) {
+        // Al móvil, por si está fuera: desde allí puede verlo y decir que no.
+        let titulo = v["titulo"].as_str().unwrap_or_default().to_string();
+        crate::movil::movil_avisar(app.clone(), "Un agente espera tu PIN en el PC".into(), titulo, Some("/#decisiones".into()), Some("pregunta".into()));
+    }
+    r
+}
+
+fn atender_con(emitir: &dyn Fn(&str, Value) -> Result<(), String>, frente: &dyn Fn(), v: &Value, quien: QuienPide, espera: Duration) -> Result<String, Negado> {
     if !instalado() {
         return Err("el escudo no está instalado en este equipo".into());
     }
     let p: Peticion = serde_json::from_value(v.clone()).map_err(|e| format!("la petición no trae lo que pide el escudo: {e}"))?;
     validar(&p, ahora_ms())?;
+    let (panel, de_adeorq) = match quien {
+        QuienPide::Terminal(n) => (Some(n), true),
+        QuienPide::Fuera => (None, false),
+    };
+    let clave = panel.map_or_else(|| "fuera".to_string(), |n| format!("terminal {n}"));
+    lo_que_hace_falta(&p)?;
+    let ahora = ahora_ms() as u64;
+    let id = {
+        let mut t = turno();
+        if t.no_esta(&clave, ahora) {
+            t.dejar_pendiente(&p, panel, &clave, false, ahora);
+            None
+        } else {
+            Some(t.pedir_turno(&p, &clave, ahora)?)
+        }
+    };
+    let fin = match id {
+        Some(id) => ensenar(emitir, frente, &Ensenada { id, p: &p, panel, de_adeorq, clave: &clave, tarde: false }, espera)?,
+        None => Fin::Nadie { salio: false },
+    };
+    crate::anotar(&match &fin {
+        Fin::Si(_) => format!("escudo: aprobado «{}» para {clave}", p.titulo),
+        Fin::No(e) => format!("escudo: no aprobado «{}» para {clave}: {e}", p.titulo),
+        Fin::Nadie { .. } => format!("escudo: «{}» para {clave} queda esperando: nadie contestó", p.titulo),
+    });
+    match fin {
+        Fin::Si(firma) => {
+            if turno().olvidar_pendiente(&p).is_some() {
+                let _ = emitir("escudo-pendientes", json!({}));
+            }
+            Ok(firma)
+        }
+        Fin::No(porque) => Err(porque.into()),
+        Fin::Nadie { salio } => {
+            if id.is_some() {
+                turno().dejar_pendiente(&p, panel, &clave, salio, ahora_ms() as u64);
+            }
+            let _ = emitir("escudo-pendientes", json!({}));
+            Err(Negado { porque: "nadie contestó a tiempo".into(), pendiente: true })
+        }
+    }
+}
+
+/// La pregunta que hay que hacerle además del PIN, si ese paso está puesto, y
+/// error si al escudo le falta algo para poder firmar.
+fn lo_que_hace_falta(p: &Peticion) -> Result<Option<String>, String> {
     // La roja pide la respuesta solo si ese paso está puesto; el PIN va siempre.
     let pregunta = match p.tipo.as_str() {
         "rojo" if leer_pasos().pregunta => {
@@ -379,28 +606,88 @@ fn atender_con(emitir: &dyn Fn(&str, Value) -> Result<(), String>, frente: &dyn 
     if !ruta_publica()?.is_file() {
         return Err("el escudo está a medio preparar: falta crear la llave de Windows Hello en Ajustes › Escudo".into());
     }
-    let (panel, de_adeorq) = match quien {
-        QuienPide::Terminal(n) => (Some(n), true),
-        QuienPide::Fuera => (None, false),
-    };
-    let clave_tope = panel.map_or_else(|| "fuera".to_string(), |n| format!("terminal {n}"));
-    let (tx, rx) = channel();
-    let id = {
-        let mut t = turno();
-        let id = t.entrar(p.clone(), &clave_tope, ahora_ms() as u64, tx)?;
-        t.pedir_pregunta(id, pregunta.is_some());
-        id
-    };
+    Ok(pregunta)
+}
 
+enum Fin {
+    Si(String),
+    No(String),
+    /// `salio`: su ventana llegó a verse.
+    Nadie { salio: bool },
+}
+
+/// La que se va a enseñar, con su número de la cola.
+struct Ensenada<'a> {
+    id: u64,
+    p: &'a Peticion,
+    panel: Option<u32>,
+    de_adeorq: bool,
+    /// La terminal, para contar sus «no». Vacía si la abrió él de su lista.
+    clave: &'a str,
+    tarde: bool,
+}
+
+/// Esperar el turno, enseñar la ventana y esperar a Munir, todo dentro de `espera`.
+fn ensenar(emitir: &dyn Fn(&str, Value) -> Result<(), String>, frente: &dyn Fn(), x: &Ensenada, espera: Duration) -> Result<Fin, String> {
+    let limite = Instant::now() + espera;
+    let queda = || limite.saturating_duration_since(Instant::now());
+    let cerrar = |como: Cierre| {
+        turno().salir(x.id, como, x.clave, ahora_ms() as u64);
+        LIBRE.notify_all();
+    };
+    let pregunta = match lo_que_hace_falta(x.p) {
+        Ok(q) => q,
+        Err(e) => {
+            turno().cola.retain(|(n, _)| *n != x.id);
+            LIBRE.notify_all();
+            return Err(e);
+        }
+    };
+    let (tx, rx) = channel();
+    let avisar_cola = || {
+        let n = turno().cola.len();
+        let _ = emitir("escudo-cola", json!({ "n": n }));
+    };
+    let mut espero = false;
+    loop {
+        let mut t = turno();
+        match t.abrir(x.id, x.p, pregunta.is_some(), x.clave, ahora_ms() as u64, &tx) {
+            Ok(true) => break,
+            Ok(false) if !queda().is_zero() => {
+                if !espero {
+                    // La ventana que está abierta dice cuántas vienen detrás.
+                    espero = true;
+                    drop(t);
+                    avisar_cola();
+                    continue;
+                }
+                drop(LIBRE.wait_timeout(t, queda()).unwrap_or_else(|e| e.into_inner()));
+            }
+            r => {
+                t.cola.retain(|(n, _)| *n != x.id);
+                drop(t);
+                LIBRE.notify_all();
+                avisar_cola();
+                return r.map(|_| Fin::Nadie { salio: false });
+            }
+        }
+    }
+    if espero && queda() < MIN_ABIERTA {
+        cerrar(Cierre::Nadie);
+        return Ok(Fin::Nadie { salio: false });
+    }
+
+    let p = x.p;
     let (diff, cortado) = match p.diff.char_indices().nth(DIFF_MAX) {
         Some((i, _)) => (p.diff[..i].to_string(), true),
         None => (p.diff.clone(), false),
     };
+    let detras = turno().cola.len();
     let carga = json!({
-        "id": id,
+        "id": x.id,
         "tipo": p.tipo,
-        "panel": panel,
-        "deAdeorq": de_adeorq,
+        "panel": x.panel,
+        "deAdeorq": x.de_adeorq,
         "cli": p.cli,
         "titulo": p.titulo,
         "explicacion": p.explicacion,
@@ -412,22 +699,192 @@ fn atender_con(emitir: &dyn Fn(&str, Value) -> Result<(), String>, frente: &dyn 
         "esCarpeta": Path::new(&p.objeto).is_dir(),
         "hasta": p.hasta,
         "pregunta": pregunta,
+        "detras": detras,
+        "tarde": x.tarde,
+        "pedido": iso_a_ms(&p.desde),
     });
     if let Err(e) = emitir("escudo-pedido", carga) {
-        turno().salir(id, true, &clave_tope, ahora_ms() as u64);
+        cerrar(Cierre::Nadie);
         return Err(format!("no se pudo abrir la ventana del escudo: {e}"));
     }
     frente();
-    let r = rx.recv_timeout(espera);
-    let aprobada = matches!(r, Ok(Ok(_)));
-    turno().salir(id, aprobada, &clave_tope, ahora_ms() as u64);
-    let _ = emitir("escudo-cerrado", json!({ "id": id }));
-    let r = r.unwrap_or_else(|_| Err("nadie contestó a tiempo".into()));
-    crate::anotar(&match &r {
-        Ok(_) => format!("escudo: aprobado «{}» para {clave_tope}", p.titulo),
-        Err(e) => format!("escudo: no aprobado «{}» para {clave_tope}: {e}", p.titulo),
-    });
-    r
+    let mut r = rx.recv_timeout(queda());
+    if r.is_err() && turno().la_abierta(x.id).is_ok_and(|a| a.firmando || a.firma.is_some()) {
+        r = rx.recv_timeout(GRACIA);
+    }
+    let _ = emitir("escudo-cerrado", json!({ "id": x.id }));
+    Ok(match r {
+        Ok(Ok(firma)) => {
+            cerrar(Cierre::Si);
+            Fin::Si(firma)
+        }
+        Ok(Err(e)) => {
+            cerrar(Cierre::No);
+            Fin::No(e)
+        }
+        Err(_) => {
+            cerrar(Cierre::Nadie);
+            Fin::Nadie { salio: true }
+        }
+    })
+}
+
+// ── Lo que se contesta después ──────────────────────────────────────────────
+
+/// El nombre de la conversación sirve tal cual de nombre de archivo, como lo
+/// deja el gancho (`sesionSegura`).
+fn sesion_segura(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 80 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn nonce_nuevo() -> Result<String, String> {
+    let mut b = [0u8; 32];
+    getrandom::fill(&mut b).map_err(|e| format!("sin aleatoriedad del sistema: {e}"))?;
+    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b))
+}
+
+/// El permiso de un sí que llegó tarde, donde lo busca el gancho: el que lo pidió
+/// ya no está esperando para guardarlo él.
+fn guardar_permiso(p: &Peticion, firma: &str) -> Result<(), String> {
+    if !sesion_segura(&p.sesion) {
+        return Err("el nombre de esa conversación no vale para guardar el permiso".into());
+    }
+    let dir = carpeta()?.join("permisos");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut v = json!({ "tipo": p.tipo, "sesion": p.sesion, "objeto": p.objeto, "desde": p.desde, "hasta": p.hasta, "nonce": p.nonce, "firma": firma });
+    if let Some(x) = &p.partes {
+        v["codigo"] = json!(x.codigo);
+        v["orden"] = json!(x.orden);
+    }
+    anadir_linea(&dir.join(format!("{}.jsonl", p.sesion)), &v)
+}
+
+/// Abrir otra vez la ventana de algo que nadie contestó, porque él lo ha pulsado
+/// en su lista. El permiso empieza cuando la terminal lo pidió, no ahora: lo que
+/// esa terminal haya leído mientras esperaba sigue contando para el gancho.
+fn contestar_tarde(emitir: &dyn Fn(&str, Value) -> Result<(), String>, frente: &dyn Fn(), pe: Pendiente, espera: Duration) -> Result<(), String> {
+    let mut p = pe.p.clone();
+    p.hasta = ms_a_iso((ahora_ms() + plazo_de(&p.tipo).unwrap_or(PLAZO_PIN_MS)) as u64);
+    p.nonce = nonce_nuevo()?;
+    let id = {
+        let mut t = turno();
+        let id = t.id_nuevo();
+        t.cola.push_front((id, String::new()));
+        id
+    };
+    let fin = ensenar(emitir, frente, &Ensenada { id, p: &p, panel: pe.panel, de_adeorq: pe.panel.is_some(), clave: "", tarde: true }, espera);
+    let si = match &fin {
+        Ok(Fin::Si(firma)) => guardar_permiso(&p, firma).map(|()| Some(true)),
+        Ok(Fin::No(_)) => Ok(Some(false)),
+        Ok(Fin::Nadie { .. }) => Ok(None),
+        Err(e) => Err(e.clone()),
+    };
+    match si {
+        Ok(Some(si)) => {
+            let _ = anadir_linea(
+                &carpeta()?.join("registro.jsonl"),
+                &json!({ "cuando": ms_a_iso(ahora_ms() as u64), "sesion": p.sesion, "decision": if si { "verificado" } else { "denegado" }, "tipo": p.tipo, "objeto": p.objeto, "que": p.titulo, "porque": "contestado después" }),
+            );
+            let _ = emitir("escudo-contestado", json!({ "panel": pe.panel, "si": si, "pedido": iso_a_ms(&p.desde) }));
+        }
+        _ => turno().pendientes.push(pe),
+    }
+    let _ = emitir("escudo-pendientes", json!({}));
+    si.map(|_| ())
+}
+
+/// Lo que espera a que él conteste.
+#[tauri::command(async)]
+pub fn escudo_pendientes() -> Vec<Pendiente> {
+    let mut t = turno();
+    t.limpiar_pendientes(ahora_ms() as u64);
+    t.pendientes.clone()
+}
+
+/// «Contestar», en una de la lista: vuelve su ventana.
+#[tauri::command(async)]
+pub fn escudo_contestar(app: tauri::AppHandle, id: u64) -> Result<(), String> {
+    let pe = turno().sacar_pendiente(id).ok_or("Eso ya no está esperando.")?;
+    contestar_tarde(&emisor(&app), &|| {}, pe, ESPERA)
+}
+
+/// «No», en una de la lista, desde el PC o desde el móvil: decir que no, no
+/// necesita PIN.
+#[tauri::command(async)]
+pub fn escudo_descartar(app: tauri::AppHandle, id: u64) -> Result<(), String> {
+    descartar_con(&emisor(&app), id)
+}
+
+fn descartar_con(emitir: &dyn Fn(&str, Value) -> Result<(), String>, id: u64) -> Result<(), String> {
+    let pe = {
+        let mut t = turno();
+        let pe = t.sacar_pendiente(id).ok_or("Eso ya no está esperando.")?;
+        t.salir(0, Cierre::No, &pe.clave, ahora_ms() as u64);
+        pe
+    };
+    crate::anotar(&format!("escudo: descartado «{}» de {}", pe.titulo, pe.clave));
+    let _ = emitir("escudo-contestado", json!({ "panel": pe.panel, "si": false, "pedido": iso_a_ms(&pe.p.desde) }));
+    let _ = emitir("escudo-pendientes", json!({}));
+    Ok(())
+}
+
+// ── Lo que se paró solo: las propuestas y el resumen ────────────────────────
+
+/// Los cambios que el escudo paró sin preguntar y que él puede poner.
+#[tauri::command(async)]
+pub fn escudo_propuestas() -> Result<Vec<guardado::Propuesta>, String> {
+    Ok(guardado::propuestas(&carpeta()?, &lista_para_poner()?, ahora_ms() as u64).0)
+}
+
+/// Ponerlas, con su PIN y sin el agente. Un PIN vale para todas. Devuelve
+/// cuántas se pusieron y, de la primera que no, por qué.
+#[tauri::command(async)]
+pub fn escudo_poner_propuestas(ids: Vec<String>) -> Result<(usize, Option<String>), String> {
+    poner_con(&lista_para_poner()?, &ids)
+}
+
+fn poner_con(l: &lista::Lista, ids: &[String]) -> Result<(usize, Option<String>), String> {
+    let c = carpeta()?;
+    let (todas, pisadas) = guardado::propuestas(&c, l, ahora_ms() as u64);
+    let elegidas: Vec<_> = todas.into_iter().filter(|p| p.sigue && ids.contains(&p.id)).collect();
+    if elegidas.is_empty() {
+        return Err("Esos archivos han cambiado desde entonces, o ya no están en la lista.".into());
+    }
+    let montados = guardado::montar(&c, &elegidas)?;
+    // Lo que firma es lo que se va a escribir, con la huella de cada archivo.
+    let que: String = montados.iter().map(|m| format!("{}\n{}\n{}\n", m.ruta, m.antes.as_deref().unwrap_or("-"), m.despues)).collect();
+    let texto = format!("adeorq-escudo/1\ntipo=propuestas\nobjeto=accion:{}\ndesde={}\nnonce={}", vigilante::huella(que.as_bytes()), ms_a_iso(ahora_ms() as u64), nonce_nuevo()?);
+    firmar_y_comprobar(&texto)?;
+    let (mut puestas, mut sobran) = (Vec::new(), Vec::new());
+    let mut fallo = None;
+    for m in montados {
+        match con_vigilante(|v| v.poner(l, Path::new(&m.ruta), m.antes.as_deref(), &m.despues, ahora_ms() as u64))? {
+            Ok(()) => {
+                sobran.extend(pisadas.iter().filter(|(r, _)| lista::normalizar(r) == lista::normalizar(&m.ruta)).map(|(_, id)| id.clone()));
+                puestas.extend(m.ids);
+            }
+            Err(e) => fallo = fallo.or(Some(format!("{}: {e}", nombre_corto(&m.ruta)))),
+        }
+    }
+    guardado::dar_por_vistas(&c, &puestas, "puesta", ahora_ms() as u64)?;
+    guardado::dar_por_vistas(&c, &sobran, "pisada", ahora_ms() as u64)?;
+    Ok((puestas.len(), fallo))
+}
+
+#[tauri::command(async)]
+pub fn escudo_descartar_propuestas(mut ids: Vec<String>) -> Result<(), String> {
+    let c = carpeta()?;
+    // Con una se van las que había dejado atrás: si no, volverían a salir.
+    let (todas, pisadas) = guardado::propuestas(&c, &lista_para_poner()?, ahora_ms() as u64);
+    let rutas: Vec<_> = todas.iter().filter(|p| ids.contains(&p.id)).map(|p| lista::normalizar(&p.ruta)).collect();
+    ids.extend(pisadas.into_iter().filter(|(r, _)| rutas.contains(&lista::normalizar(r))).map(|(_, id)| id));
+    guardado::dar_por_vistas(&c, &ids, "descartada", ahora_ms() as u64)
+}
+
+/// Lo que ha hecho el escudo estos siete días.
+#[tauri::command(async)]
+pub fn escudo_semana() -> Result<guardado::Semana, String> {
+    Ok(guardado::resumen(&carpeta()?, ahora_ms() as u64, 7))
 }
 
 // ── La pregunta ─────────────────────────────────────────────────────────────
@@ -501,6 +958,18 @@ fn respuesta_comparable(r: &str) -> String {
 
 // ── Lo que llama la ventana ─────────────────────────────────────────────────
 
+/// Su PIN sobre ese texto, y la misma cuenta que hará el gancho, con la llave que
+/// exportó esta Adeorq: si aquí no casa, allí tampoco, y es mejor decirlo ahora.
+fn firmar_y_comprobar(texto: &str) -> Result<Vec<u8>, String> {
+    let firma = hello::firmar(texto.as_bytes())?;
+    let publica = std::fs::read(ruta_publica()?).map_err(|_| "No encuentro tu llave pública: vuelve a crearla en Ajustes › Escudo.".to_string())?;
+    if hello::comprobar(&publica, texto.as_bytes(), &firma)? {
+        Ok(firma)
+    } else {
+        Err("La firma no casa con tu llave pública: vuelve a crear la llave en Ajustes › Escudo.".into())
+    }
+}
+
 /// El primer paso de las dos ventanas: el PIN de Windows. Si no hay más pasos,
 /// con esto basta y la firma se entrega; con la pregunta puesta, se queda aquí
 /// esperando a la respuesta.
@@ -519,16 +988,7 @@ pub fn escudo_firmar(id: u64) -> Result<(), String> {
         (mensaje(&a.p), a.p.tipo == "rojo" && a.pide_pregunta)
     };
     // Sin el cerrojo: el cuadro del PIN tarda lo que tarde Munir.
-    let firmada = hello::firmar(texto.as_bytes()).and_then(|firma| {
-        // La misma cuenta que hará el gancho, con la llave que exportó esta
-        // Adeorq: si aquí no casa, allí tampoco, y es mejor decirlo ahora.
-        let publica = std::fs::read(ruta_publica()?).map_err(|_| "No encuentro tu llave pública: vuelve a crearla en Ajustes › Escudo.".to_string())?;
-        if hello::comprobar(&publica, texto.as_bytes(), &firma)? {
-            Ok(firma)
-        } else {
-            Err("La firma no casa con tu llave pública: vuelve a crear la llave en Ajustes › Escudo.".into())
-        }
-    });
+    let firmada = firmar_y_comprobar(&texto);
     let mut t = turno();
     let a = t.la_abierta(id)?;
     a.firmando = false;
@@ -699,6 +1159,17 @@ fn lista_de_aqui() -> Result<(lista::Lista, String), String> {
     let ruta = lista::donde().ok_or("No encuentro la lista de archivos protegidos (lista.json).")?;
     let texto = std::fs::read_to_string(&ruta).map_err(|e| format!("No he podido leer {}: {e}", ruta.display()))?;
     Ok((lista::Lista::leer(&texto, &lista::Fichas::de_aqui())?, vigilante::huella(texto.as_bytes())))
+}
+
+/// La de las propuestas: también lo que solo está en `casa.json`, que el gancho
+/// para igual. Sin esto, esos cambios se quedaban guardados y no salían.
+fn lista_para_poner() -> Result<lista::Lista, String> {
+    let l = lista_de_aqui()?.0;
+    let casa = lista::donde().and_then(|r| std::fs::read_to_string(r.with_file_name("casa.json")).ok());
+    Ok(match casa {
+        Some(t) => l.con_la_de_casa(&t, &lista::Fichas::de_aqui()),
+        None => l,
+    })
 }
 
 #[tauri::command(async)]
@@ -970,7 +1441,53 @@ mod pruebas {
             desde: ms_a_iso(ahora as u64),
             hasta: ms_a_iso((ahora + if tipo == "pin" { 5 } else { 30 } * 60_000) as u64),
             nonce: "A".repeat(43),
+            partes: None,
         }
+    }
+
+    /// Un sí a una tarea entera, de doce horas.
+    fn tarea(ahora: i64) -> Peticion {
+        Peticion {
+            tipo: "tarea".into(),
+            titulo: "Publicar Demo 1.2.3 en GitHub".into(),
+            hasta: ms_a_iso((ahora + PLAZO_TAREA_MS) as u64),
+            partes: Some(Partes { codigo: vigilante::huella(b"codigo"), orden: vigilante::huella(b"orden") }),
+            ..peticion("pin", ahora)
+        }
+    }
+
+    /// La línea que manda el gancho.
+    fn linea(p: &Peticion) -> Value {
+        json!({
+            "adeorq": "escudo", "tipo": p.tipo, "panel": p.panel, "clave": null, "cli": p.cli, "sesion": p.sesion, "objeto": p.objeto,
+            "titulo": p.titulo, "explicacion": p.explicacion, "diff": p.diff, "desde": p.desde, "hasta": p.hasta, "nonce": p.nonce,
+            "partes": p.partes.as_ref().map(|x| json!({ "codigo": x.codigo, "orden": x.orden })),
+        })
+    }
+
+    /// Una casa con su llave de prueba y el turno vacío; al soltarla, se borra.
+    #[cfg(windows)]
+    struct Casa(PathBuf, #[allow(dead_code)] MutexGuard<'static, ()>);
+    #[cfg(windows)]
+    impl Drop for Casa {
+        fn drop(&mut self) {
+            std::env::remove_var("ADEORQ_ESCUDO_FIRMA_DE_PRUEBA");
+            *CARPETA.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            *turno() = Turno::default();
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    #[cfg(windows)]
+    fn casa(nombre: &str) -> Casa {
+        let fila = en_fila();
+        std::env::set_var("ADEORQ_ESCUDO_FIRMA_DE_PRUEBA", "1");
+        let dir = std::env::temp_dir().join(format!("adeorq-escudo-{nombre}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        *CARPETA.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir.clone());
+        *turno() = Turno::default();
+        escudo_crear_llave().unwrap();
+        Casa(dir, fila)
     }
 
     #[test]
@@ -1070,10 +1587,29 @@ mod pruebas {
         let mut p = peticion("pin", ahora);
         p.objeto = r"c:\proyectos\adeorq\agents.md".into();
         assert!(validar(&p, ahora).unwrap_err().contains("SHA-256"), "un PIN no abre un archivo");
+        // El de una tarea: doce horas, nunca un archivo, y con sus dos partes.
+        assert_eq!(validar(&tarea(ahora), ahora), Ok(()));
+        for (f, que) in [
+            (&(|p: &mut Peticion| p.hasta = ms_a_iso((ahora + PLAZO_TAREA_MS + 60_000) as u64)) as &dyn Fn(&mut Peticion), "720 minutos"),
+            (&|p: &mut Peticion| p.objeto = r"c:\proyectos\adeorq\agents.md".into(), "SHA-256"),
+            (&|p: &mut Peticion| p.partes = None, "partes"),
+            (&|p: &mut Peticion| p.partes.as_mut().unwrap().orden = "x".into(), "partes"),
+        ] {
+            let mut p = tarea(ahora);
+            f(&mut p);
+            assert!(validar(&p, ahora).unwrap_err().contains(que), "{que}");
+        }
         // Un rojo que no es de un archivo (un comando escondido) también vale.
         let mut p = peticion("rojo", ahora);
         p.objeto = format!("accion:{}", vigilante::huella(b"ofuscado\nx"));
         assert_eq!(validar(&p, ahora), Ok(()));
+    }
+
+    /// Pedir turno y abrir, como hace `ensenar`.
+    fn entrar(t: &mut Turno, p: &Peticion, quien: &str, ahora: u64, tx: &Sender<Result<String, String>>) -> Result<u64, String> {
+        let id = t.pedir_turno(p, quien, ahora)?;
+        assert!(t.abrir(id, p, false, quien, ahora, tx)?, "no era su turno");
+        Ok(id)
     }
 
     #[test]
@@ -1082,24 +1618,53 @@ mod pruebas {
         let ahora = 1_000_000_u64;
         let p = |n: &str| Peticion { nonce: n.repeat(43), ..peticion("rojo", ahora as i64) };
         let (tx, _rx) = channel();
-        let id = t.entrar(p("a"), "terminal 4", ahora, tx.clone()).unwrap();
-        // Una ventana a la vez, también para otra terminal.
-        assert_eq!(t.entrar(p("b"), "terminal 5", ahora, tx.clone()).unwrap_err(), "ya hay una verificación abierta");
-        t.salir(id, false, "terminal 4", ahora);
+        let id = entrar(&mut t, &p("a"), "terminal 4", ahora, &tx).unwrap();
+        t.salir(id, Cierre::No, "terminal 4", ahora);
         // El mismo nonce no vale dos veces.
-        assert!(t.entrar(p("a"), "terminal 4", ahora, tx.clone()).unwrap_err().contains("nonce"));
-        let id = t.entrar(p("c"), "terminal 4", ahora + 1000, tx.clone()).unwrap();
-        t.salir(id, false, "terminal 4", ahora + 1000);
-        let id = t.entrar(p("d"), "terminal 4", ahora + 2000, tx.clone()).unwrap();
-        t.salir(id, false, "terminal 4", ahora + 2000);
+        assert!(t.pedir_turno(&p("a"), "terminal 4", ahora).unwrap_err().contains("nonce"));
+        let id = entrar(&mut t, &p("c"), "terminal 4", ahora + 1000, &tx).unwrap();
+        t.salir(id, Cierre::No, "terminal 4", ahora + 1000);
+        // Que nadie conteste no es un «no».
+        let id = entrar(&mut t, &p("n"), "terminal 4", ahora + 1500, &tx).unwrap();
+        t.salir(id, Cierre::Nadie, "terminal 4", ahora + 1500);
+        // Una que ya esperaba cuando llega el tercer «no» tampoco sale.
+        let id = entrar(&mut t, &p("d"), "terminal 4", ahora + 2000, &tx).unwrap();
+        let espera = t.pedir_turno(&p("h"), "terminal 4", ahora + 2000).unwrap();
+        t.salir(id, Cierre::No, "terminal 4", ahora + 2000);
+        assert!(t.abrir(espera, &p("h"), false, "terminal 4", ahora + 2000, &tx).unwrap_err().contains("tres «no»"));
+        assert!(t.cola.is_empty(), "y deja sitio a las demás");
         // Tres «no» seguidos: callada diez minutos.
-        let e = t.entrar(p("e"), "terminal 4", ahora + 3000, tx.clone()).unwrap_err();
+        let e = t.pedir_turno(&p("e"), "terminal 4", ahora + 3000).unwrap_err();
         assert!(e.contains("tres «no»") && e.contains("10 minutos"), "{e}");
         // Las demás siguen pudiendo.
-        let id = t.entrar(p("f"), "terminal 5", ahora + 3000, tx.clone()).unwrap();
-        t.salir(id, true, "terminal 5", ahora + 3000);
+        let id = entrar(&mut t, &p("f"), "terminal 5", ahora + 3000, &tx).unwrap();
+        t.salir(id, Cierre::Si, "terminal 5", ahora + 3000);
         // Y pasados los diez minutos, vuelve a poder.
-        assert!(t.entrar(p("g"), "terminal 4", ahora + 2000 + CALLADA_MS + 1, tx.clone()).is_ok());
+        assert!(t.pedir_turno(&p("g"), "terminal 4", ahora + 2000 + CALLADA_MS + 1).is_ok());
+    }
+
+    #[test]
+    fn la_segunda_espera_su_turno_y_la_cola_tiene_tope() {
+        let mut t = Turno::default();
+        let ahora = 1_000_000_u64;
+        let p = |n: &str| Peticion { nonce: n.repeat(43), ..peticion("pin", ahora as i64) };
+        let (tx, _rx) = channel();
+        let una = entrar(&mut t, &p("a"), "terminal 4", ahora, &tx).unwrap();
+        let dos = t.pedir_turno(&p("b"), "terminal 5", ahora).unwrap();
+        let tres = t.pedir_turno(&p("c"), "terminal 4", ahora).unwrap();
+        assert!(!t.abrir(dos, &p("b"), false, "terminal 5", ahora, &tx).unwrap(), "hay una abierta");
+        // Contestada no es cerrada: la siguiente espera a que se vaya la ventana.
+        t.entregar(una, Ok("firma".into()));
+        assert!(t.la_abierta(una).is_err(), "no se contesta dos veces");
+        assert!(!t.abrir(dos, &p("b"), false, "terminal 5", ahora, &tx).unwrap());
+        t.salir(una, Cierre::Si, "terminal 4", ahora);
+        assert!(!t.abrir(tres, &p("c"), false, "terminal 4", ahora, &tx).unwrap(), "se coló la tercera");
+        assert!(t.abrir(dos, &p("b"), false, "terminal 5", ahora, &tx).unwrap());
+        for n in ["d", "e"] {
+            t.pedir_turno(&p(n), "terminal 4", ahora).unwrap();
+        }
+        assert!(t.pedir_turno(&p("f"), "terminal 4", ahora).unwrap_err().contains("demasiadas"), "tres por terminal");
+        assert!(t.pedir_turno(&p("g"), "terminal 6", ahora).is_ok());
     }
 
     #[test]
@@ -1108,15 +1673,36 @@ mod pruebas {
         let ahora = 5_000_000_u64;
         let (tx, _rx) = channel();
         let p = |n: &str| Peticion { nonce: n.repeat(43), ..peticion("rojo", ahora as i64) };
-        for (i, n) in ["a", "b"].iter().enumerate() {
-            let id = t.entrar(p(n), "terminal 4", ahora + i as u64, tx.clone()).unwrap();
-            t.salir(id, false, "terminal 4", ahora + i as u64);
+        for (i, (n, como)) in [("a", Cierre::No), ("b", Cierre::No), ("c", Cierre::Si), ("d", Cierre::No)].into_iter().enumerate() {
+            let id = entrar(&mut t, &p(n), "terminal 4", ahora + i as u64, &tx).unwrap();
+            t.salir(id, como, "terminal 4", ahora + i as u64);
         }
-        let id = t.entrar(p("c"), "terminal 4", ahora + 2, tx.clone()).unwrap();
-        t.salir(id, true, "terminal 4", ahora + 2);
-        let id = t.entrar(p("d"), "terminal 4", ahora + 3, tx.clone()).unwrap();
-        t.salir(id, false, "terminal 4", ahora + 3);
-        assert!(t.entrar(p("e"), "terminal 4", ahora + 4, tx.clone()).is_ok(), "no eran tres seguidos");
+        assert!(t.pedir_turno(&p("e"), "terminal 4", ahora + 4).is_ok(), "no eran tres seguidos");
+    }
+
+    #[test]
+    fn lo_que_nadie_contesta_queda_en_la_lista_y_no_se_repite() {
+        let mut t = Turno::default();
+        let ahora = 9_000_000_u64;
+        let p = |titulo: &str| Peticion { titulo: titulo.into(), ..peticion("pin", ahora as i64) };
+        t.dejar_pendiente(&p("Publicar A"), Some(4), "terminal 4", true, ahora);
+        assert!(!t.no_esta("terminal 4", ahora));
+        t.dejar_pendiente(&p("Publicar A"), Some(4), "terminal 4", true, ahora + 1);
+        assert_eq!((t.pendientes.len(), t.pendientes[0].veces), (1, 2), "lo mismo otra vez es la misma línea");
+        // Dos ventanas sin respuesta: las siguientes no salen; las de otra terminal, sí.
+        assert!(t.no_esta("terminal 4", ahora + 2));
+        assert!(!t.no_esta("terminal 5", ahora + 2));
+        // En cuanto contesta a algo, está.
+        t.salir(99, Cierre::Si, "terminal 5", ahora + 3);
+        assert!(!t.no_esta("terminal 4", ahora + 3));
+        t.pendientes[0].veces = 2;
+        assert!(!t.no_esta("terminal 4", ahora + 1 + SIN_NADIE_MS), "y a la media hora se prueba otra vez");
+        for i in 0..30 {
+            t.dejar_pendiente(&p(&format!("Publicar {i}")), Some(4), "terminal 4", false, ahora + 5);
+        }
+        assert_eq!(t.pendientes.len(), PENDIENTES_MAX);
+        t.limpiar_pendientes(ahora + 5 + PENDIENTE_VALE_MS);
+        assert!(t.pendientes.is_empty(), "un día después ya no espera nadie");
     }
 
     #[test]
@@ -1178,12 +1764,12 @@ mod pruebas {
             })
         };
         let nada = |_: &str, _: Value| Ok(());
-        let e = atender_con(&nada, &|| {}, &pide(&peticion("rojo", ahora)), QuienPide::Terminal(9), Duration::from_secs(1)).unwrap_err();
+        let e = atender_con(&nada, &|| {}, &pide(&peticion("rojo", ahora)), QuienPide::Terminal(9), Duration::from_secs(1)).unwrap_err().porque;
         assert!(e.contains("llave"), "sin pregunta no se pide la pregunta, pero sí la llave: {e}");
         // Guardar la pregunta pone su paso.
         escudo_preparar("¿Dónde naciste?".into(), "Málaga".into()).unwrap();
         assert!(leer_pasos().pregunta);
-        let e = atender_con(&nada, &|| {}, &pide(&peticion("rojo", ahora)), QuienPide::Terminal(9), Duration::from_secs(1)).unwrap_err();
+        let e = atender_con(&nada, &|| {}, &pide(&peticion("rojo", ahora)), QuienPide::Terminal(9), Duration::from_secs(1)).unwrap_err().porque;
         assert!(e.contains("llave"), "{e}");
         escudo_crear_llave().unwrap();
         assert!(dir.join("llave-publica-de-prueba.der").is_file());
@@ -1231,7 +1817,7 @@ mod pruebas {
                 };
                 let r = match atender_con(&ventana, &|| {}, &v, QuienPide::Terminal(9), Duration::from_secs(20)) {
                     Ok(firma) => json!({ "ok": true, "firma": firma }),
-                    Err(e) => json!({ "error": e }),
+                    Err(e) => json!({ "error": e.porque, "pendiente": e.pendiente }),
                 };
                 writeln!(escritor, "{r}").unwrap();
             }
@@ -1325,15 +1911,159 @@ mod pruebas {
         };
         let callate = |_: &str, _: Value| Ok(());
         let quien = QuienPide::Terminal(3);
-        assert_eq!(atender_con(&di_que_no, &|| {}, &v("p"), quien, Duration::from_secs(10)).unwrap_err(), "no lo has dejado");
-        assert_eq!(atender_con(&callate, &|| {}, &v("q"), quien, Duration::from_millis(300)).unwrap_err(), "nadie contestó a tiempo");
-        assert_eq!(atender_con(&di_que_no, &|| {}, &v("r"), quien, Duration::from_secs(10)).unwrap_err(), "no lo has dejado");
-        assert!(atender_con(&di_que_no, &|| {}, &v("s"), quien, Duration::from_secs(10)).unwrap_err().contains("tres «no»"));
+        let no = |n: &str, espera: u64, f: &dyn Fn(&str, Value) -> Result<(), String>| atender_con(f, &|| {}, &v(n), quien, Duration::from_millis(espera)).unwrap_err();
+        assert_eq!(no("p", 10_000, &di_que_no), "no lo has dejado".into());
+        assert_eq!(no("q", 300, &callate), Negado { porque: "nadie contestó a tiempo".into(), pendiente: true });
+        assert_eq!(no("r", 10_000, &di_que_no), "no lo has dejado".into());
+        // El silencio no contó: hacen falta tres «no».
+        assert_eq!(no("u", 10_000, &di_que_no), "no lo has dejado".into());
+        assert!(no("s", 10_000, &di_que_no).porque.contains("tres «no»"));
         // Y el escudo sin instalar, desde fuera, lo dice así.
         *CARPETA.lock().unwrap() = Some(dir.join("no-existe"));
-        assert_eq!(atender_con(&callate, &|| {}, &v("t"), QuienPide::Fuera, Duration::from_millis(10)).unwrap_err(), "el escudo no está instalado en este equipo");
+        assert_eq!(atender_con(&callate, &|| {}, &v("t"), QuienPide::Fuera, Duration::from_millis(10)).unwrap_err(), "el escudo no está instalado en este equipo".into());
+        *turno() = Turno::default();
         std::env::remove_var("ADEORQ_ESCUDO_FIRMA_DE_PRUEBA");
         *CARPETA.lock().unwrap() = None;
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Dos a la vez: la segunda sale cuando se va la primera, y las dos acaban
+    /// firmadas. Antes la segunda se llevaba un «ya hay una verificación abierta».
+    #[cfg(windows)]
+    #[test]
+    fn dos_a_la_vez_hacen_cola() {
+        let c = casa("cola");
+        let vistas: Mutex<Vec<String>> = Mutex::new(Vec::new());
+        let ventana = |evento: &str, carga: Value| {
+            let mut g = vistas.lock().unwrap();
+            match evento {
+                "escudo-pedido" => {
+                    g.push(format!("sale {}", carga["titulo"].as_str().unwrap()));
+                    let id = carga["id"].as_u64().unwrap();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(400));
+                        escudo_firmar(id).unwrap();
+                    });
+                }
+                "escudo-cerrado" => g.push("se va".into()),
+                _ => {}
+            }
+            Ok(())
+        };
+        let publica = std::fs::read(c.0.join("llave-publica-de-prueba.der")).unwrap();
+        std::thread::scope(|s| {
+            for (n, panel) in [("A", 4), ("B", 5), ("C", 6)] {
+                let (ventana, publica) = (&ventana, &publica);
+                s.spawn(move || {
+                    let p = Peticion { nonce: n.repeat(43), titulo: n.into(), ..tarea(ahora_ms()) };
+                    let firma = atender_con(ventana, &|| {}, &linea(&p), QuienPide::Terminal(panel), Duration::from_secs(60)).unwrap();
+                    let firma = base64::engine::general_purpose::STANDARD.decode(firma).unwrap();
+                    assert!(hello::comprobar(publica, mensaje(&p).as_bytes(), &firma).unwrap(), "{n}");
+                });
+            }
+        });
+        let g = vistas.into_inner().unwrap();
+        assert_eq!(g.len(), 6, "{g:?}");
+        assert!(g.chunks(2).all(|x| x[0].starts_with("sale") && x[1] == "se va"), "una encima de otra: {g:?}");
+    }
+
+    /// Nadie contesta; él vuelve, dice que sí, y el permiso queda donde lo busca
+    /// el gancho, con la hora en que la terminal lo pidió.
+    #[cfg(windows)]
+    #[test]
+    fn lo_que_caduca_se_contesta_despues() {
+        let c = casa("despues");
+        let dicho: Mutex<Vec<(String, Value)>> = Mutex::new(Vec::new());
+        let callate = |evento: &str, carga: Value| {
+            dicho.lock().unwrap().push((evento.into(), carga));
+            Ok(())
+        };
+        let p = tarea(ahora_ms());
+        let quien = QuienPide::Terminal(7);
+        assert!(atender_con(&callate, &|| {}, &linea(&p), quien, Duration::from_millis(200)).unwrap_err().pendiente);
+        let lista = escudo_pendientes();
+        assert_eq!((lista.len(), lista[0].panel, lista[0].titulo.as_str()), (1, Some(7), "Publicar Demo 1.2.3 en GitHub"));
+        // Lo que sale hacia la ventana no lleva nada con lo que firmar por él.
+        assert!(!serde_json::to_string(&lista).unwrap().contains("nonce"));
+        let firma_ya = |evento: &str, carga: Value| {
+            dicho.lock().unwrap().push((evento.into(), carga.clone()));
+            if evento == "escudo-pedido" {
+                assert_eq!(carga["tarde"], true);
+                let id = carga["id"].as_u64().unwrap();
+                std::thread::spawn(move || escudo_firmar(id).unwrap());
+            }
+            Ok(())
+        };
+        std::thread::sleep(Duration::from_millis(30));
+        let pe = turno().sacar_pendiente(lista[0].id).unwrap();
+        contestar_tarde(&firma_ya, &|| {}, pe, Duration::from_secs(20)).unwrap();
+        assert!(escudo_pendientes().is_empty());
+        let escrito = std::fs::read_to_string(c.0.join("permisos").join("abc-123.jsonl")).unwrap();
+        let v: Value = serde_json::from_str(escrito.trim()).unwrap();
+        assert_eq!(v["desde"], p.desde.as_str(), "lo que leyera mientras esperaba sigue contando");
+        assert_eq!(v["codigo"], p.partes.as_ref().unwrap().codigo.as_str());
+        assert_ne!(v["nonce"], p.nonce.as_str());
+        let firmado = Peticion { hasta: v["hasta"].as_str().unwrap().into(), nonce: v["nonce"].as_str().unwrap().into(), ..p.clone() };
+        let firma = base64::engine::general_purpose::STANDARD.decode(v["firma"].as_str().unwrap()).unwrap();
+        let publica = std::fs::read(c.0.join("llave-publica-de-prueba.der")).unwrap();
+        assert!(hello::comprobar(&publica, mensaje(&firmado).as_bytes(), &firma).unwrap());
+        let ultimo = dicho.lock().unwrap().iter().rfind(|(e, _)| e == "escudo-contestado").unwrap().1.clone();
+        assert_eq!((ultimo["panel"].clone(), ultimo["si"].clone()), (json!(7), json!(true)));
+        // Y un «no» de la lista no deja permiso ninguno.
+        let otra = Peticion { nonce: "Z".repeat(43), titulo: "Publicar Demo 1.2.4 en GitHub".into(), ..tarea(ahora_ms()) };
+        assert!(atender_con(&callate, &|| {}, &linea(&otra), quien, Duration::from_millis(200)).unwrap_err().pendiente);
+        descartar_con(&callate, escudo_pendientes()[0].id).unwrap();
+        assert_eq!(std::fs::read_to_string(c.0.join("permisos").join("abc-123.jsonl")).unwrap(), escrito);
+        assert!(escudo_pendientes().is_empty());
+    }
+
+    /// Una conversación con un nombre raro no escribe fuera de su carpeta.
+    #[cfg(windows)]
+    #[test]
+    fn el_permiso_tarde_no_sale_de_su_carpeta() {
+        let c = casa("fuera");
+        for s in ["../../x", "a/b", "c:x", "", "a.b"] {
+            assert!(guardar_permiso(&Peticion { sesion: s.into(), ..tarea(ahora_ms()) }, "f").is_err(), "{s}");
+        }
+        assert!(!c.0.join("permisos").exists());
+    }
+
+    /// Las propuestas se ponen con el PIN, solo si el archivo sigue igual, y se
+    /// pueden deshacer.
+    #[cfg(windows)]
+    #[test]
+    fn una_propuesta_se_pone_con_el_pin() {
+        let c = casa("propuestas");
+        let l = lista::Lista::leer(
+            r#"{"version":1,"nombres":[{"nombre":"AGENTS.md","clase":"rojo"},{"nombre":"CLAUDE.md","clase":"rojo"}],"carpetas":[],"archivos":[],"vigilar":{"raices":[],"profundidad":2,"saltar":[]}}"#,
+            &lista::Fichas::de_aqui(),
+        )
+        .unwrap();
+        let copias = c.0.join("copias");
+        std::fs::create_dir_all(&copias).unwrap();
+        let guarda = |t: &str| {
+            let h = vigilante::huella(t.as_bytes());
+            std::fs::write(copias.join(&h), t).unwrap();
+            h
+        };
+        let fuera = std::env::temp_dir().join(format!("adeorq-escudo-propuestas-casa-{}", std::process::id()));
+        std::fs::create_dir_all(&fuera).unwrap();
+        let (antes, despues) = (guarda("uno\n"), guarda("dos\n"));
+        for (id, f) in [("a", "AGENTS.md"), ("b", "CLAUDE.md")] {
+            std::fs::write(fuera.join(f), "uno\n").unwrap();
+            let v = json!({ "id": id, "cuando": ms_a_iso(ahora_ms() as u64), "ruta": fuera.join(f).to_string_lossy(), "antes": antes, "despues": despues, "origen": "x" });
+            anadir_linea(&c.0.join("propuestas.jsonl"), &v).unwrap();
+        }
+        // El segundo cambió después de proponerse: ese no se toca.
+        std::fs::write(fuera.join("CLAUDE.md"), "tres\n").unwrap();
+        assert_eq!(poner_con(&l, &["a".into(), "b".into()]).unwrap(), (1, None));
+        assert_eq!(std::fs::read_to_string(fuera.join("AGENTS.md")).unwrap(), "dos\n");
+        assert_eq!(std::fs::read_to_string(fuera.join("CLAUDE.md")).unwrap(), "tres\n");
+        assert!(poner_con(&l, &["a".into()]).is_err(), "ya está puesta");
+        let cambios = std::fs::read_to_string(c.0.join("cambios.jsonl")).unwrap();
+        assert!(cambios.contains("\"Propuesta\"") && cambios.contains("\"verificado\":true"), "{cambios}");
+        con_vigilante(|v| v.deshacer(&l, &fuera.join("AGENTS.md"), Some(&antes), Some(&despues), ahora_ms() as u64)).unwrap().unwrap();
+        assert_eq!(std::fs::read_to_string(fuera.join("AGENTS.md")).unwrap(), "uno\n");
+        let _ = std::fs::remove_dir_all(&fuera);
     }
 }

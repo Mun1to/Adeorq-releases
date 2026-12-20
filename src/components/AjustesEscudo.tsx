@@ -1,4 +1,5 @@
-// Ajustes › Escudo: preparar la verificación (la llave de Windows Hello, que va
+// Ajustes › Escudo: lo que espera tu PIN, lo que se paró y la semana
+// (`AjustesEscudoLista.tsx`), preparar la verificación (la llave de Windows Hello, que va
 // siempre, y la pregunta, que es un paso que se pone o se quita), ver lo que ha
 // cambiado en los archivos importantes y deshacerlo, y cómo va el vigilante.
 //
@@ -12,6 +13,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useT } from "../lib/i18n";
 import { hace } from "../lib/uso";
+import { EscudoPendientes, EscudoPropuestas, EscudoSemana } from "./AjustesEscudoLista";
 import { Ocupado } from "./Espera";
 
 export interface EstadoEscudo {
@@ -143,6 +145,7 @@ export default function AjustesEscudo() {
       return c.despues == null ? t("Lo borraron sin pasar por el escudo") : t("Cambió sin pasar por el escudo");
     }
     if (c.como === "Deshacer") return t("Lo deshiciste tú desde aquí");
+    if (c.como === "Propuesta") return t("Lo pusiste tú desde aquí, con tu PIN");
     const quien = c.panel != null ? t("La terminal {n}", { n: c.panel }) : t("Un agente");
     if (c.verificado) return t("{q}, con tu verificación", { q: quien });
     // «reglas-limpia»: un AGENTS.md o CLAUDE.md con el editor, sin nada de fuera ni enlaces (decisión G2).
@@ -159,10 +162,13 @@ export default function AjustesEscudo() {
 
   return (
     <>
+      <EscudoPendientes />
+      <EscudoPropuestas alCambiar={leer} />
+      <EscudoSemana />
       <section className="panel-card" data-sin-mods="">
         <h2>{t("Los pasos de la ventana roja")}</h2>
         <p className="card-hint">
-          {t("Antes de dejar que un agente cambie un archivo importante, la ventana roja te pide ")}
+          {t("Cuando un agente quiere aflojar tus permisos o tocar el propio escudo, la ventana roja te pide ")}
           <b>{t("siempre tu PIN de Windows")}</b>
           {t(": es lo único que un agente no puede falsificar. La pregunta es un paso más, por si quieres pararte a mirar antes de aprobar.")}
         </p>

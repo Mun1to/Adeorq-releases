@@ -335,6 +335,9 @@ const modo = new Map([[1, 3]]);
 // la página ha pedido y cuánto tarda en servirlas.
 const imagenesDec = new Map();
 const pedidasImagen = [];
+// Lo que el escudo tiene esperando el PIN, y a lo que se ha dicho que no desde aquí.
+const esperanPin = [];
+const noesEscudo = [];
 let tardaImagenes = 0;
 
 // Las decisiones que pide un agente con `ask_decision` (decisiones.rs): una
@@ -998,7 +1001,21 @@ http
               id: d.id, titulo: d.titulo, proyecto: d.proyecto, panel: d.panel, creada: d.creada, preguntas: d.preguntas.length,
               contestada: Boolean(d.respuesta), vigencia: vigenciaDe(d), se_teclea: seTeclea(d),
               cerrada: d.respuesta?.cuando ?? d.descartada ?? d.resuelta?.cuando ?? d.hablada ?? null,
-            })), ahora: Date.now() });
+            })), escudo: esperanPin, ahora: Date.now() });
+        // Lo que el escudo tiene esperando el PIN (`escudo_pendientes`): desde aquí, solo el «no».
+        case "/api/escudo/no": {
+          const i = esperanPin.findIndex((p) => p.id === v.id);
+          if (i < 0) return json(res, 409, { error: "Eso ya no está esperando." });
+          esperanPin.splice(i, 1);
+          noesEscudo.push(v.id);
+          return json(res, 200, { ok: true });
+        }
+        // Solo del banco (`movil-escudo.js`).
+        case "/api/sembrar-escudo":
+          esperanPin.splice(0, esperanPin.length, ...v.escudo);
+          return json(res, 200, { ok: true });
+        case "/api/noes-escudo":
+          return json(res, 200, noesEscudo);
         // Con `si`, como en movil.rs: «igual» si la firma es la de ahora, que la
         // página la vigila cada 6 s mientras la tiene abierta.
         case "/api/decision": {

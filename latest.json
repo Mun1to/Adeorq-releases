@@ -1,11 +1,11 @@
 {
-  "version": "0.9.282",
-  "notes": "On the phone, the Asking you card only shows when an agent really asks you, it can be closed with an X in the chat and in Decisions, and it no longer freezes in Screen",
-  "pub_date": "2026-12-19T15:23:32Z",
+  "version": "0.9.283",
+  "notes": "The shield asks for the Windows PIN far less, changes to your guides that come from something read outside wait in one list and are approved together, and two windows wait in line",
+  "pub_date": "2026-12-20T03:02:48Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzIwbUtINWIwekJFNEhvSVNpT3JwYjRpQ1FWMkYrSmZXdkVFN1pFYkt1bDQxZmJjK3N6RmZFaGIvMHVTTzVEVjZ5dXgvSUp0cTZNYmM3KzB1V2dUVHdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjkxNjU3CWZpbGU6QWRlb3JxXzAuOS4yODJfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODIKWXJkUVJEYnc3V0dLdTlJSk1mUVE3Zk1NRVYrMDJ5QzBFbVRmY2Qybkc0UzdLeHBVUnZrTE9HTUR3WGhFWUVaUWt6MGlrNGJlQlBnaVd6TTI2MHhmRHc9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.282/Adeorq_0.9.282_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNL3hrSFhGQTVkV004SmRVa2pwUXR0VzJwdDY0akdrdDdqUkZ4SUNtVUhYZjRFYjNabUVxWTFJSWszdWdzLzFwK3I1bU95VTYreUhYdHVTeFMxZFVtMXdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzM1NzE0CWZpbGU6QWRlb3JxXzAuOS4yODNfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODMKUEVGLytSdm1OanQ4ZEdvcFRjVDkzUWhWRVRNWXZvcTZZbFdqSVEyVTNPYVJDM2ZMamRoS0c1NzFiK1RLUm1idmlaSExaK3FiMW9HejUybXQzNFBTREE9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.283/Adeorq_0.9.283_x64-setup.exe"
     }
   }
 }

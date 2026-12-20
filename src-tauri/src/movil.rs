@@ -982,6 +982,14 @@ pub trait Casa {
     }
     /// Que la pestaña «Decisiones» de la app se entere de que una cambió.
     fn decisiones_cambian(&self) {}
+    /// Lo que el escudo tiene esperando su PIN (`escudo.rs`). Desde el móvil se
+    /// ve y se dice que no; el sí lo firma Windows Hello, que está en el PC.
+    fn escudo_pendientes(&self) -> Value {
+        json!([])
+    }
+    fn escudo_no(&self, _id: u64) -> Result<(), String> {
+        Err("Eso ya no está esperando.".into())
+    }
     /// Un aparato emparejado sacó un código para emparejar otro: queda en el
     /// rastro QUIÉN lo pidió (nunca el código) y Ajustes > Móvil lo enseña.
     fn codigo_pedido(&self, _por: &str) {}
@@ -1671,7 +1679,7 @@ pub fn atender(
                     .collect();
                 // La hora del PC, en milisegundos: con ella la página saca de arriba lo
                 // hablado a su hora (una hora después), aunque el reloj del móvil vaya mal.
-                Respuesta::json(200, json!({ "decisiones": lista, "ahora": reloj.1 * 1000 }))
+                Respuesta::json(200, json!({ "decisiones": lista, "escudo": casa.escudo_pendientes(), "ahora": reloj.1 * 1000 }))
             }
             Err(e) => Respuesta::error(500, &e),
         },
@@ -1709,6 +1717,10 @@ pub fn atender(
                 None => Respuesta::error(404, "Esa imagen ya no está."),
             }
         }
+        ("POST", "/api/escudo/no") => match cuerpo["id"].as_u64().ok_or("Falta cuál.".to_string()).and_then(|id| casa.escudo_no(id)) {
+            Ok(()) => Respuesta::json(200, json!({ "ok": true })),
+            Err(e) => Respuesta::error(409, &e),
+        },
         ("POST", "/api/decision/descartar") => {
             let id = cuerpo["id"].as_str().unwrap_or("");
             let dir = match casa.decisiones() {
@@ -1841,7 +1853,7 @@ pub fn atender(
                 Err(e) => Respuesta::error(409, &e),
             }
         }
-        (_, "/api/yo" | "/api/lista" | "/api/conversacion" | "/api/enviar" | "/api/mejorar" | "/api/router" | "/api/olvidar" | "/api/programados" | "/api/uso"
+        (_, "/api/escudo/no" | "/api/yo" | "/api/lista" | "/api/conversacion" | "/api/enviar" | "/api/mejorar" | "/api/router" | "/api/olvidar" | "/api/programados" | "/api/uso"
             | "/api/compartidos" | "/api/compartido" | "/api/compartido/visto" | "/api/compartidos/quitar" | "/api/compartidos/vaciar" | "/api/vivo/pase"
             | "/api/compartido/video" | "/api/cerebro" | "/api/fijo" | "/api/programas" | "/api/pensador" | "/api/programa"
             | "/api/parar" | "/api/sesion" | "/api/push/clave" | "/api/push/suscribir"
@@ -1978,6 +1990,12 @@ impl Casa for CasaDeVerdad {
     }
     fn decisiones_cambian(&self) {
         crate::decisiones::avisar_cambio(&self.app);
+    }
+    fn escudo_pendientes(&self) -> Value {
+        json!(crate::escudo::escudo_pendientes())
+    }
+    fn escudo_no(&self, id: u64) -> Result<(), String> {
+        crate::escudo::escudo_descartar(self.app.clone(), id)
     }
     fn codigo_pedido(&self, por: &str) {
         crate::anotar(&format!("Móvil: «{por}» pidió un código para emparejar otro aparato"));

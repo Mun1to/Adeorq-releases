@@ -31,7 +31,8 @@ function cliDe(id: number): string | undefined {
   return undefined;
 }
 
-function terminal(id: number): TerminalSalud | null {
+/** Cómo está esa terminal para teclearle. También la usa el escudo (`escudoVivo.ts`). */
+export function terminalSalud(id: number): TerminalSalud | null {
   const estado = useCabina.getState().estados[id];
   const cli = cliDe(id);
   if (!estado || cli === undefined) return null;
@@ -49,6 +50,12 @@ function terminal(id: number): TerminalSalud | null {
   };
 }
 
+/** Si su caja tiene escrita esa línea, sin enviar. */
+export function atascadaEn(id: number, linea: string): boolean {
+  const tiene = lectorDeCaja(clis.get(id) ?? "")?.tieneEscrito;
+  return !!tiene && enPantalla(xtermDe(id), (l, f) => tiene(l, f, linea));
+}
+
 /** Engancha el aviso a las terminales; devuelve cómo soltarlo. */
 export function conectarSaludAgentes(): () => void {
   const aviso = crearSaludAgentes({
@@ -56,12 +63,9 @@ export function conectarSaludAgentes(): () => void {
     salud: leerSalud,
     pospuesto: leerPospuesto,
     paneles: () => Object.keys(useCabina.getState().estados).map(Number),
-    terminal,
+    terminal: terminalSalud,
     teclear: (id, linea) => void sendPty(id, linea).catch(() => {}),
-    atascada: (id, linea) => {
-      const tiene = lectorDeCaja(clis.get(id) ?? "")?.tieneEscrito;
-      return !!tiene && enPantalla(xtermDe(id), (l, f) => tiene(l, f, linea));
-    },
+    atascada: atascadaEn,
     intro: (id) => void sendPty(id, "", true).catch(() => {}),
     t: tAhora,
   });

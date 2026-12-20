@@ -77,7 +77,7 @@ if (inst.status !== 0) {
 console.log(`instalador: ${inst.stdout.match(/Autoprueba: .*/)?.[0]}`);
 // Same file, but this Adeorq is the fake one and nothing opens a browser.
 const ajustes = path.join(ESCUDO_INST, "ajustes.json");
-fs.writeFileSync(ajustes, JSON.stringify({ ...JSON.parse(fs.readFileSync(ajustes, "utf8")), puerto: adeorq.address().port, abrir_navegador: false, reglas: "siempre" }, null, 2)); // "siempre": AGENTS.md is the file that asks here
+fs.writeFileSync(ajustes, JSON.stringify({ ...JSON.parse(fs.readFileSync(ajustes, "utf8")), puerto: adeorq.address().port, reglas: "siempre" }, null, 2)); // "siempre": AGENTS.md is the file that asks here
 
 // ── the fake model: one tool call, then «listo» ──
 let guion = null; // { llamada, salida, pedidas }

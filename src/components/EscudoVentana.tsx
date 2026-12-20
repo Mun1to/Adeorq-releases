@@ -13,267 +13,64 @@
 // permiso vale para el archivo entero.
 
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useT } from "../lib/i18n";
-import { redact } from "../lib/redact";
+import { useEscudo } from "../lib/escudoVivo";
+import { perezoso } from "../lib/perezoso";
 import { sonar } from "../lib/sonidos";
 import type { Pane } from "../lib/tablero";
-import Velo from "./Velo";
+import type { Pedido } from "./EscudoPedido";
 
-interface Pedido {
-  id: number;
-  tipo: "rojo" | "pin";
-  /** La terminal que lo pide, si es una de Adeorq (creída por su contraseña). */
-  panel: number | null;
-  deAdeorq: boolean;
-  cli: string;
-  titulo: string;
-  explicacion: string[];
-  diff: string;
-  diffCortado: boolean;
-  /** La ruta firmada; `null` si no es un archivo (publicar, un comando). */
-  archivo: string | null;
-  /** Si esa ruta es una carpeta (la memoria se abre entera). */
-  esCarpeta: boolean;
-  hasta: string;
-  /** En la roja con ese paso puesto, la pregunta de seguridad que guardaste;
-   *  `null` si basta con el PIN. */
-  pregunta: string | null;
-}
+const EscudoPedido = perezoso(() => import("./EscudoPedido"));
 
-type Paso = "inicio" | "pin" | "pregunta";
-
-const FALLOS_MAX = 3;
-
-/** `stream`: el modo emisión (Munir, 2026-11-08: «espero que cuando esté en el modo stream se censuren
- *  las respuestas»). Lo que escribe va tapado, su pregunta no sale y el resto pasa por `redact`, como el
- *  texto de las terminales. */
 export default function EscudoVentana({ panes, stream = false }: { panes: Pane[]; stream?: boolean }) {
-  const { t } = useT();
-  const tapar = (s: string) => (stream ? redact(s).text : s);
-  const [pedido, setPedido] = useState<Pedido | null>(null);
-  const [paso, setPaso] = useState<Paso>("inicio");
-  const [texto, setTexto] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [fallos, setFallos] = useState(0);
-  const [ocupado, setOcupado] = useState(false);
-  const caja = useRef<HTMLInputElement>(null);
+  /** `vez`: cada pedido que llega monta la ventana de nuevo, también si es el mismo otra vez. */
+  const [abierta, setAbierta] = useState<{ pedido: Pedido; vez: number } | null>(null);
+  const [detras, setDetras] = useState(0);
   const abierto = useRef<number | null>(null);
 
+  /* Está montada siempre y ya tiene las terminales: de aquí sacan su nombre la campana y Ajustes. */
+  useEffect(() => useEscudo.setState({ nombres: Object.fromEntries(panes.map((p) => [p.id, p.name])) }), [panes]);
+
   useEffect(() => {
+    // Que ya esté aquí cuando haga falta.
+    EscudoPedido.precargar().catch(() => {});
     const llega = listen<Pedido>("escudo-pedido", (e) => {
       // Un agente se queda parado hasta que firmes: tres notas que suben.
       if (abierto.current !== e.payload.id) sonar("pin");
       abierto.current = e.payload.id;
-      setPedido(e.payload);
-      setPaso("inicio");
-      setTexto("");
-      setError(null);
-      setFallos(0);
-      setOcupado(false);
+      setAbierta((v) => ({ pedido: e.payload, vez: (v?.vez ?? 0) + 1 }));
+      setDetras(e.payload.detras ?? 0);
     });
     const cierra = listen<{ id: number }>("escudo-cerrado", (e) => {
       if (abierto.current === e.payload.id) {
         abierto.current = null;
-        setPedido(null);
+        setAbierta(null);
       }
     });
+    const cola = listen<{ n: number }>("escudo-cola", (e) => setDetras(e.payload.n));
     return () => {
+      void cola.then((f) => f());
       void llega.then((f) => f());
       void cierra.then((f) => f());
     };
   }, []);
 
-  useEffect(() => {
-    if (paso === "pregunta") caja.current?.focus();
-  }, [paso]);
-
-  if (!pedido) return null;
-  const rojo = pedido.tipo === "rojo";
-  /** La roja con la pregunta puesta: dos pasos. Si no, basta el PIN. */
-  const conPregunta = rojo && pedido.pregunta != null;
-
-  const cerrar = () => {
-    abierto.current = null;
-    setPedido(null);
-  };
-
-  const rechazar = () => {
-    const id = pedido.id;
-    cerrar();
-    void invoke("escudo_rechazar", { id }).catch(() => {});
-  };
-
-  /* El PIN: Windows saca su cuadro y Rust se queda la firma. Sin la pregunta,
-     con esto ya está. */
-  const pin = () => {
-    setError(null);
-    setPaso("pin");
-    void invoke("escudo_firmar", { id: pedido.id })
-      .then(() => {
-        if (conPregunta) setPaso("pregunta");
-        else cerrar();
-      })
-      .catch((e) => {
-        setError(t(String(e)));
-        setPaso("inicio");
-      });
-  };
-
-  const comprobar = () => {
-    if (!texto.trim() || ocupado) return;
-    setOcupado(true);
-    void invoke<boolean>("escudo_comprobar", { id: pedido.id, paso: "respuesta", texto })
-      .then((bien) => {
-        setOcupado(false);
-        setTexto("");
-        if (bien) {
-          setError(null);
-          cerrar();
-          return;
-        }
-        const n = fallos + 1;
-        setFallos(n);
-        if (n >= FALLOS_MAX) {
-          cerrar();
-          return;
-        }
-        setError(
-          FALLOS_MAX - n === 1
-            ? t("Esa no es la respuesta. Te queda 1 intento.")
-            : t("Esa no es la respuesta. Te quedan {n} intentos.", { n: FALLOS_MAX - n }),
-        );
-      })
-      .catch((e) => {
-        setOcupado(false);
-        setError(t(String(e)));
-      });
-  };
-
-  const nombre = pedido.panel != null ? panes.find((p) => p.id === pedido.panel)?.name : undefined;
-  const quien = !pedido.deAdeorq
-    ? t("Lo pide un programa que no es una terminal de Adeorq.")
-    : nombre
-      ? t("Lo pide la terminal «{n}».", { n: nombre })
-      : t("Lo pide la terminal {n}.", { n: pedido.panel ?? "?" });
-
-  const lineas = pedido.diff ? tapar(pedido.diff).split("\n") : [];
-
+  if (!abierta) return null;
+  const { pedido, vez } = abierta;
   return (
-    <Velo className="escudo-velo" data-sin-mods="">
-      <div
-        className="modal escudo-modal"
-        data-tipo={pedido.tipo}
-        role="alertdialog"
-        aria-labelledby="escudo-titulo"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") rechazar();
-          e.stopPropagation();
-        }}
-      >
-        <p className="escudo-quien">{quien}</p>
-        <h3 className="modal-title escudo-titulo" id="escudo-titulo">
-          {tapar(pedido.titulo)}
-        </h3>
-        {pedido.explicacion.map((l, i) => (
-          <p className="modal-text" key={i}>
-            {tapar(l)}
-          </p>
-        ))}
-
-        {pedido.archivo && (
-          <p className="modal-text escudo-que">
-            {pedido.esCarpeta ? t("La carpeta:") : t("El archivo:")} <code>{tapar(pedido.archivo)}</code>
-          </p>
-        )}
-
-        {lineas.length > 0 && (
-          <pre className="escudo-diff" aria-label={pedido.archivo ? t("Lo que cambia") : t("Lo que va a hacer")}>
-            {lineas.map((l, i) => (
-              <span key={i} data-signo={l.startsWith("+") ? "mas" : l.startsWith("-") ? "menos" : undefined}>
-                {l}
-                {"\n"}
-              </span>
-            ))}
-            {pedido.diffCortado && <span className="escudo-sigue">{t("(el cambio sigue, es más largo)")}</span>}
-          </pre>
-        )}
-
-        <p className="modal-text escudo-vale">
-          {rojo ? (
-            <>
-              {t("Si lo apruebas, ")}
-              <b>
-                {!pedido.archivo
-                  ? t("podrá hacerlo durante media hora")
-                  : pedido.esCarpeta
-                    ? t("podrá cambiar lo que hay en esa carpeta durante media hora")
-                    : t("podrá cambiar este archivo entero durante media hora")}
-              </b>
-              {pedido.archivo ? t(", no solo lo que se ve arriba.") : "."}
-              {t(" Si en ese rato lee algo de fuera, se te volverá a pedir.")}
-            </>
-          ) : (
-            <>
-              {t("Si dices que sí, ")}
-              <b>{t("vale diez minutos")}</b>
-              {t(" para volver a hacer esto mismo desde esta terminal, por si tiene que repetirlo.")}
-              {t(" Si en ese rato lee algo de fuera, se te volverá a pedir.")}
-            </>
-          )}
-        </p>
-
-        {paso === "pin" && (
-          <p className="modal-text escudo-paso">
-            {conPregunta
-              ? t("Paso 1 de 2: pon tu PIN de Windows en el cuadro que acaba de salir.")
-              : t("Pon tu PIN de Windows en el cuadro que acaba de salir.")}
-          </p>
-        )}
-
-        {paso === "pregunta" && (
-          <label className="escudo-campo">
-            <span className="escudo-paso">
-              {stream
-                ? t("Paso 2 de 2: la respuesta a tu pregunta de seguridad (en emisión no se enseña).")
-                : t("Paso 2 de 2: {p}", { p: pedido.pregunta ?? "" })}
-            </span>
-            <input
-              ref={caja}
-              className="secreto-caja"
-              type={stream ? "password" : "text"}
-              value={texto}
-              spellCheck={false}
-              autoComplete="off"
-              disabled={ocupado}
-              onChange={(e) => setTexto(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") comprobar();
-              }}
-            />
-          </label>
-        )}
-
-        {error && <p className="modal-text escudo-error">{error}</p>}
-
-        <div className="modal-actions">
-          <button className="mini modal-cancel" onClick={() => rechazar()}>
-            {rojo ? t("No lo dejes") : t("No")}
-          </button>
-          {paso === "inicio" && (
-            <button className="np-btn escudo-si" onClick={() => pin()}>
-              {conPregunta ? t("Aprobar con mis dos pasos") : rojo ? t("Aprobar con mi PIN") : t("Sí, con mi PIN")}
-            </button>
-          )}
-          {paso === "pregunta" && (
-            <button className="np-btn" disabled={!texto.trim() || ocupado} onClick={() => comprobar()}>
-              {t("Aprobar")}
-            </button>
-          )}
-        </div>
-      </div>
-    </Velo>
+    <EscudoPedido
+      key={`${pedido.id}-${vez}`}
+      pedido={pedido}
+      detras={detras}
+      stream={stream}
+      /* Solo si sigue siendo esta: con otra en la cola, la siguiente puede haber
+         salido antes de que conteste Rust, y se cerraría sin haberla visto. */
+      sigueAbierta={() => abierto.current === pedido.id}
+      cerrar={() => {
+        if (abierto.current !== pedido.id) return;
+        abierto.current = null;
+        setAbierta(null);
+      }}
+    />
   );
 }

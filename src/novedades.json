@@ -1,4 +1,19 @@
 {
+  "0.9.283": [
+    {
+      "vista": "ajustes",
+      "ajustes": "escudo",
+      "bloque": "Estos siete días",
+      "es": {
+        "titulo": "El escudo pregunta mucho menos",
+        "texto": "El PIN queda para el dinero, publicar, borrar, tus claves y el propio escudo. Los cambios de tus guías que vienen de algo leído fuera esperan aquí, en una lista, y los apruebas juntos."
+      },
+      "en": {
+        "titulo": "The shield asks far less",
+        "texto": "The PIN is now for money, publishing, deleting, your keys and the shield itself. Changes to your guides that come from something read outside wait here in a list, approved together."
+      }
+    }
+  ],
   "0.9.282": [],
   "0.9.281": [],
   "0.9.280": [],

@@ -119,8 +119,8 @@ function lanzar(nombre, args = []) {
 function contar({ nombre, bien, seg, salida }) {
   console.log(`${bien ? "OK   " : "FALLA"} ${nombre.replace(/\.mjs$/, "")}  (${seg.toFixed(1)} s)`);
   if (!bien) {
-    const cola = salida.trimEnd().split("\n").slice(-25);
-    console.log(cola.map((l) => "      " + l).join("\n"));
+    // Entera: con las 25 últimas líneas, el banco rojo de los 121 se quedaba sin nombre (2026-12-19).
+    console.log(salida.trimEnd().split("\n").map((l) => "      " + l).join("\n"));
   }
   return bien;
 }

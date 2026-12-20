@@ -81,6 +81,27 @@ struct EnDisco {
     vigilar: Vigilar,
 }
 
+/// `casa.json`: lo que es solo suyo y no sale en el repositorio público. Lo que
+/// ahí dice `nunca` o `privado` no lo cambia nadie desde una lista.
+#[derive(Deserialize)]
+struct DeCasa {
+    #[serde(default)]
+    carpetas: Vec<CosaDeCasa>,
+    #[serde(default)]
+    archivos: Vec<CosaDeCasa>,
+}
+
+#[derive(Deserialize)]
+struct CosaDeCasa {
+    clase: String,
+    #[serde(alias = "archivo")]
+    carpeta: String,
+    #[serde(default)]
+    nunca: bool,
+    #[serde(default)]
+    privado: bool,
+}
+
 /// Lo que valen las cuatro fichas en este equipo, ya normalizado.
 #[derive(Clone, Debug)]
 pub struct Fichas {
@@ -230,6 +251,20 @@ impl Lista {
         })
     }
 
+    /// La misma lista con lo de `casa.json`, para saber qué cambios parados se
+    /// pueden poner. El vigilante no lo mira: entra como `vigilar: false`.
+    pub fn con_la_de_casa(mut self, texto: &str, fichas: &Fichas) -> Lista {
+        let Ok(d) = serde_json::from_str::<DeCasa>(texto) else { return self };
+        let entrada = |c: &CosaDeCasa| {
+            let patron = trozos(&fichas.poner(&c.carpeta)).into_iter().map(str::to_owned).collect();
+            clase_de(&c.clase).ok().map(|clase| Entrada { clase, patron, vigilar: false })
+        };
+        let vale = |c: &&CosaDeCasa| !c.nunca && !c.privado;
+        self.carpetas.extend(d.carpetas.iter().filter(vale).filter_map(entrada));
+        self.archivos.extend(d.archivos.iter().filter(vale).filter_map(entrada));
+        self
+    }
+
     /// La clase de una ruta ya normalizada y si la mira el vigilante (si alguna
     /// de las entradas en que cae no dice `vigilar: false`). `None`: no es nada
     /// protegido.
@@ -349,6 +384,20 @@ pub(super) mod pruebas {
     pub(crate) fn texto_del_repo() -> String {
         let ruta = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("escudo").join("lista.json");
         std::fs::read_to_string(&ruta).unwrap_or_else(|e| panic!("falta {} ({e}): la deja la pieza del gancho", ruta.display()))
+    }
+
+    #[test]
+    fn lo_de_casa_se_puede_poner_y_no_se_vigila() {
+        let base = r#"{"version":1,"carpetas":[{"clase":"rojo","carpeta":"{casa}/.claude/hooks"}],"vigilar":{"raices":[],"profundidad":1}}"#;
+        let casa = r#"{"como_se_lee":["x"],"carpetas":[{"clase":"rojo","carpeta":"{proyectos}/*/.claude/skills"},{"clase":"rojo","carpeta":"{proyectos}/demo/privada","siempre":"x","privado":true}],"archivos":[{"clase":"rojo","archivo":"{proyectos}/*/.mcp.json"},{"clase":"rojo","archivo":"c:/otro/hosts","nunca":true}],"propios_en":"x"}"#;
+        let l = Lista::leer(base, &fichas()).unwrap().con_la_de_casa(casa, &fichas());
+        assert_eq!(l.clasificar("c:/users/muni/.claude/hooks/x.mjs"), Some((Clase::Rojo, true)));
+        assert_eq!(l.clasificar("c:/proyectos/demo/.claude/skills/x/skill.md"), Some((Clase::Rojo, false)));
+        assert_eq!(l.clasificar("c:/proyectos/demo/.mcp.json"), Some((Clase::Rojo, false)));
+        assert_eq!(l.clasificar("c:/proyectos/demo/privada/x.md"), None);
+        assert_eq!(l.clasificar("c:/otro/hosts"), None);
+        // Estropeada, la lista se queda como estaba.
+        assert!(Lista::leer(base, &fichas()).unwrap().con_la_de_casa("{", &fichas()).clasificar("c:/proyectos/demo/.mcp.json").is_none());
     }
 
     #[test]

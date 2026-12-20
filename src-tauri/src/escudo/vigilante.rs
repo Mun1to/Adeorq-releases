@@ -170,7 +170,7 @@ pub fn huella(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-fn es_huella(h: &str) -> bool {
+pub fn es_huella(h: &str) -> bool {
     h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
@@ -184,7 +184,7 @@ fn mtime_ms(m: &std::fs::Metadata) -> u64 {
 
 /// Lo que hay en un archivo: su huella, su tamaño y su hora. `None` si no existe
 /// o no se puede leer. La huella es `None` si pasa de `LEER_MAX`.
-fn mirar(ruta: &Path) -> Option<(Option<String>, Option<Vec<u8>>, u64, u64)> {
+pub fn mirar(ruta: &Path) -> Option<(Option<String>, Option<Vec<u8>>, u64, u64)> {
     let m = std::fs::metadata(ruta).ok().filter(|m| m.is_file())?;
     if m.len() > LEER_MAX {
         return Some((None, None, m.len(), mtime_ms(&m)));
@@ -438,6 +438,17 @@ impl Vigilante {
     /// si antes no existía), solo si ahora está como `despues`. Lo escribe
     /// Adeorq, no un agente, y deja su línea en `cambios.jsonl`.
     pub fn deshacer(&mut self, lista: &Lista, ruta: &Path, antes: Option<&str>, despues: Option<&str>, ahora_ms: u64) -> Result<(), String> {
+        self.dejar_como(lista, ruta, antes, despues, "Deshacer", ahora_ms)
+    }
+
+    /// Poner una propuesta que se paró (`guardado.rs`): el archivo pasa de
+    /// `antes` a `despues`, solo si sigue como entonces. Él ya puso su PIN.
+    pub fn poner(&mut self, lista: &Lista, ruta: &Path, antes: Option<&str>, despues: &str, ahora_ms: u64) -> Result<(), String> {
+        self.dejar_como(lista, ruta, Some(despues), antes, "Propuesta", ahora_ms)
+    }
+
+    /// Dejar `ruta` como la copia `antes`, si ahora está como `despues`.
+    fn dejar_como(&mut self, lista: &Lista, ruta: &Path, antes: Option<&str>, despues: Option<&str>, como: &str, ahora_ms: u64) -> Result<(), String> {
         let norm = normalizar(&ruta.to_string_lossy());
         let propia = normalizar(&self.carpeta.to_string_lossy());
         if norm == propia || norm.starts_with(&format!("{propia}/")) || lista.clasificar(&norm).is_none() {
@@ -472,9 +483,9 @@ impl Vigilante {
             "panel": null,
             "cli": "adeorq",
             "ruta": ruta.to_string_lossy(),
-            "como": "Deshacer",
+            "como": como,
             "verificado": true,
-            "porque": "deshacer",
+            "porque": como.to_lowercase(),
             "antes": despues,
             "despues": antes,
         });
@@ -482,8 +493,10 @@ impl Vigilante {
         if let Some(h) = antes {
             self.indice.despues.entry(norm.clone()).or_default().insert(h.to_string());
         }
+        // Lo que el vigilante no mira, sigue sin mirarlo.
+        let vigilada = lista.clasificar(&norm).is_some_and(|(_, v)| v);
         match (antes, mirar(ruta)) {
-            (Some(h), Some((_, _, tam, mtime))) => {
+            (Some(h), Some((_, _, tam, mtime))) if vigilada => {
                 let ruta = ruta.to_string_lossy().into_owned();
                 self.g.archivos.insert(norm.clone(), Visto { ruta, huella: Some(h.into()), aprobada: Some(h.into()), tam, mtime });
             }
@@ -496,7 +509,7 @@ impl Vigilante {
             a.estado = EstadoAlerta::Deshecha;
         }
         self.guardar();
-        crate::anotar_aviso(&format!("escudo: deshecho el cambio de {}", ruta.display()));
+        crate::anotar_aviso(&format!("escudo: {} {}", if como == "Deshacer" { "deshecho el cambio de" } else { "puesta la propuesta de" }, ruta.display()));
         Ok(())
     }
 
@@ -633,7 +646,7 @@ pub fn lista_de_cambios(carpeta: &Path, alertas: &[Alerta], cuantos: usize) -> V
     filas
 }
 
-fn leer_cola(archivo: &Path, maximo: u64) -> String {
+pub fn leer_cola(archivo: &Path, maximo: u64) -> String {
     let Ok(mut f) = std::fs::File::open(archivo) else { return String::new() };
     let largo = f.metadata().map(|m| m.len()).unwrap_or(0);
     let desde = largo.saturating_sub(maximo);

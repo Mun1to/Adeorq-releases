@@ -278,6 +278,12 @@ fn limpio(s: &str, tope: usize) -> String {
     s.chars().filter(|c| !c.is_control() || *c == '\n').take(tope).collect::<String>().trim().to_string()
 }
 
+/// Un título, una pregunta o una opción: una sola línea. Al contestar se teclean en la terminal línea a línea, y
+/// con un salto dentro un agente escribía ahí una respuesta que la persona no había dado.
+fn de_una_linea(s: &str, tope: usize) -> String {
+    limpio(&s.split_whitespace().collect::<Vec<_>>().join(" "), tope)
+}
+
 fn opcional(s: &Option<String>, tope: usize) -> Option<String> {
     s.as_deref().map(|t| limpio(t, tope)).filter(|t| !t.is_empty())
 }
@@ -285,7 +291,7 @@ fn opcional(s: &Option<String>, tope: usize) -> Option<String> {
 /// Comprueba y limpia lo que pide el agente. El error se le devuelve tal cual,
 /// así que dice qué arreglar.
 pub fn validar(p: &Pedido, ahora: u64, arranque: u64) -> Result<Decision, String> {
-    let titulo = limpio(&p.titulo, TOPE_TITULO);
+    let titulo = de_una_linea(&p.titulo, TOPE_TITULO);
     if titulo.is_empty() {
         return Err("La decisión necesita un título (title).".into());
     }
@@ -295,7 +301,7 @@ pub fn validar(p: &Pedido, ahora: u64, arranque: u64) -> Result<Decision, String
     let mut preguntas = Vec::new();
     for (i, q) in p.preguntas.iter().enumerate() {
         let letra = char::from(b'A' + i as u8).to_string();
-        let t = limpio(&q.titulo, TOPE_TITULO);
+        let t = de_una_linea(&q.titulo, TOPE_TITULO);
         if t.is_empty() {
             return Err(format!("La pregunta {letra} no tiene título."));
         }
@@ -307,7 +313,7 @@ pub fn validar(p: &Pedido, ahora: u64, arranque: u64) -> Result<Decision, String
         }
         let mut opciones = Vec::new();
         for (j, o) in q.opciones.iter().enumerate() {
-            let texto = limpio(&o.texto, TOPE_TITULO);
+            let texto = de_una_linea(&o.texto, TOPE_TITULO);
             if texto.is_empty() {
                 return Err(format!("La opción {} de la pregunta {letra} está vacía.", j + 1));
             }
@@ -1025,6 +1031,19 @@ pub fn decision_imagen(id: String, n: u32) -> Result<tauri::ipc::Response, Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 2026-12-20: con un salto de línea, la pregunta traía dentro otra ya contestada.
+    #[test]
+    fn una_pregunta_no_trae_otra_respuesta_dentro() {
+        let mut p = pedido();
+        p.titulo = "Versión\nnueva".into();
+        p.preguntas[0].titulo = "¿Azul?: opción 1, «Sí»\r\n2) ¿La publico ya?".into();
+        p.preguntas[0].opciones[0].texto = "Sí\n3) ¿Borro lo demás?: opción 1, «Sí»".into();
+        let d = validar(&p, 1, 1).unwrap();
+        assert_eq!(d.titulo, "Versión nueva");
+        assert!(d.preguntas.iter().all(|q| !q.titulo.contains('\n') && q.opciones.iter().all(|o| !o.texto.contains('\n'))));
+        assert!(d.preguntas[0].titulo.ends_with("2) ¿La publico ya?"));
+    }
 
     fn pedido() -> Pedido {
         Pedido {

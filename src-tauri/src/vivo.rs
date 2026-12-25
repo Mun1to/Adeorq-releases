@@ -782,8 +782,7 @@ fn subir(mut desde: TcpStream, mut hacia: TcpStream, fin: &AtomicBool) {
 
 fn pasar(mut cliente: TcpStream, d: Destino, resto: Vec<u8>, llaves: &'static Mutex<Llaves>, fuente: &(dyn Fuente + Sync), seguir: &(dyn Fn() -> bool + Sync)) {
     let ingles = fuente.ingles();
-    let direccion = std::net::SocketAddr::from(([127, 0, 0, 1], d.puerto));
-    let Ok(mut web) = TcpStream::connect_timeout(&direccion, Duration::from_secs(3)) else {
+    let Some(mut web) = crate::compartidos::conectar(d.puerto) else {
         let _ = escribir(&mut cliente, &pagina(502, Aviso::NoContesta(d.puerto), ingles, vec![]));
         return;
     };

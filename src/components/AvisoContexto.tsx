@@ -2,7 +2,7 @@
 // «Ahora no». Vivía dentro de TerminalPane.tsx; el porqué de cada raya y lo que hace cada
 // botón están en lib/contexto.ts.
 
-import { COMPACTADA_DE_MAS, enMiles, leerModoSolo, type useTraspaso } from "../lib/contexto";
+import { COMPACTADA_DE_MAS, enMiles, leerModoSolo, textoCaduca, type useTraspaso } from "../lib/contexto";
 import { useT } from "../lib/i18n";
 
 type Props = {
@@ -51,6 +51,8 @@ export default function AvisoContexto({ usados, avisoCtx, ctxNivel, traspaso, co
           ? t("Compacto en cuanto acabe este turno.")
           : traspaso.fase === "cerrando"
             ? t("Escribiendo el traspaso (/fin); en cuanto acabe, sigo yo.")
+            : traspaso.caduca
+              ? textoCaduca(t, traspaso.caduca)
             : avisoCtx === 0
               ? t("Acabó una tarea grande y vas por {k} tokens: buen punto para compactar.", { k: enMiles(traspaso.sugerencia ?? 0) })
               : deMas
@@ -92,7 +94,7 @@ export default function AvisoContexto({ usados, avisoCtx, ctxNivel, traspaso, co
           <button
             className="pane-close"
             data-tip={t("Ocultar aviso (vuelve si la sesión sigue creciendo)")}
-            onClick={() => (avisoCtx > 0 ? setCtxVisto(avisoCtx) : traspaso.descartarSugerencia())}
+            onClick={() => (avisoCtx > 0 && !traspaso.caduca ? setCtxVisto(avisoCtx) : traspaso.descartarSugerencia())}
           >
             ×
           </button>

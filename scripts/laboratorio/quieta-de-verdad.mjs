@@ -22,20 +22,30 @@
 //   cargo build --manifest-path src-tauri/Cargo.toml   (deja C:\ct\debug\adeorq.exe)
 //   pnpm dev                                            (el binario de desarrollo carga de ahí)
 //   node scripts/laboratorio/quieta-de-verdad.mjs
+//   node scripts/laboratorio/quieta-de-verdad.mjs --aviso [carpeta para las fotos] [exe]
 //
-// Tarda unos 65 minutos. Con el MCP en el 39533 y la depuración en el 9533: no
+// Desde el 2026-12-23, de fábrica no se compacta sola: avisa a los 50 minutos. Sin
+// nada, esto mide la opción «sola» de Ajustes. Con `--aviso`, lo de fábrica, y en
+// tres minutos: el turno se apunta 50 minutos antes en la conversación del laboratorio.
+//
+// Sin `--aviso` tarda unos 65 minutos. Con el MCP en el 39533 y la depuración en el 9533: no
 // toca la Adeorq de Munir. Sale con 1 si algo falla.
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
-import { abrirAislada, dormir, hasta } from "./aislada.mjs";
+import { join, resolve } from "node:path";
+import { EXE, abrirAislada, dormir, hasta } from "./aislada.mjs";
+
+const AVISO = process.argv.includes("--aviso");
+const [carpeta, otroExe] = process.argv.slice(2).filter((x) => !x.startsWith("--"));
+/** Para acabar cuando el aviso ya está medido. */
+const FIN = Symbol("fin");
 
 const NOMBRE = "quieta";
-const PUERTO_MCP = 39533;
-const DEPURAR = 9533;
+const PUERTO_MCP = 39533 - (Number(process.env.LAB_MAS) || 0);
+const DEPURAR = 9533 - (Number(process.env.LAB_MAS) || 0);
 /** La misma carpeta que arma `abrirAislada` con este nombre. */
 const BASE = join(tmpdir(), `adeorq-${NOMBRE}-${process.pid}`);
 const DEMO = join(BASE, "proyectos", "demo");
@@ -213,12 +223,12 @@ const minimizar = () =>
   ).status;
 
 console.log(`${hora()} Claude Code ${CLAUDE}, sesión ${SID}`);
-const a = await abrirAislada({ nombre: NOMBRE, puertoMcp: PUERTO_MCP, depurar: DEPURAR, entorno, sembrar });
+const a = await abrirAislada({ nombre: NOMBRE, puertoMcp: PUERTO_MCP, depurar: DEPURAR, entorno, sembrar, fotos: resolve(carpeta || tmpdir()), exe: otroExe ? resolve(otroExe) : EXE });
 try {
   // Una terminal de Munir (no la abre un agente), con el Claude Code de verdad.
   await a.v.js(`localStorage.setItem("adeorq-layout", ${JSON.stringify(
     JSON.stringify({ panes: [{ name: "demo · claude", cwd: DEMO, command: ["cmd.exe", "/c", CLAUDE, "--session-id", SID] }], cols: [{ w: 1, hs: [1], idx: [0] }], ocultos: [] }),
-  )}); "ok"`);
+  )}); ${AVISO ? "" : `localStorage.setItem("adeorq-compactar-quietas", "sola");`} "ok"`);
   await a.v.enviar("Page.reload");
   await dormir(1500);
   await hasta(
@@ -269,6 +279,32 @@ try {
   const lista = (await agente.llamar("get_active_panes")).texto ?? "";
   const suya = lista.split("\n").find((l) => l.startsWith(`ID: ${id},`)) ?? "";
   dice(/Contexto: 150\.0\d\d tokens/.test(suya), "Adeorq le cuenta los 150k a esa terminal", suya || lista.slice(0, 400));
+
+  if (AVISO) {
+    const franja = () => a.v.js(`document.querySelector(".pane-ctx-warn")?.innerText ?? ""`);
+    dice(!(await franja()), "recién acabado el turno, ninguna franja", await franja());
+    // Adeorq da por leída una conversación con el mismo tamaño y el mismo segundo de
+    // guardado (`read_tail`), y esto deja el mismo tamaño: que cambie el segundo.
+    await dormir(2500);
+    const f = transcript();
+    const antes = (iso) => new Date(Date.parse(iso) - 50.5 * 60_000).toISOString();
+    writeFileSync(f, readFileSync(f, "utf8").replace(/"timestamp":"([^"]+)"/g, (_, x) => `"timestamp":"${antes(x)}"`));
+    const dicho = await hasta(async () => (/antes de las/.test(await franja()) ? await franja() : null), 150_000, 1000);
+    dice(/Escríbele o compáctala antes de las \d\d?:\d\d: después, volver paga otra vez 150/.test(dicho ?? ""), "a los 50 minutos, la franja dice hasta qué hora sale barato y cuántos tokens", dicho ?? (await franja()));
+    dice(tecleado().length === 1, "y no se le teclea nada", JSON.stringify(tecleado()));
+    await dormir(800);
+    await a.foto(null, "quieta-1-franja.png");
+    const abierta = await a.v.js(`(() => { const b = [...document.querySelectorAll("button")].find((x) => /campana/i.test(x.className) || /avisos/i.test(x.getAttribute("aria-label") ?? "") || /avisos/i.test(x.dataset.tip ?? "")); b?.click(); return b ? b.className : "sin campana"; })()`);
+    await dormir(900);
+    const lista = await a.v.js(`[...document.querySelectorAll(".aviso-porque")].map((x) => x.textContent).join(" | ")`);
+    dice(/antes de las/.test(lista), "y está en la campana", `${abierta}: ${lista}`);
+    await a.foto(null, "quieta-2-campana.png");
+    await a.v.js(`document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); "ok"`);
+    await a.v.js(`document.querySelector(".pane-ctx-warn .pane-close")?.click(); "ok"`);
+    await dormir(70_000);
+    dice(!(await franja()), "con la × se quita y no vuelve por la misma llamada", await franja());
+    throw FIN;
+  }
 
   // Nada al acabar el turno: ni la raya ni la sugerencia teclean con 150k.
   await dormir(120_000);
@@ -329,8 +365,10 @@ try {
   console.log(`      peticiones a la API: ${peticiones.map((p) => `${p.tipo}@${minutos(p.ms)}`).join(" ")}`);
   if (fallos) console.log(`      pantalla al acabar:\n${await pantalla()}`);
 } catch (e) {
-  fallos++;
-  console.log(`FALLO ${e?.message ?? e}`);
+  if (e !== FIN) {
+    fallos++;
+    console.log(`FALLO ${e?.message ?? e}`);
+  }
 } finally {
   await a.cerrar();
   servidor.close();

@@ -70,6 +70,7 @@ import {
   tocarPerfil,
 } from "../lib/perfil";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
+import AjusteDictado from "./AjusteDictado";
 import AtajosEditor from "./AtajosEditor";
 import AjustesMovil from "./AjustesMovil";
 import AjustesBots from "./AjustesBots";
@@ -226,7 +227,7 @@ const CUANTOS: Record<string, number> = {
   aspecto: 7,
   terminales: 2,
   avisos: 5,
-  atajos: 1,
+  atajos: 2,
   modelo: 1,
   discord: 1,
   movil: 1,
@@ -1477,6 +1478,7 @@ export default function SettingsView({
           )}
           {seccion === "atajos" && (
             <>
+              <AjusteDictado />
               <section className="panel-card">
                 <h2>{t("Atajos del lienzo")}</h2>
                 <p className="card-hint">

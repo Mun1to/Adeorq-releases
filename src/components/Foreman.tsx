@@ -64,7 +64,7 @@ import { AvisoIcon, BoltIcon, BroadcastIcon, CheckIcon, CloseIcon, CommandIcon, 
 import ProviderMark from "./ProviderMark";
 import { decir, parar, vozElegida, VOCES, VOZ_KEY } from "../lib/hablar";
 import { propsDeVelo } from "../lib/velo";
-import { dictar, transcribir, vozLista, type Dictado } from "../lib/voz";
+import { dictar, type Dictado } from "../lib/voz";
 import { COMMANDS } from "../lib/commands";
 import { alPegarEnCaja } from "../lib/pegarImagen";
 
@@ -975,18 +975,14 @@ export default function Foreman({ exec, onClose, dictarAlAbrir, onRepartir, enLa
     if (oyendo || transcribiendo || arrancando.current) return;
     arrancando.current = true;
     setVozError(null);
-    // Se pregunta ANTES de abrir el micrófono. Al revés, y era lo que hacía,
-    // hablabas diez segundos para que al soltar te dijera que whisper no está
-    // instalado: el aviso llegaba cuando ya no servía de nada.
-    vozLista()
-      .then(() => dictar())
+    dictar()
       .then((d) => {
         // Cerrado mientras arrancaba: se suelta ya, que el desmontaje no lo vio.
         if (!montado.current || dictadoRef.current) return d.cancelar();
         dictadoRef.current = d;
         setOyendo(true);
       })
-      .catch((e) => setVozError(String(e)))
+      .catch((e) => setVozError(e instanceof Error ? e.message : String(e)))
       .finally(() => {
         arrancando.current = false;
       });
@@ -999,13 +995,12 @@ export default function Foreman({ exec, onClose, dictarAlAbrir, onRepartir, enLa
     setOyendo(false);
     setTranscribiendo(true);
     d.parar()
-      .then((wav) => transcribir(wav))
       .then((dicho) => {
         // Se SUMA a lo que ya hubiera escrito, no lo pisa: puedes teclear la
         // mitad, dictar el resto, y al revés.
         if (dicho) setText((prev) => (prev.trim() ? `${prev.trim()} ${dicho}` : dicho));
       })
-      .catch((e) => setVozError(String(e)))
+      .catch((e) => setVozError(e instanceof Error ? e.message : String(e)))
       .finally(() => setTranscribiendo(false));
   };
 

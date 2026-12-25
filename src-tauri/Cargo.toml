@@ -1,6 +1,6 @@
 [package]
 name = "adeorq"
-version = "0.9.283"
+version = "0.9.285"
 description = "El ADE de la casa: panel de vibe coding con terminales reales"
 authors = ["Munir Torres Athayde"]
 license = "AGPL-3.0-only"
@@ -139,7 +139,16 @@ windows-sys = { version = "0.61.2", features = [
     # para leer las cookies del navegador de los agentes sin meter una librería de
     # SQLite entera en el árbol (`cuentas_web.rs`).
     "Win32_System_LibraryLoader",
+    # El modo dormir (`dormir/pantallas.rs`): el brillo de cada monitor, las medidas de
+    # verdad en una pantalla al 125 %, y la nota para que Windows lo devuelva al entrar.
+    "Win32_Devices_Display",
+    "Win32_UI_HiDpi",
+    "Win32_System_Registry",
 ] }
+# Hablarle a Adeorq con el modelo que ya tiene VoCript (`voz/oido.rs`). Solo las
+# declaraciones: el programa es el que trae Windows (`System32\\onnxruntime.dll`,
+# v1.17), que se abre al vuelo, así que no se baja ni se empaqueta nada.
+ort = { version = "=2.0.0-rc.12", default-features = false, features = ["std", "alternative-backend", "api-17"] }
 # WinRT media transport controls (what is playing, next/previous) plus Core
 # Audio for per-app volume: no Spotify account, no OAuth, no Premium needed.
 windows = { version = "0.62", features = [
@@ -164,6 +173,14 @@ windows = { version = "0.62", features = [
     "Security_Cryptography",
     "Security_Cryptography_Core",
     "Storage_Streams",
+    # La copia ligera del vídeo de fondo, con el conversor de Windows (`fondo_ligero.rs`).
+    "Media_MediaProperties",
+    "Media_Transcoding",
+    "Storage",
+    "Win32_System_SystemInformation",
+    # El brillo de la pantalla de un portátil, que va por WMI (`dormir/pantallas.rs`).
+    "Win32_System_Wmi",
+    "Win32_System_Ole",
 ] }
 # Lo que Tauri no expone del WebView2 del navegador (`navegador.rs`): la
 # dirección que cambia sin recargar, atrás y adelante, el icono, las teclas y la
@@ -179,7 +196,9 @@ webview2-com = "0.39"
 [target.'cfg(windows)'.dev-dependencies]
 # La prueba de `portapapeles.rs` corre en su propia estación de ventanas, que
 # tiene su propio portapapeles: así nunca toca el de quien trabaja en el equipo.
-windows-sys = { version = "0.61.2", features = ["Win32_System_StationsAndDesktops"] }
+# Win32_UI_Input_Ime: `ImmDisableIME` para los hilos de las pruebas de `dormir`, que sin él
+# se cuelgan al destruir sus ventanas en un escritorio oculto.
+windows-sys = { version = "0.61.2", features = ["Win32_System_StationsAndDesktops", "Win32_UI_Input_Ime"] }
 
 # Las claves en el Llavero de macOS (`secrets.rs`). Ya estaba en el árbol por
 # `reqwest`/`native-tls`; ahora se pide a propósito, solo para Mac. MIT OR

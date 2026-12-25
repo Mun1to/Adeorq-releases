@@ -8,15 +8,15 @@ Cada componente sigue siendo de quien lo escribió y se usa bajo su propia
 licencia, que es la que manda sobre ese componente. Nada de lo que hay aquí es
 de Adeorq ni cambia por estar en esta lista.
 
-Resumen: **86** componentes de la interfaz y **558** del núcleo en Rust. No hay
+Resumen: **86** componentes de la interfaz y **567** del núcleo en Rust. No hay
 ninguna dependencia con licencia GPL o AGPL. Hay 6 con MPL-2.0 (cssparser,
 cssparser-macros, dtoa-short, mediabunny, option-ext, selectors): la MPL solo
 obliga a publicar los cambios de SUS propios archivos, y Adeorq no modifica
 ninguno.
 
 El texto íntegro de cada licencia viaja dentro del paquete de la dependencia
-correspondiente y puede consultarse en su repositorio de origen. De 644
-componentes, 486 declaran un titular de copyright explícito, recogido abajo.
+correspondiente y puede consultarse en su repositorio de origen. De 653
+componentes, 493 declaran un titular de copyright explícito, recogido abajo.
 
 ## Interfaz (npm, dependencias de producción)
 
@@ -335,6 +335,7 @@ componentes, 486 declaran un titular de copyright explícito, recogido abajo.
 | lru-slab | 0.1.2 | MIT OR Apache-2.0 OR Zlib | Copyright 2024 The lru-slab Developers |
 | mac-notification-sys | 0.6.15 | MIT/Apache-2.0 | — |
 | markup5ever | 0.39.0 | MIT OR Apache-2.0 | Copyright 2014 The html5ever Project Developers |
+| matrixmultiply | 0.3.11 | MIT/Apache-2.0 | Copyright 2016 - 2023 Ulrik Sverdrup "bluss"; Copyright 2021 DutchGhost [constparse.rs] |
 | memchr | 2.8.3 | Unlicense OR MIT | Copyright 2015 Andrew Gallant |
 | memoffset | 0.9.1 | MIT | Copyright 2017 Gilad Naaman |
 | mime | 0.3.17 | MIT OR Apache-2.0 | Copyright 2014 Sean McArthur |
@@ -342,6 +343,7 @@ componentes, 486 declaran un titular de copyright explícito, recogido abajo.
 | miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 | Copyright 2013-2014 RAD Game Tools and Valve Software; Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC; Copyright 2017 Frommi; Copyright 2017-2024 oyvindln |
 | mio | 1.2.2 | MIT | Copyright 2014 Carl Lerche and other MIO contributors |
 | muda | 0.20.0 | Apache-2.0 OR MIT | Copyright 2022-2022 Tauri Programme within The Commons Conservancy |
+| ndarray | 0.17.2 | MIT OR Apache-2.0 | Copyright 2015 - 2021 Ulrik Sverdrup "bluss" |
 | ndk | 0.9.0 | MIT OR Apache-2.0 | — |
 | ndk-context | 0.1.1 | MIT OR Apache-2.0 | — |
 | ndk-sys | 0.6.0+11769913 | MIT OR Apache-2.0 | — |
@@ -351,7 +353,9 @@ componentes, 486 declaran un titular de copyright explícito, recogido abajo.
 | notify-rust | 4.18.0 | MIT OR Apache-2.0 | Copyright 2017 Hendrik Sollich |
 | num_enum | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | Copyright 2018, Daniel Wagner-Hall |
 | num_enum_derive | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | Copyright 2018, Daniel Wagner-Hall |
+| num-complex | 0.4.6 | MIT OR Apache-2.0 | Copyright 2014 The Rust Project Developers |
 | num-conv | 0.2.2 | MIT OR Apache-2.0 | Copyright Jacob Pratt |
+| num-integer | 0.1.47 | MIT OR Apache-2.0 | Copyright 2014 The Rust Project Developers |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 | Copyright 2014 The Rust Project Developers |
 | objc2 | 0.6.4 | MIT | — |
 | objc2-app-kit | 0.3.2 | Zlib OR Apache-2.0 OR MIT | — |
@@ -379,6 +383,8 @@ componentes, 486 declaran un titular de copyright explícito, recogido abajo.
 | openssl-probe | 0.2.1 | MIT OR Apache-2.0 | Copyright 2014 Alex Crichton |
 | option-ext | 0.2.0 | MPL-2.0 | — |
 | ordered-stream | 0.2.0 | MIT OR Apache-2.0 | — |
+| ort | 2.0.0-rc.12 | MIT OR Apache-2.0 | Copyright 2023-2026 pyke.io; Copyright 2020 Nicolas Bigaouette |
+| ort-sys | 2.0.0-rc.12 | MIT OR Apache-2.0 | Copyright 2023-2026 pyke.io; Copyright 2020 Nicolas Bigaouette |
 | os_info | 3.15.0 | MIT | Copyright 2017 Stanislav Tkach |
 | osakit | 0.3.1 | MIT OR Apache-2.0 | Copyright 2024 Marat Dulin |
 | p256 | 0.13.2 | Apache-2.0 OR MIT | Copyright 2020-2023 RustCrypto Developers |
@@ -402,6 +408,8 @@ componentes, 486 declaran un titular de copyright explícito, recogido abajo.
 | png | 0.18.1 | MIT OR Apache-2.0 | Copyright 2015 nwin |
 | polling | 3.11.0 | Apache-2.0 OR MIT | — |
 | polyval | 0.6.2 | Apache-2.0 OR MIT | Copyright 2019-2023 RustCrypto Developers |
+| portable-atomic | 1.15.0 | Apache-2.0 OR MIT | — |
+| portable-atomic-util | 0.2.8 | Apache-2.0 OR MIT | — |
 | portable-pty | 0.9.0 | MIT | Copyright 2018 Wez Furlong |
 | potential_utf | 0.1.5 | Unicode-3.0 | Copyright 2020-2024 Unicode, Inc |
 | powerfmt | 0.2.0 | MIT OR Apache-2.0 | Copyright 2023 Jacob Pratt et al |
@@ -426,6 +434,7 @@ componentes, 486 declaran un titular de copyright explícito, recogido abajo.
 | rand_core | 0.6.4 | MIT OR Apache-2.0 | Copyright 2018 Developers of the Rand project; Copyright 2014 The Rust Project Developers |
 | rand_core | 0.9.5 | MIT OR Apache-2.0 | Copyright 2018 Developers of the Rand project; Copyright 2014 The Rust Project Developers |
 | raw-window-handle | 0.6.2 | MIT OR Apache-2.0 OR Zlib | Copyright 2019 Osspial |
+| rawpointer | 0.2.1 | MIT/Apache-2.0 | Copyright 2015 |
 | redox_syscall | 0.5.18 | MIT | Copyright 2017 Redox OS Developers |
 | redox_users | 0.5.2 | MIT | Copyright 2017 Jose Narvaez |
 | ref-cast | 1.0.26 | MIT OR Apache-2.0 | — |
@@ -674,6 +683,6 @@ componentes, 486 declaran un titular de copyright explícito, recogido abajo.
 
 ---
 
-Generado el 2026-11-07 con `pnpm terceros` a partir de `pnpm licenses list --prod`
+Generado el 2026-12-24 con `pnpm terceros` a partir de `pnpm licenses list --prod`
 y `cargo metadata`. Si eres autor de alguno de estos componentes y ves algo mal
 atribuido, escribe y se corrige.

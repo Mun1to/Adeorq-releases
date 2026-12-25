@@ -56,6 +56,9 @@ export interface ReglaDePregunta {
   /** Las opciones van ENCIMA de `test`, no debajo: hasta cuántas líneas por
    *  arriba se buscan. Es el menú que pinta su pie debajo de las opciones. */
   antes?: number;
+  /** Lo que tiene que haber además por debajo de `test`. Con él, la pregunta cuenta
+   *  aunque no se lean sus opciones: se avisa, y se contesta en la terminal. */
+  pie?: RegExp;
 }
 
 /** El tope de las preguntas de Codex. Su menú vive abajo y se borra al
@@ -123,6 +126,22 @@ export const PREGUNTAS: ReglaDePregunta[] = [
     hint: "El agente te pregunta: elige una opción.",
   },
   {
+    // Copilot cuando su agente pregunta (y cuando pregunta un MCP: «GitHub needs
+    // information.»). Leído en el código de la 1.0.105 a la 1.0.127: título, mensaje,
+    // las opciones sin número y el pie «↑/↓ select · enter accept». Sin esto, una
+    // terminal estuvo 47 minutos parada en él sin que nadie lo supiera (15-dic-2026).
+    test: " needs information.",
+    hint: "Copilot te pregunta: contesta en la terminal, con las flechas e Intro.",
+    lineas: CODEX_LINEAS,
+    pie: /\benter (accept|select|submit|confirm)\b/i,
+  },
+  {
+    // Su permiso para salir de la carpeta. El de los comandos dice «Do you want to run
+    // this command?», que ya casa con la regla de arriba.
+    test: "Do you want to allow this?",
+    hint: "Copilot te pide permiso. Elige:",
+  },
+  {
     // Generic numbered menus (first-run prompts, /model, etc.). Kept LAST so
     // the specific hints above win when both match.
     test: "Enter to confirm",
@@ -138,6 +157,8 @@ export const LOGIN_HECHO = "Login successful";
 /** Hasta cuántas líneas por encima del final puede estar la pregunta. Más
     arriba es historia: una pregunta ya contestada que sigue en pantalla. */
 const LINEAS_VIVAS = 12;
+
+const CAJA_VACIA_DEBAJO = /\n\s*─{8,}[^\n]*\n[❯>][^\S\n]*(?:Try "[^\n]*)?\n\s*─{8,}/;
 
 // Parses the VISIBLE screen text (from xterm's buffer): if the dialog shows
 // on screen the bar arms; the moment the CLI erases it, the bar drops. No
@@ -176,7 +197,11 @@ export function parseAsk(screen: string, reglas: ReglaDePregunta[] = PREGUNTAS):
       opts.push({ n: "y", label: "Permitir (y)", propio: true });
       opts.push({ n: "n", label: "Denegar (n)", propio: true });
     }
-    if (opts.length >= 2) {
+    // Debajo está la caja de Claude Code, vacía: esto es un mensaje que cita un menú, no uno
+    // abierto, que la tapa (12-dic-2026, «se paró a preguntar» de una que trabajaba).
+    if (CAJA_VACIA_DEBAJO.test(seg)) continue;
+    if (t.pie && !t.pie.test(seg)) continue;
+    if (opts.length >= 2 || t.pie) {
       return { hint: t.hint, options: opts.slice(0, 4), enter: t.enter ?? false, regla: t.test };
     }
   }

@@ -33,9 +33,13 @@ const PAGINA = path.join(RAIZ, "src-tauri", "src", "movil.html");
 /** Quien le contesta al móvil, sin sus tests (que llevan sus propios mensajes). */
 const FUENTES = [
   "src-tauri/src/movil.rs",
+  // El modo dormir: por qué no se pudo poner o quitar.
+  "src-tauri/src/dormir.rs",
   "src-tauri/src/decisiones.rs",
   // Lo que se le enseña en «Para ver» (`compartir_en_el_movil`).
   "src-tauri/src/compartidos.rs",
+  "src-tauri/src/voz/movil.rs",
+  "src-tauri/src/voz/motor.rs",
   // La web en vivo: lo que contesta al pedir el pase (`pase_de_verdad`).
   "src-tauri/src/vivo.rs",
   "src-tauri/src/sessions.rs",

@@ -40,6 +40,8 @@
 }
 .doc-tabla--fichas tbody tr:last-child th { border-bottom: 0; }
 .doc-tabla--fichas thead th { white-space: normal; }
+/* Un comando no se parte entre dos renglones: «copilot» arriba y «-p» abajo no se lee. */
+.doc-tabla--fichas td code { white-space: nowrap; }
 
 @media (max-width: 860px) {
   .doc-tabla--fichas { overflow: visible; }

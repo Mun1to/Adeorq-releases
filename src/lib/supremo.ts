@@ -30,6 +30,11 @@ export interface PedidoMcp {
    *  predeterminada que mide su freno. */
   elegir?: boolean;
   model?: string;
+  /** Sin `model`, que lo decida el router leyendo el encargo (`lib/encargo.ts`).
+   *  Lo pone Rust en el `open_pane` de un agente que abre un Claude. */
+  decidir?: boolean;
+  /** El archivo al que manda el encargo, leído por Rust solo para eso (`mcp/encargo_leido.rs`). */
+  encargoLeido?: string;
   /** Cuánto piensa: una de las cinco palabras de la casa (`ESFUERZOS`). La
    *  valida Rust (`esfuerzo_para_agente`), y aquí `esfuerzoPedido` otra vez. */
   effort?: string;
@@ -79,6 +84,8 @@ export interface PedidoMcp {
   madre?: number;
   estado?: string;
   resumen?: string;
+  /** `entrega`: cuándo la guardó Rust. */
+  ms?: number;
   /** `elegir`: el número de la opción que `send_command` quiere elegir en el
    *  menú del panel `paneId` (`lib/elegirEnMenu.ts`). Rust ya comprobó que es
    *  una sola cifra. */
@@ -195,7 +202,11 @@ export function carpetaDe(
 export function nombreDe(pedido: PedidoMcp, cwd: string, cli: string): string {
   const propio = (pedido.name ?? "").trim();
   const proyecto = cwd.split(/[\\/]/).filter(Boolean).pop() ?? cli;
-  if (propio) return `${proyecto} · ${propio.slice(0, 40)}`;
+  // El que ya dice de qué proyecto es se queda como está: salían «web · Orquio web · Titular»
+  // y «costes-dic-core · Orquio · Costes» (9-dic-2026).
+  // Con la «u» solo se escapan los signos de las expresiones regulares: «\-» da error, y una carpeta con guion no se podía abrir (23-dic-2026).
+  const yaLoDice = propio.includes(" · ") || new RegExp(`^${proyecto.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu").test(propio);
+  if (propio) return yaLoDice ? propio.slice(0, 60) : `${proyecto} · ${propio.slice(0, 40)}`;
   return `${proyecto} · ${cli}`;
 }
 

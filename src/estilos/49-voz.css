@@ -1,0 +1,105 @@
+/* Hablar en vez de escribir (`DictadoTerminal.tsx`, `AjusteDictado.tsx`). */
+
+/* Grabando, el micrófono sobre rojo (rojo a secas se perdía en la cabecera de
+   color de cada proyecto): es lo único que dice «te oigo» sin mirar la
+   tira. Y a la vista siempre, también en el lienzo, donde los botones se
+   esconden hasta pasar el ratón. */
+.pane-micro[data-graba],
+.pane-micro[data-graba]:hover {
+  background: var(--rec);
+  color: #fff;
+}
+
+.rf-term .ph-acts:has(.pane-micro[data-graba]) {
+  opacity: 1;
+}
+
+.pane-overlays {
+  container-type: inline-size;
+}
+
+.voz-tira {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  align-self: center;
+  max-width: 100%;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 6px 8px 6px 14px;
+  color: var(--text);
+}
+
+.voz-dice {
+  min-width: 0;
+}
+
+.voz-tira[data-fase] .voz-dice {
+  white-space: nowrap;
+}
+
+.voz-tiempo {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.voz-nivel {
+  flex: 0 1 auto;
+  width: 110px;
+  min-width: 30px;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+.voz-nivel i {
+  display: block;
+  height: 100%;
+  background: var(--rec);
+  transform-origin: left;
+  transition: transform var(--t-rapida) linear;
+}
+
+.voz-hecho {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 5px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.voz-fuera {
+  flex: none;
+}
+
+/* En una terminal estrecha sobra «Te escucho»: lo dicen el rojo y la barra. */
+@container (max-width: 380px) {
+  .voz-tira[data-fase="oyendo"] .voz-dice {
+    display: none;
+  }
+}
+
+.voz-modelo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 14px;
+}
+
+.voz-modelo p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+
+.voz-modelo progress {
+  flex: 1 1 160px;
+  accent-color: var(--accent);
+}
+
+.voz-mal {
+  color: var(--mal);
+}

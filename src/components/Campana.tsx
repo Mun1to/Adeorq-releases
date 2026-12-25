@@ -11,6 +11,7 @@ import { useDecisiones, useReposo } from "../lib/decisiones";
 import { avisoDormido, juntar } from "../lib/decisionesLista";
 import { haceCuanto } from "../lib/estados";
 import { useT, type Translate } from "../lib/i18n";
+import { conectarAvisosEnCaja } from "../lib/avisoEnCaja";
 import { conectarSaludAgentes } from "../lib/saludAgentesVivo";
 import { ARRANQUE_MS, hayNuevas, sonar } from "../lib/sonidos";
 import { useSuena } from "../lib/suena";
@@ -72,6 +73,8 @@ export default function Campana({
   // Y lo de las terminales que abrió un agente, a ese agente (`vueltaArribaVivo.ts`):
   // aquí porque la campana está siempre montada.
   useEffect(() => conectarVueltaArriba(), []);
+  // Y que ningún aviso que teclee Adeorq se quede en una caja.
+  useEffect(() => conectarAvisosEnCaja(), []);
   // Y a la hora de cierre de Ajustes › Salud, que cierren (`saludAgentesVivo.ts`).
   useEffect(() => conectarSaludAgentes(), []);
   // Y lo que el escudo tiene esperando a tu PIN (`escudoVivo.ts`).
@@ -243,9 +246,9 @@ export default function Campana({
                         <span className="aviso-cuerpo">
                           <span className="aviso-nombre">
                             {a.nombre}
-                            <em>{a.tipo === "hecho" ? t("terminó") : t("te espera")}</em>
+                            <em>{a.caduca && a.tipo === "hecho" ? t("va a salir más cara") : a.tipo === "hecho" ? t("terminó") : t("te espera")}</em>
                           </span>
-                          {a.porque && <span className="aviso-porque">{a.porque}</span>}
+                          {(a.caduca || a.porque) && <span className="aviso-porque">{a.caduca?.texto ?? a.porque}</span>}
                         </span>
                         <span className="aviso-cuando">{hace || t("ahora")}</span>
                       </button>

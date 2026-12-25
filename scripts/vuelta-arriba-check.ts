@@ -11,19 +11,31 @@
 import type { PaneStatus, WorkState } from "../src/lib/pty";
 import {
   alCambiarHijas,
+  atascadas,
+  CORTADA_MS,
+  GANCHO_MS,
+  ganchoEnPantalla,
+  paradaDesde,
+  ASIENTO_PREGUNTA_MS,
   aunParadas,
   cabe,
   encolar,
+  FONDO_DESPIERTA_MS,
+  JUNTAR_MS,
+  porQueSeJunta,
   esEstadoEntrega,
   lineaPara,
   MAX_LINEA,
   PARADA_MS,
   paradasSinEntregar,
   plano,
+  porQueNoTeclea,
   PROCESO_TERMINADO,
   puedeTeclear,
+  QUIETA_LARGA_MS,
   rearmarFondoRetirado,
   TOPE_POR_HORA,
+  queDeFondo,
   trabajoDeFondoEnPantalla,
   trozoDe,
   type AvisoArriba,
@@ -109,6 +121,14 @@ const larga = lineaPara(muchas);
 ok("con mucho en cola no pasa del tope", larga.length <= MAX_LINEA, `${larga.length}`);
 ok("y dice cuántas se quedaron fuera", /y \d+ más \(míralas en get_active_panes\)/.test(larga), larga.slice(-160));
 
+// --- a una madre que acabó preguntando, el aviso no le contesta --------------------------------
+const aQuienPregunto = lineaPara([aviso(7, "entrega", { estado: "hecho", texto: "ya" })], () => false, 0, true);
+ok("a quien acabó preguntando se le dice que esto no contesta a su pregunta", /no contesta a lo que preguntaste/.test(aQuienPregunto), aQuienPregunto);
+ok("y a las demás no", !/no contesta/.test(lineaPara([aviso(7, "entrega", { estado: "hecho", texto: "ya" })])));
+ok("también cuando la línea va al tope", /no contesta a lo que preguntaste/.test(lineaPara(muchas, () => false, 0, true)) && lineaPara(muchas, () => false, 0, true).length <= MAX_LINEA);
+// Una entrega de una hija que ya siguió trabajando no es noticia fresca (2026-12-16 1:52).
+es("la entrega de una que ha vuelto a trabajar lo dice", trozoDe(aviso(6, "entrega", { nombre: "Inversores", estado: "bloqueada", texto: "Sin empezar.", superada: true, cuando: 0 }), 12 * 60_000), "«Inversores» (panel 6) bloqueada: Sin empezar (lo dijo hace 12 min y después ha seguido trabajando)");
+
 // --- el tope por hora ----------------------------------------------------------------------
 const hora = 3_600_000;
 es("con 19 en la última hora, cabe otra", cabe(Array(TOPE_POR_HORA - 1).fill(1000), 2000), true);
@@ -122,10 +142,25 @@ es("Claude en «lista» con su caja vacía: sí", puedeTeclear(base), true);
 es("con un borrador o un menú en la caja: no", puedeTeclear({ ...base, enSuCaja: false }), false);
 es("trabajando según la pantalla: no", puedeTeclear({ ...base, trabajando: true }), false);
 es("con subagentes fuera: no", puedeTeclear({ ...base, estado: { ...lista, agentsLive: 1 } }), false);
-for (const s of ["a_medias", "pregunta", "ofrece", "tuya", ""] as WorkState[]) {
-  es(`en «${s || "no se sabe"}»: no`, puedeTeclear({ ...base, estado: { state: s, agentsLive: 0, porque: "" } }), false);
-  es(`en «${s || "no se sabe"}» aunque la pantalla la vea quieta dos veces: no`, puedeTeclear({ ...base, estado: { state: s, agentsLive: 0, porque: "" }, quietaAntes: true }), false);
+// El 2026-12-23, de 3:32 a 5:00, cinco entregas esperaron hora y media: la madre
+// había acabado su turno con «¿publico solo ese cambio?», que es «ofrece», y aquí
+// solo valía «lista». Preguntar en prosa también es haber parado.
+es("en «ofrece» (acabó preguntando en prosa) con su caja vacía: sí", puedeTeclear({ ...base, estado: { ...lista, state: "ofrece" } }), true);
+es("en «ofrece» con un borrador de Munir en la caja: no", puedeTeclear({ ...base, estado: { ...lista, state: "ofrece" }, enSuCaja: false }), false);
+for (const s of ["a_medias", "tuya", ""] as WorkState[]) {
+  const est = { state: s, agentsLive: 0, porque: "" };
+  es(`en «${s || "no se sabe"}» recién parada: no`, puedeTeclear({ ...base, estado: est }), false);
+  es(`en «${s || "no se sabe"}» aunque la pantalla la vea quieta dos veces: no`, puedeTeclear({ ...base, estado: est, quietaAntes: true, quietaMs: 3000 }), false);
+  // Un turno cortado con Esc o por un error de la API no deja escrito que acabó.
+  es(`en «${s || "no se sabe"}» con la pantalla igual y la caja vacía dos minutos: sí`, puedeTeclear({ ...base, estado: est, quietaMs: QUIETA_LARGA_MS }), true);
+  es(`y si en esos dos minutos dice que trabaja: no («${s || "no se sabe"}»)`, puedeTeclear({ ...base, estado: est, quietaMs: QUIETA_LARGA_MS, trabajando: true }), false);
 }
+es("con un menú delante, nunca, por quieta que esté", puedeTeclear({ ...base, estado: { ...lista, state: "pregunta" }, quietaMs: 60 * 60_000 }), false);
+es("ni con su proceso terminado", puedeTeclear({ ...base, estado: { state: "", agentsLive: 0, porque: PROCESO_TERMINADO }, quietaMs: 60 * 60_000 }), false);
+// Lo que no puede llegar dice por qué: lo enseña get_active_panes.
+es("si puede, no hay porqué", porQueNoTeclea(base), null);
+ok("trabajando, lo dice", /trabajando/.test(porQueNoTeclea({ ...base, trabajando: true }) ?? ""), porQueNoTeclea({ ...base, trabajando: true }) ?? "");
+ok("con la caja ocupada, lo dice", /caja/.test(porQueNoTeclea({ ...base, enSuCaja: false }) ?? ""), porQueNoTeclea({ ...base, enSuCaja: false }) ?? "");
 // Gemini no deja en disco cómo acaba un turno: su estado es «» siempre, y lo
 // que decide es la pantalla, vista igual en dos miradas seguidas.
 const sinTurno = { state: "" as WorkState, agentsLive: 0, porque: "ni la pantalla ni el transcript dicen nada" };
@@ -155,7 +190,7 @@ function pelicula(h: Hija, ...momentos: Array<[number, Record<number, PaneStatus
     hijas = p.hijas;
     avisos.push(...p.avisos);
   }
-  return { hijas, avisos: avisos.map((a) => a.que) };
+  return { hijas, avisos: avisos.map((a) => a.que), sabidos: avisos.map((a) => a.sabido) };
 }
 const t0 = 1_000_000;
 const trabaja = mapa(panel(7, "a_medias"));
@@ -175,9 +210,38 @@ es("parada un minuto sin entregar: un aviso, y solo uno", r.avisos, ["sin_entreg
 }
 r = pelicula(hija(), [t0, trabaja], [t0 + 1000, mapa(panel(7, "pregunta", { porque: "un menú de permiso" }))], [t0 + 1000 + PARADA_MS, mapa(panel(7, "pregunta"))]);
 es("un menú en pantalla se cuenta una vez, y no como parada", r.avisos, ["pregunta"]);
+{
+  // La que ya entregó «hecho» y la despierta un proceso suyo no debe otra entrega
+  // (2026-12-21: «no ha entregado» de una que había entregado a las 11:04).
+  const entregada = { ...hija(), antes: { estado: "hecho" as const, en: t0 } };
+  r = pelicula(entregada, [t0, parada], [t0 + 1000, trabaja], [t0 + 2000, parada], [t0 + 2000 + PARADA_MS, parada]);
+  es("entregó «hecho», la despertó algo suyo y volvió a parar: nada", r.avisos, []);
+  let conFondo: Map<number, Hija> = new Map([[7, { ...entregada, listaDesde: t0 }]]);
+  const suyos: string[] = [];
+  for (let t = t0 + 3000; t < t0 + 3 * 3_600_000; t += 3000) {
+    const p = paradasSinEntregar(conFondo, t, () => true);
+    conFondo = p.hijas;
+    suyos.push(...p.avisos.map((a) => a.que));
+  }
+  es("ni «sigue con trabajo de fondo; no ha entregado», en tres horas", suyos, []);
+  const bloqueada = { ...hija(), antes: { estado: "bloqueada" as const, en: t0 } };
+  r = pelicula(bloqueada, [t0, parada], [t0 + 1000, trabaja], [t0 + 2000, parada], [t0 + 2000 + PARADA_MS, parada]);
+  es("la que entregó «bloqueada» y siguió, sí se cuenta al parar", r.avisos, ["sin_entregar"]);
+}
+{
+  // «Se paró a preguntar» sin menú (2026-12-12): un parpadeo de una mirada no es una pregunta.
+  const menu = mapa(panel(7, "pregunta", { porque: "un menú de permiso" }));
+  r = pelicula(hija(), [t0, trabaja], [t0 + 1000, menu], [t0 + 1500, trabaja], [t0 + 9000, trabaja]);
+  es("un menú que se va antes de dos segundos no se cuenta", r.avisos, []);
+  const contada = pelicula(hija(), [t0, trabaja], [t0 + 1000, menu], [t0 + 1000 + ASIENTO_PREGUNTA_MS, menu]);
+  es("el que sigue ahí, una vez", contada.avisos, ["pregunta"]);
+  const enCola = [aviso(7, "pregunta")];
+  es("mientras siga preguntando, su aviso sigue en la cola", aunParadas(enCola, contada.hijas).length, 1);
+  es("y contestada antes de poder contarlo, se retira", aunParadas(enCola, alCambiarHijas(contada.hijas, menu, trabaja, t0 + 20_000).hijas).length, 0);
+}
 r = pelicula({ ...hija(), entrego: true }, [t0, trabaja], [t0 + 1000, mapa(panel(7, "ofrece"))]);
 es("acabar preguntando en prosa tras entregar: nada", r.avisos, []);
-r = pelicula(hija(), [t0, trabaja], [t0 + 1000, mapa(panel(7, "ofrece"))]);
+r = pelicula(hija(), [t0, trabaja], [t0 + 1000, mapa(panel(7, "ofrece"))], [t0 + 9000, mapa(panel(7, "ofrece"))]);
 es("acabar preguntando sin entregar: se cuenta", r.avisos, ["pregunta"]);
 r = pelicula(hija(), [t0, trabaja], [t0 + 1000, {}]);
 es("se cerró: un aviso y se deja de seguir", [r.avisos, r.hijas.has(7)], [["cerro"], false]);
@@ -287,6 +351,23 @@ es("si tras el error queda otro subagente fuera, Claude Code pinta otro «Waitin
 ]), true);
 es("un `●` sangrado debajo del «Waiting for» es texto, no un mensaje nuevo", vePantalla(["✻ Waiting for 1 background agent to finish", "  ● cita de otra cosa", raya, "❯", raya, "  ⏵⏵ accept edits on"]), true);
 es("y un `●` debajo de la caja, tampoco: ahí va su lista de agentes", vePantalla(["✻ Waiting for 1 background agent to finish", raya, "❯", raya, "  ⏵⏵ accept edits on · ↓ to manage", "● main"]), true);
+// El panel 19 el 2026-12-23 a las 5:45: con su subagente fuera iban acabando otras órdenes,
+// y sus mensajes quedaban debajo del «Waiting for» sin otro `✻`. «Paró sin entregar», en falso.
+const agenteYOrdenes = [
+  "✻ Waiting for 1 background agent to finish",
+  '● Background command "Banco completo" completed (exit code 0)',
+  "● Banco entero en verde. Queda el informe del revisor, que sigue atacando.",
+  raya,
+  "❯",
+  raya,
+  "  ⏵⏵ auto mode on (shift+tab to cycle) · ← 7 agents · ↓ to man…",
+  "",
+  "  ● main",
+  "  ◯ general-purpose  Clasificando caso… 9m 9s · ↓ 209.4k tokens",
+];
+es("con mensajes debajo del «Waiting for», manda la lista de subagentes de debajo de la caja", vePantalla(agenteYOrdenes), true);
+es("y el aviso, si llega a salir, dice que es un subagente", queDeFondo((i) => agenteYOrdenes[i] ?? "", agenteYOrdenes.length), "1 subagente");
+es("sin nadie en esa lista, el mismo texto ya no espera nada", vePantalla(agenteYOrdenes.slice(0, -1)), false);
 es("«1 monitor» solo también es fondo", vePantalla([raya, "❯", raya, "  ⏵⏵ auto mode on · 1 monitor · ↓ to manage"]), true);
 es("«1 team» sin línea del turno", vePantalla([raya, "❯", raya, "  ⏵⏵ auto mode on · 1 team · ↓ to manage"]), true);
 es("«2 background tasks» sin línea del turno", vePantalla([raya, "❯", raya, "  ⏵⏵ auto mode on · 2 background tasks · ↓ to manage"]), true);
@@ -352,7 +433,7 @@ es("un servidor de fondo durante siete días: un aviso propio, y uno solo", sema
 es("y llega a los veinte minutos, diciendo cuántos", [semana.avisos[0]?.t, semana.avisos[0]?.minutos], [TOPE, 20]);
 es("a los diecinueve aún nada", vigilar(t0, t0 + 19 * MIN, () => true).avisos, []);
 const avisoFondo = aviso(7, "con_fondo", { nombre: "API", desde: t0, cuando: t0 + TOPE });
-es("dice lo que pasa", trozoDe(avisoFondo), "«API» (panel 7) sigue con trabajo de fondo desde hace 20 min; no ha entregado");
+es("dice lo que pasa", trozoDe(avisoFondo), "«API» (panel 7) espera a algo suyo que sigue en marcha desde hace 20 min; aún no ha entregado, y puede ser a propósito");
 ok("y no ofrece cerrarla", !lineaPara([avisoFondo]).includes("close_pane"), lineaPara([avisoFondo]));
 {
   const tresHoras = lineaPara([avisoFondo], () => true, t0 + 180 * MIN);
@@ -486,6 +567,78 @@ ok("de dos «hecho», solo la que sigue parada", dosHechas.endsWith("con close_p
 // Lo que no cabe en la línea, en singular: cuatro resúmenes largos dejan fuera uno.
 const unaFuera = lineaPara(Array.from({ length: 4 }, (_, i) => aviso(i + 1, "entrega", { estado: "hecho", texto: "x".repeat(480) })));
 ok("si queda una fuera, en singular", unaFuera.includes("y 1 más (mírala en get_active_panes)"), unaFuera.slice(-180));
+
+// --- qué merece despertar a la madre (2026-12-23) -------------------------------------------
+{
+  const ya = (cola: AvisoArriba[], pasado = 0, otras = true) => porQueSeJunta(cola, t0 + pasado, otras) === null;
+  const en = (hijaId: number, que: AvisoArriba["que"], extra: Partial<AvisoArriba> = {}) => aviso(hijaId, que, { cuando: t0, ...extra });
+  const fondo = en(8, "con_fondo", { desde: t0 - 20 * 60_000 });
+  for (const estado of ["bloqueada", "falla", "necesito_a_munir"] as const) ok(`una entrega «${estado}», al momento`, ya([en(7, "entrega", { estado })]));
+  ok("una pregunta, al momento", ya([en(7, "pregunta")]));
+  ok("paró sin entregar, también: nadie sabe si acabó", ya([en(7, "sin_entregar")]));
+  ok("se cerró sin haber entregado, también", ya([en(7, "cerro")]));
+  ok("se cerró después de entregar: no la despierta", !ya([en(7, "cerro", { sabido: true })], 10 * hora));
+  ok("«sigue con lo suyo» a los veinte minutos: tampoco", !ya([fondo]));
+  ok("ni a los ochenta y nueve", !ya([fondo], FONDO_DESPIERTA_MS - 20 * 60_000 - 60_000));
+  ok("a la hora y media sí: puede haberse colgado", ya([fondo], FONDO_DESPIERTA_MS - 20 * 60_000));
+  ok("y va con el primero que la despierte", ya([fondo, en(7, "pregunta")]));
+  const hecho = en(7, "entrega", { estado: "hecho" });
+  ok("un «hecho» sin nadie más trabajando, al momento", ya([hecho], 0, false));
+  ok("con otra trabajando, espera", !ya([hecho], JUNTAR_MS - 1));
+  ok("cinco minutos y no más, desde el más viejo", ya([en(9, "entrega", { estado: "hecho", cuando: t0 + JUNTAR_MS - 1 }), hecho], JUNTAR_MS));
+  ok("si mientras otra pregunta, van los dos ya", ya([hecho, en(9, "pregunta")]));
+  ok("sin nada en cola, nada que explicar", ya([]));
+}
+// --- las que no salen solas: cortadas a mitad, o en un gancho (2026-12-23) ------------------
+{
+  const mira = (h: Hija, que: "cortada" | "gancho" | null, ...ts: number[]) => {
+    let hijas = new Map([[7, h]]);
+    const avisos: AvisoArriba[] = [];
+    for (const t of ts) {
+      const x = atascadas(hijas, t0 + t, () => (que ? { que, texto: "Running PreToolUse hook" } : null));
+      hijas = x.hijas;
+      avisos.push(...x.avisos);
+    }
+    return { hijas, avisos };
+  };
+  es("a medias y en su caja: a los dos minutos justos, una vez", mira(hija(), "cortada", 0, CORTADA_MS - 1, CORTADA_MS, CORTADA_MS * 3).avisos.map((a) => [a.que, a.cuando - t0]), [["cortada", CORTADA_MS]]);
+  es("un gancho, a los cinco", mira(hija(), "gancho", 0, CORTADA_MS, GANCHO_MS).avisos.map((a) => a.que), ["gancho"]);
+  es("la que ya entregó no debe nada", mira({ ...hija(), entrego: true }, "cortada", 0, CORTADA_MS * 2).avisos, []);
+  const x = mira(hija(), "cortada", 0, CORTADA_MS);
+  es("mientras siga así, su aviso sigue en cola", aunParadas(x.avisos, x.hijas).length, 1);
+  es("y si arranca antes de contarlo, se retira", aunParadas(x.avisos, atascadas(x.hijas, t0 + CORTADA_MS * 2, () => null).hijas), []);
+  ok("la despierta al momento", porQueSeJunta(x.avisos, t0 + CORTADA_MS, true) === null);
+  const g = lineaPara(mira(hija(), "gancho", 0, GANCHO_MS).avisos, undefined, t0 + 6 * 60_000);
+  ok("el gancho sale con su nombre y sus minutos", g.includes("lleva 6 min parada en un gancho de su CLI (Running PreToolUse hook)"), g);
+  const ve = (...f: string[]) => ganchoEnPantalla((i) => f[i] ?? "", f.length);
+  es("Codex en un gancho", ve("• Running PreToolUse hook (12m 03s · esc to interrupt)", "", "› ", ""), "Running PreToolUse hook");
+  es("a secas, como se vio", ve("⠋ Running hook", "", "› "), "Running hook");
+  es("Claude Code en los de parar", ve("✽ Working… (running stop hooks… 1/3 · 4s)", "─".repeat(20), "❯"), "running stop hooks");
+  es("un mensaje que habla de ganchos, no", ve("  Se quedó en Running hook doce minutos.", "● Lo de Running hook ya está."), undefined);
+}
+
+// --- la orden entera por la que pregunta (2026-12-23) ---------------------------------------
+{
+  const con = (que: string, motivo = "Mira qué se ha subido") => lineaPara([aviso(7, "pregunta", { texto: "hay un menú", orden: { herramienta: "Bash", que, motivo } })]);
+  const corta = con("gh release view v1\n  --json assets");
+  ok("dice la herramienta, para qué y la orden en una línea", corta.includes("pide permiso para Bash (dice que es para: Mira qué se ha subido): `gh release view v1 --json assets`"), corta);
+  const larga = con("x".repeat(3000));
+  ok("una enorme se recorta y se dice cuánto mide", larga.includes("(son 3000 caracteres: el resto, en su pantalla)") && larga.length <= MAX_LINEA, `${larga.length}`);
+  ok("sin orden, lo de siempre", lineaPara([aviso(7, "pregunta", { texto: "hay un menú" })]).includes("se paró a preguntar (hay un menú)"));
+}
+
+// --- las que acabaron y siguen abiertas (2026-12-23) ----------------------------------------
+{
+  const una = lineaPara([aviso(9, "pregunta")], undefined, t0, false, [{ hija: 7, desde: t0 - 40 * 60_000 }]);
+  ok("se recuerdan al final del aviso de otra", una.endsWith("Sigue abierta sin trabajar la del panel 7 (40 min): ciérrala o dale trabajo."), una);
+  const dos = lineaPara([aviso(9, "pregunta")], undefined, t0, false, [{ hija: 7, desde: t0 - 40 * 60_000 }, { hija: 8, desde: t0 - 5 * hora }]);
+  ok("varias, en una frase", dos.endsWith("Siguen abiertas sin trabajar las de los paneles 7 (40 min) y 8 (5 h): ciérralas o dales trabajo."), dos);
+  es("parada, solo la que ya acabó", [paradaDesde({ ...hija(), listaDesde: 5 }), paradaDesde({ ...hija(), listaDesde: 5, entrego: true }), paradaDesde({ ...hija(), listaDesde: 5, contadaParada: true }), paradaDesde({ ...hija(), entrego: true }), paradaDesde(undefined)], [null, 5, 5, null, null]);
+}
+r = pelicula({ ...hija(), entrego: true }, [t0, trabaja], [t0 + 1000, {}]);
+es("cerrada tras entregar, el aviso lo sabe", [r.avisos, r.sabidos], [["cerro"], [true]]);
+r = pelicula(hija(), [t0, trabaja], [t0 + 1000, {}]);
+es("y cerrada sin entregar, también", [r.avisos, r.sabidos], [["cerro"], [false]]);
 
 console.log(fallos ? `\n${fallos} FALLOS: ${rojos.join("; ")}` : "\nTODO BIEN");
 process.exit(fallos ? 1 : 0);

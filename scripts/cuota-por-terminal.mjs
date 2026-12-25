@@ -1,9 +1,17 @@
 // En qué se va la cuota de Claude: suma lo que gastó cada conversación, día a día.
 //
 //   node scripts/cuota-por-terminal.mjs [AAAA-MM-DD] [AAAA-MM-DD] [--top N] [--dia AAAA-MM-DD] [--json ruta]
+//   node scripts/cuota-por-terminal.mjs --semana 2026-12-16T08 [--madre <conversación>] [--solo-historia]
 //
 // Desde y hasta (inclusivos, hora de la máquina); sin fechas, los últimos 7 días. `--dia` saca
-// las conversaciones de ESE día (sin él, el de más gasto).
+// las conversaciones de ESE día (sin él, el de más gasto). `--semana` es la semana de la cuota:
+// siete días desde la hora en que se renovó.
+//
+// Sale en dos partes. La primera cuenta TODO lo gastado, también en las terminales ya
+// cerradas, con la historia que guarda Adeorq (`cuota/historia.mjs`): sin ella, el
+// 20-dic-2026 enseñaba 12 conversaciones de 137. La segunda es el detalle que solo tienen
+// los transcripts que siguen en disco (contexto de cada petición, cachés caducadas, qué
+// despertó a quien orquesta); `--solo-historia` se la salta, y tarda un segundo.
 // Solo LEE: recorre `~/.claude/projects/*/*.jsonl` y las carpetas `<id>/subagents`, y
 // suma el `usage` de cada respuesta del asistente (entrada nueva, caché escrita, caché
 // leída y salida) con el modelo de esa respuesta. No escribe nada en `~/.claude`.
@@ -31,23 +39,15 @@
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { costeDe, familiaDe, POR_FAMILIA, PRECIOS, preciosDe } from "./cuota/precios.mjs";
+import { ahorros, conversacionesDe, repartoDe } from "./cuota/historia.mjs";
+import { despertaresDe } from "./cuota/despertares.mjs";
 
 const PROYECTOS = path.join(os.homedir(), ".claude", "projects");
-const RASTROS = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Adeorq", "rastros");
+const DATOS = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Adeorq");
+const RASTROS = path.join(DATOS, "rastros");
+const HISTORIA = path.join(DATOS, "uso-historia-2.json");
 
-// USD por millón de tokens: [entrada, salida, caché leída]. La caché escrita vale 1,25× la
-// entrada (5 min) o 2× (1 h). Precios de la API a 2026-10-06; los que faltan en la tabla
-// de Anthropic (caché leída de Opus 5, Fable 5, Haiku 5.5) son el 10 % de la entrada.
-const PRECIOS = {
-  "claude-fable-5-1": [10, 50, 0.25],
-  "claude-fable-5": [10, 50, 0.25],
-  "claude-opus-5-5": [4, 20, 0.2],
-  "claude-opus-5": [5, 25, 0.5],
-  "claude-sonnet-5-5": [2, 10, 0.2],
-  "claude-sonnet-5": [2, 10, 0.2],
-  "claude-haiku-5-5": [0.1, 0.5, 0.01],
-};
-const POR_FAMILIA = { fable: [10, 50, 0.25], opus: [5, 25, 0.5], sonnet: [3, 15, 0.3], haiku: [1, 5, 0.1], otro: [5, 25, 0.5] };
 // Dónde cae el contexto de cada petición (lo que entra entero cada vez).
 const TOPES_COMPACTAR = [200_000, 400_000, 500_000, 600_000];
 const TRAMOS_CTX = [
@@ -58,8 +58,6 @@ const TRAMOS_CTX = [
   [Infinity, "> 700k"],
 ];
 
-const familiaDe = (modelo = "") => (/fable/.test(modelo) ? "fable" : /opus/.test(modelo) ? "opus" : /sonnet/.test(modelo) ? "sonnet" : /haiku/.test(modelo) ? "haiku" : "otro");
-const preciosDe = (modelo) => PRECIOS[modelo] || POR_FAMILIA[familiaDe(modelo)];
 const pad = (n) => String(n).padStart(2, "0");
 const diaLocal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
@@ -69,19 +67,6 @@ function sumarBolsa(b, r) {
   for (const k of ["in", "cw", "cr", "out", "usd", "usdIn", "usdCw", "usdCr", "usdOut"]) b[k] += r[k];
 }
 const en = (obj, clave) => (obj[clave] ??= nuevaBolsa());
-
-/** Lo que cuesta una respuesta, en USD de API, desglosado por tipo de token. */
-function costeDe(modelo, u, rapido = false) {
-  const [pIn, pOut, pCr] = preciosDe(modelo);
-  const cw1h = u.cw1h ?? 0;
-  const cw5m = Math.max(0, u.cw - cw1h);
-  const f = rapido ? 2 : 1;
-  const usdIn = (u.in * pIn * f) / 1e6;
-  const usdCw = ((cw5m * 1.25 + cw1h * 2) * pIn * f) / 1e6;
-  const usdCr = (u.cr * pCr * f) / 1e6;
-  const usdOut = (u.out * pOut * f) / 1e6;
-  return { usdIn, usdCw, usdCr, usdOut, usd: usdIn + usdCw + usdCr + usdOut };
-}
 
 // ── Argumentos ──────────────────────────────────────────────────────────────
 const args = process.argv.slice(2);
@@ -95,11 +80,21 @@ function flag(nombre) {
 const SALIDA_JSON = flag("--json");
 const TOP = Number(flag("--top") ?? 10) || 10;
 const DIA_PEDIDO = flag("--dia");
+const SEMANA = flag("--semana");
+const MADRE = flag("--madre");
+const SOLO_HISTORIA = args.includes("--solo-historia");
 const fechas = args.filter((a) => /^\d{4}-\d{2}-\d{2}$/.test(a));
-const HASTA = fechas[1] ?? fechas[0] ?? diaLocal(new Date());
-const DESDE = fechas.length > 1 ? fechas[0] : fechas.length === 1 ? fechas[0] : diaLocal(new Date(Date.now() - 6 * 86_400_000));
-const INICIO_MS = new Date(`${DESDE}T00:00:00`).getTime();
+if (SEMANA !== null && !/^\d{4}-\d{2}-\d{2}T\d{2}$/.test(SEMANA)) {
+  console.error("--semana pide el día y la hora en que se renovó: 2026-12-16T08");
+  process.exit(1);
+}
+// De qué instante a qué instante, el último sin entrar.
+const INICIO_MS = SEMANA ? new Date(`${SEMANA}:00:00`).getTime() : new Date(`${fechas[0] ?? diaLocal(new Date(Date.now() - 6 * 86_400_000))}T00:00:00`).getTime();
+const FIN_MS = SEMANA ? INICIO_MS + 7 * 86_400_000 : new Date(`${fechas[1] ?? fechas[0] ?? diaLocal(new Date())}T00:00:00`).getTime() + 86_400_000;
+const DESDE = diaLocal(new Date(INICIO_MS));
+const HASTA = diaLocal(new Date(FIN_MS - 1));
 const dentro = (dia) => dia >= DESDE && dia <= HASTA;
+const dentroMs = (ts) => Date.parse(ts) >= INICIO_MS && Date.parse(ts) < FIN_MS;
 
 // ── Rastros: las conversaciones que abrió otra sesión ─────────────────────────
 function cargarRastros() {
@@ -171,7 +166,7 @@ async function leer(ruta, id, carpeta, esSubagente) {
     if (vistos.has(p.id)) return void repetidosEntreArchivos++;
     vistos.add(p.id);
     const dia = diaLocal(new Date(p.ts));
-    if (!dentro(dia)) return;
+    if (!dentroMs(p.ts)) return;
     if (!PRECIOS[p.modelo]) sinPrecio++;
     const r = { ...costeDe(p.modelo, p, p.rapido), in: p.in, cw: p.cw, cr: p.cr, out: p.out };
     const ctx = p.in + p.cw + p.cr;
@@ -312,7 +307,7 @@ function imprimir(lista, r, rastros) {
   const t = r.total;
   const sal = [];
   const p = (...x) => sal.push(x.join(""));
-  p(`Cuota por terminal · ${DESDE} a ${HASTA} · ${lista.length} conversaciones con gasto · pesos = precio de API (aproximación)`);
+  p(`EL DETALLE DE LAS QUE SIGUEN EN DISCO · ${DESDE} a ${HASTA} · ${lista.length} conversaciones`);
   p(`Total ${usd(t.usd)}: leer caché ${pct(t.usdCr, t.usd)} · escribir caché ${pct(t.usdCw, t.usd)} · salida ${pct(t.usdOut, t.usd)} · entrada nueva ${pct(t.usdIn, t.usd)}`);
   p("");
   p("Por día:");
@@ -358,8 +353,48 @@ function imprimir(lista, r, rastros) {
   console.log(sal.join("\n"));
 }
 
+// ── Todo lo gastado, con la historia que guarda Adeorq ───────────────────────
+function imprimirHistoria(rastros) {
+  if (!existsSync(HISTORIA)) return console.log(`No hay historia de Adeorq en ${HISTORIA}: abajo sale solo lo que sigue en disco.\n`);
+  const horaUTC = (ms) => new Date(ms).toISOString().slice(0, 13);
+  const convs = conversacionesDe(JSON.parse(readFileSync(HISTORIA, "utf8")), horaUTC(INICIO_MS), horaUTC(FIN_MS));
+  const { total: t, porModelo, porDia, hilo, subagentes: subs } = repartoDe(convs, (hora) => diaLocal(new Date(`${hora}:00:00Z`)));
+  if (!t.usd) return console.log("La historia de Adeorq no tiene gasto de Claude en esas fechas.\n");
+  const madre = convs.find((c) => MADRE && c.id.startsWith(MADRE)) ?? convs[0];
+  const x = ahorros(convs, { madre: madre.id });
+  const hasta = new Date(Math.min(FIN_MS, Date.now()));
+  const p = (...l) => console.log(l.join(""));
+  p(`TODO LO GASTADO · del ${new Date(INICIO_MS).toLocaleString("es-ES")} al ${hasta.toLocaleString("es-ES")} · ${convs.length} conversaciones, ${t.msgs} respuestas · pesos = precio de API (aproximación)`);
+  p(`  releer caché ${pct(t.usdCr, t.usd)} · escribir caché ${pct(t.usdCw, t.usd)} · respuestas ${pct(t.usdOut, t.usd)} · entrada nueva ${pct(t.usdIn, t.usd)}`);
+  p(`  el hilo de las sesiones ${pct(hilo.usd, t.usd)} · sus subagentes ${pct(subs.usd, t.usd)}`);
+  p(`  ${Object.entries(porModelo).sort((a, b) => b[1].usd - a[1].usd).map(([k, b]) => `${k} ${pct(b.usd, t.usd)}`).join(" · ")}`);
+  p(`  por día: ${Object.keys(porDia).sort().map((d) => `${d.slice(5)} ${pct(porDia[d].usd, t.usd)}`).join(" · ")}`);
+  p(`\nLas ${TOP} que más gastaron:`);
+  for (const c of convs.slice(0, TOP)) p(`  ${pct(c.total.usd, t.usd).padStart(7)}  ${rastros.has(c.id) ? "delegada" : "propia  "} ${(c.titulo || c.id).slice(0, 60)}  [${c.carpeta}]`);
+  p(`\nLo que se habría ahorrado (la que orquesta: «${(madre.titulo || madre.id).slice(0, 40)}», ${pct(madre.total.usd, t.usd)}):`);
+  p(`  ${pct(x.mitadConSonnet, t.usd).padStart(7)}  la mitad de lo que hacen las terminales, con Sonnet`);
+  p(`  ${pct(x.subagentesConSonnet, t.usd).padStart(7)}  todos los subagentes con Sonnet`);
+  p(`  ${pct(x.menosBase, t.usd).padStart(7)}  que cada terminal nazca con 30.000 tokens menos`);
+  for (const [T, v] of Object.entries(x.compactar)) p(`  ${pct(v, t.usd).padStart(7)}  compactar al llegar a ${T / 1000}k, sin restar lo que cuesta compactar`);
+  p("");
+  return madre;
+}
+
+/** Qué despertó a la que orquesta, si su transcript sigue en disco. */
+async function imprimirDespertares(madre) {
+  const ruta = lista0.find((a) => !a.sub && a.id === madre?.id)?.ruta;
+  if (!ruta) return;
+  const { clases, frias } = await despertaresDe(ruta, INICIO_MS, FIN_MS);
+  const total = Object.values(clases).reduce((n, b) => n + b.usd, 0);
+  console.log(`\nQué despertó a «${(madre.titulo || madre.id).slice(0, 40)}» (su hilo):`);
+  for (const [k, b] of Object.entries(clases).sort((a, b) => b[1].usd - a[1].usd)) console.log(`  ${pct(b.usd, total).padStart(7)}  ${k} · ${b.entradas} veces, ${b.respuestas} respuestas`);
+  console.log(`  Volvió ${frias.veces} veces con la caché caducada: ${pct(frias.usd, total)} de su gasto, solo en volver a escribirla.`);
+}
+
 // ── Principal ────────────────────────────────────────────────────────────────
 const rastros = cargarRastros();
+const madre = imprimirHistoria(rastros);
+if (SOLO_HISTORIA) process.exit(0);
 const t0 = Date.now();
 const lista0 = archivos();
 for (const a of lista0) await leer(a.ruta, a.id, a.carpeta, a.sub);
@@ -375,6 +410,7 @@ for (const c of lista) {
 }
 const r = resumen(lista);
 imprimir(lista, r, rastros);
+await imprimirDespertares(madre);
 console.error(`(${lista0.length} archivos leídos en ${((Date.now() - t0) / 1000).toFixed(0)} s)`);
 
 if (SALIDA_JSON) {

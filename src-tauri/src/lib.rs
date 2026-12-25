@@ -13,6 +13,7 @@ mod cuota_historia;
 mod discord;
 mod editor;
 mod encargos;
+mod fondo_ligero;
 mod fondos_tarjeta;
 mod esquema;
 mod foreman;
@@ -20,6 +21,7 @@ mod goals;
 mod hilo;
 mod icons;
 mod mac;
+mod orden_pendiente;
 mod pulso;
 // Cuántas terminales con agente caben todavía en la RAM del equipo.
 mod cabida;
@@ -37,6 +39,12 @@ pub mod pedir_secreto;
 mod claves_caducan;
 // El escudo: la ventana que pide tu verificación y el vigilante (`docs/contexto/escudo.md`).
 pub mod escudo;
+
+/// `adeorq.exe --voz`: el proceso que lleva el modelo de voz (`voz/oido.rs`).
+#[cfg(windows)]
+pub fn voz_principal(carpeta: &str) -> i32 {
+    voz::principal(carpeta)
+}
 
 /// `adeorq preguntar`: una llamada al MCP de una sola vez (`mcp/preguntar.rs`).
 pub fn preguntar_principal(args: &[String]) -> i32 {
@@ -56,6 +64,8 @@ mod portapapeles;
 mod caja;
 // La valla del ratón, en Ajustes › Terminales (`valla.rs`).
 mod valla;
+// El modo dormir que se pone desde el móvil (`docs/contexto/movil.md`).
+pub mod dormir;
 mod pty;
 /// El proceso de terminales (`adeorq.exe --terminales`), ver `docs/contexto/terminales-fuera.md`.
 pub mod terminales;
@@ -565,6 +575,8 @@ pub fn run() {
             // El conserje en el móvil, solo si lo encendiste en Ajustes. Escucha
             // en 127.0.0.1 y llega al móvil por Tailscale: ver `movil.rs`.
             movil::cargar(app.handle());
+            // Si un modo dormir se cortó a medias, el brillo vuelve ahora (`dormir.rs`).
+            dormir::al_arrancar();
             // El reloj de los encargos programados («cada lunes a las 9»). En
             // la ventana de desarrollo no arranca: ver `programados::arrancar`.
             programados::arrancar(app.handle().clone());
@@ -652,6 +664,7 @@ pub fn run() {
             rastros::rastro_de_relevo,
             mcp::delegadas_guardadas,
             mcp::madres_de_delegadas,
+            mcp::entrega_avisada,
             compactaciones::session_compactions,
             decisiones::decisiones_listar,
             decisiones::decision_responder,
@@ -760,6 +773,7 @@ pub fn run() {
             memoria_casa::memoria_reglas_router,
             sessions::session_messages,
             sessions::session_activity,
+            orden_pendiente::orden_pendiente,
             tocados::session_files,
             skills::list_skills,
             skills::skill_text,
@@ -814,6 +828,8 @@ pub fn run() {
             manage::set_fondo,
             manage::get_fondo,
             manage::clear_fondo,
+            fondo_ligero::fondo_ligero,
+            fondo_ligero::fondo_ligero_hacer,
             mods::mods_leer,
             mods::mods_carpeta,
             mods::mods_escribir_guia,
@@ -875,7 +891,14 @@ pub fn run() {
             conserje::conserje_enjambre,
             conserje::conserje_miembros,
             conserje::conserje_dijo,
-            voz::voz_lista,
+            voz::voz_estado,
+            voz::voz_bajar,
+            voz::voz_bajar_parar,
+            voz::voz_borrar,
+            voz::micro_preparar,
+            voz::micro_empezar,
+            voz::micro_parar,
+            voz::micro_cancelar,
             voz::transcribir,
             foreman::write_mission,
             discord::discord_set,
@@ -955,6 +978,7 @@ pub fn run() {
             // abrir aparecían «todavía activos» sin panel al que pertenecer.
             if matches!(event, tauri::RunEvent::Exit) {
                 valla::al_salir();
+                dormir::al_salir();
                 pty::kill_all(app);
             }
         });

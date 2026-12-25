@@ -349,6 +349,12 @@ export default {
     'It knows {n} clients, among them Codex, Gemini CLI, Copilot, Cursor, opencode, Antigravity, ' +
     'Kiro and Grok, and it can install the ones you are missing. And since the terminals are ' +
     'real, you can run whatever you want inside them, your own scripts included.',
+  'faq.qApp': 'Why terminals and not the Claude or Codex desktop app?',
+  'faq.rApp':
+    'The agent is the same. The terminal runs the whole CLI, with ' +
+    'all its commands, and every brand fits at once; Adeorq adds what the terminal lacks, like ' +
+    'knowing who finished or seeing what it touched. The good and the bad of each, in ' +
+    '<a href="/en/desktop-app-or-terminal">desktop app or terminal</a>.',
   'faq.q3': 'Is it open source?',
   'faq.r3':
     'Yes. The code is published in full under the AGPL-3.0, a free software licence from the ' +
@@ -425,6 +431,8 @@ export default {
   'pie.variosClientes.href': '/en/claude-code-codex-gemini',
   'pie.comparativa': 'Against Warp and others',
   'pie.comparativa.href': '/en/comparison',
+  'pie.appOTerminal': 'Desktop app or terminal',
+  'pie.appOTerminal.href': '/en/desktop-app-or-terminal',
   'pie.preguntas': 'Questions',
   'pie.guia': 'The guide',
   'pie.privacidad': 'Privacy',

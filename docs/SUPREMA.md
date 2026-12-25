@@ -112,9 +112,15 @@ puede tocarlo:
 Al llegar al tope, `open_pane` no falla en silencio: devuelve el motivo, para que
 la suprema lo cuente en su respuesta en vez de quedarse esperando.
 
-Y un tercero, de dinero: **un Claude que abre un agente nace en Opus** si no pide otro
-(`model`: haiku, sonnet u opus), sea cual sea el modelo de fábrica de la persona, y **Fable
-se rechaza** (`modelo_para_agente` en `mcp.rs`, con su prueba). Munir, 2026-10-18: las
+Y un tercero, de dinero: **el modelo de un Claude que abre un agente lo decide su encargo**
+(`lib/encargo.ts`, desde el 23-dic-2026; antes era siempre Opus). Ejecutar algo ya decidido,
+Sonnet; pensar, diseñar o revisar, Opus; y si no se sabe, Opus. Si el encargo solo dice «está
+en tal archivo», Rust lee ese archivo para decidir (`mcp/encargo_leido.rs`), y de un `BUZON.md`
+solo su entrada. La respuesta dice cuál y por qué palabras. Si quien la abre da `model` (haiku,
+sonnet u opus), se respeta. Mandan también las notas «router:» y el cerebro por defecto de
+Ajustes, y no cuenta el modelo de fábrica de la persona. Banco: `scripts/encargo-check.ts`; uno
+mal clasificado que se vea en uso se añade ahí. **Fable se rechaza** (`modelo_para_agente` en
+`mcp.rs`, con su prueba). Munir, 2026-10-18: las
 sesiones que le abría una suprema salían en Fable porque ese era su modelo de fábrica
 (un `/model` en otra sesión lo cambia para todas), y «no abras Fable, gasta mucho; como
 mucho Opus». Fable lo abre una persona, no un agente.
@@ -255,7 +261,26 @@ sin su clic no (D8). Las rayas son las de la D7 (300k aviso, 400k compacta, 600k
     pregunta (un permiso, el «Type something», un «no» en prosa) pasa sin `confirm`
     (`tope_contexto::retiene`). El paso R4 del laboratorio, rojo antes y verde después.
 
-## Una terminal quieta casi una hora se compacta antes de que caduque su caché (2026-11-23)
+## Una terminal quieta casi una hora: avisar antes de que caduque su caché (2026-12-23)
+
+**De fábrica ya no se compacta sola: se avisa.** Munir quiere su `/fin` antes de compactar, siempre. A
+los 50 minutos de su última llamada (`AVISO_QUIETA_MS`), con 100.000 tokens o más, `alQuieto` lo dice
+en la franja del panel y en la campana, sin sonar y una vez por parada: «Escríbele o compáctala antes
+de las 14:05: después, volver paga otra vez 283k tokens». El botón Compactar de la franja
+es el de siempre, con su `/fin`. Se quita al caducar, con un Intro o con su ×. También avisa de la que
+acabó preguntando (es a la que se vuelve seguro); no de una delegada, que la lleva quien la abrió, ni
+de una con algo de fondo, que se despierta sola. En la campana (`conCaducidad`, `lib/campana.ts`) se
+apoya en el «terminó» que ya hubiera, y al caducar lo deja como estaba.
+
+El ajuste (Ajustes › Terminales, «Una terminal parada casi una hora») tiene tres: avisar, compactarla
+sola sin `/fin`, o nada. Quien tenía la casilla de antes puesta a mano sigue en «sola». Medido del 16
+al 23-dic: 20 vueltas en frío, unos 39 $ de 2.234 con precios de API, 13 de la que orquestaba. Banco:
+`contexto-check` («O avisar») y `campana-check`; y con un Claude Code de verdad en una Adeorq aislada,
+`scripts/laboratorio/quieta-de-verdad.mjs --aviso` (tres minutos: el turno se apunta 50 antes).
+
+Lo que sigue es cómo funciona «sola», que fue lo de fábrica del 23-nov al 23-dic-2026.
+
+### Compactarla sola (2026-11-23)
 
 Munir, al ver que los arranques en frío eran el 11,7 % de su semana: *«lo de las sesiones que
 estén inactivas por una hora o así, compactarlas»*. La caché del hilo de Claude Code dura una hora
@@ -306,8 +331,8 @@ los 55 minutos, el resumen relee la caché todavía viva y al volver se escriben
   `/compact` comparte el prefijo del hilo y lo lee de caché. Y en sus transcripts de 14 días
   (`node scripts/quietas-que-vuelven.mjs 14`), de las quietas 55 minutos con 100-200k
   volvió a hablarles el 84 % (36 de 43), con 200-450k el 94-100 %; a 100k compensa desde un 45 %.
-- **El ajuste**: Ajustes › Terminales, «Compactar sola una terminal que lleve 55 minutos quieta»,
-  encendido de fábrica (`leerQuietas`, `adeorq-compactar-quietas`).
+- **El ajuste**: Ajustes › Terminales, «Una terminal parada casi una hora» en «Compactarla sola, sin
+  /fin» (`leerQuietas`, `adeorq-compactar-quietas`).
 - **Medido:** `pnpm bancos contexto` (los casos de «Compactar una quieta»: sin la ventana de 55-59
   minutos o sin mirar el `/goal`, 4 en rojo), `cargo test --lib el_contexto_dice_cuando_empezo` y
   el paso Q de `node scripts/laboratorio/tope-de-contexto-de-verdad.mjs` (Claude de mentira con la
@@ -482,14 +507,12 @@ Era el paso 5 de abajo y el único punto en que los rivales iban por delante
   Codex y Gemini desde el 2026-11-16). Con el turno en disco (el transcript de Claude, el rollout
   de Codex), además en «lista»; Gemini no lo deja, y ahí manda la pantalla sola, vista igual en
   dos miradas seguidas. Hace falta esa prueba positiva: a una madre Kimi, Qwen u otra cuya caja
-  no se sabe leer, a una consola o a una terminal sacada a su ventana no se le teclea nada (la
+  no se sabe leer o a una consola no se le teclea nada (la
   hija oye «sin_caja» y queda en `get_active_panes`). La revisión aparte del 2026-11-15 lo cazó:
   con «si no se ve una consola», la línea iba detrás de un borrador de Munir o se ejecutaba en
   un `cmd.exe` con el `&` del resumen. Tope de 20 por hora y madre; pasado, solo la campana. Tras
-  teclear, espera a verla trabajar (o 45 s), y si su caja sigue con la línea escrita (Codex toma
-  por salto de línea el Intro que llega en los 120 ms tras un pegado; desde el 2026-11-16
-  `antes_del_intro` espera más, según lo largo, pero con el equipo cargado puede no bastar),
-  pulsa Intro otra vez, hasta tres. Quién es hija de quién lo rehace la ventana desde
+  teclear, espera a verla trabajar (o 45 s). Que la línea no se quede en su caja es cosa de
+  `lib/avisoEnCaja.ts` (abajo). Quién es hija de quién lo rehace la ventana desde
   Rust cada 30 s (`madres_de_delegadas`, con la madre por su conversación): tras reiniciar, un
   Reanimar o un relevo por cuota no se pierde, y un relevo no se cuenta como «se cerró».
   Interruptor en Ajustes › Terminales, encendido de fábrica (`adeorq-vuelta-arriba`).
@@ -501,6 +524,25 @@ Era el paso 5 de abajo y el único punto en que los rivales iban por delante
   «Entregó: hecho»; cerrada por otro, «se cerró» una vez y nada más), repetido tras los arreglos
   de la revisión. NO PROBADO: el modelo de verdad decidiendo cuándo entregar, y la resincronía
   tras reiniciar.
+- **Un aviso de Adeorq no se queda en la caja (2026-12-23, `lib/avisoEnCaja.ts`).** Lo de las hijas,
+  la hora de Salud y lo del escudo se teclean por `teclearAviso`, que responde de ellos: o entran o
+  se borran. Dos motivos de que se queden: Codex toma por salto de línea el Intro que llega en los
+  120 ms tras un pegado (se pulsa otra vez, hasta tres), y un gancho `UserPromptSubmit` que lo
+  rechaza, que en Claude Code devuelve el texto a la caja (un Intro más y se borra). Eso segundo le
+  impidió a Munir escribir desde el móvil: lo suyo se pegaba detrás y el gancho rechazaba las dos
+  cosas, con el móvil contestando que sí. Por eso `sendPty` y `teclearOrden` quitan antes el aviso
+  que haya solo en la caja, venga de donde venga el texto. **Trampas medidas** con Claude Code
+  2.1.357: un Ctrl+U borra UNA fila de las que se ven, no la caja (con el cursor al principio, la de
+  arriba), y por eso `vaciar` va a ráfagas de Ctrl+U y Ctrl+K mirando entre una y otra; con más de
+  ocho filas enseña ocho y su raya dice «─── ↑ 3 more ───»; y a partir de 800 caracteres enseña
+  «[Pasted text #1]», que solo se toma por nuestro si nadie ha escrito en esa terminal desde que se
+  tecleó. Codex y Gemini dicen cuántas letras tiene el suyo (Codex, sin contar las «»). **Lo de la
+  persona no se borra:** hace falta que lo escrito sea un trozo seguido de un aviso y nada más, y si
+  entre ráfaga y ráfaga sale otra cosa, se para. Con ella tecleando ahí, espera cuatro segundos. Se
+  mide con `pnpm bancos aviso-en-caja vuelta-arriba caja-de-entrada`, contra una caja que hace con
+  cada tecla lo que la de Claude Code (`scripts/caja-de-mentira.ts`): el banco de antes apuntaba que
+  salía un Ctrl+U y estaba en verde con el aviso todavía escrito. Y de verdad, con
+  `node scripts/laboratorio/aviso-rechazado-de-verdad.mjs` (y `--otros`: Codex, Gemini y el plegado).
 - **Madres Codex y Gemini (2026-11-16):** sus cajas se midieron en una Adeorq aislada con Codex
   0.165.0 y Gemini 0.52.0 de verdad (parados, con borrador, trabajando, cortados con Esc y, Gemini,
   preguntando permiso, que esconde la caja). `pnpm bancos caja-de-entrada` lleva esas filas, y
@@ -528,8 +570,8 @@ Era el paso 5 de abajo y el único punto en que los rivales iban por delante
   no es señal. **Codex 0.165**: la fila `  N background terminal(s) running · /ps…` encima de su caja,
   leída en su código y su binario, NO PROBADO en una pantalla de verdad; un mensaje que cite esa fila
   entera justo encima de la caja se lee igual. Gemini y los demás no dejan su turno en disco, nunca
-  llegan a «lista» y no se cuentan como paradas. Una terminal sacada a su ventana no tiene xterm que
-  leer (`xtermDe` da `null`): se avisa como si no tuviera fondo.
+  llegan a «lista» y no se cuentan como paradas. Una terminal sacada a su ventana manda la foto de su
+  pantalla (`lib/sueltas.ts`), y se lee como las demás.
 - **Compactarse tampoco es parar (2026-11-18).** Una compactación no escribe en el transcript, así que
   la hija seguía en «lista» y a su madre le llegaba «paró sin entregar» mientras se compactaba para
   seguir. Ahora cuenta como trabajo su fila de estado, «✽ Compacting conversation…»
@@ -538,8 +580,9 @@ Era el paso 5 de abajo y el único punto en que los rivales iban por delante
   minutos se avisa como cualquier trabajo de fondo.
 - **El trabajo de fondo que no acaba tiene tope (2026-11-18).** Un `pnpm dev` encendido también es
   `1 shell`, y `open_pane` promete que la madre se entera si la hija para sin entregar. A los 20 min
-  (`TOPE_FONDO_MS`) se le cuenta una sola vez: «sigue con trabajo de fondo desde hace 20 min; no ha
-  entregado», sin ofrecer `close_pane`; los minutos se cuentan al teclear, porque la madre puede
+  (`TOPE_FONDO_MS`) se apunta una sola vez: «espera a algo suyo que sigue en marcha (1 shell) desde
+  hace 20 min; aún no ha entregado», sin ofrecer `close_pane` (y desde el 23-dic-2026 eso solo no la
+  despierta hasta los 90, ver abajo); los minutos se cuentan al teclear, porque la madre puede
   tardar horas en poder recibirla. El contador vuelve a cero cuando la hija se pone a trabajar o
   cuando de verdad para; una mirada suelta sin fondo no lo reinicia. Como un monitor puede despertarla
   cada poco y esos turnos breves reinician ese contador, hay otra cuenta desde su última entrega: a
@@ -549,12 +592,62 @@ Era el paso 5 de abajo y el único punto en que los rivales iban por delante
   (`rearmarFondoRetirado`). Límites aceptados: un segundo fondo lanzado en un turno breve, tras el
   aviso del primero, no da otro aviso, porque la madre ya sabe que esa hija sigue sin entregar; y un
   trabajo largo de verdad, de más de 20 min, seguido de más de 20 min de fondo avisa una vez por ciclo.
+- **A la madre se la despierta para algo (2026-12-23).** Cada aviso le hace releer su conversación
+  entera. Del 16 al 23-dic se le teclearon 130 a la que orquestaba la casa, el 13 % de su gasto: 30
+  decían solo que una hija seguía con lo suyo, y 129 traían una sola terminal. `porQueSeJunta` decide
+  qué la despierta: una entrega, una pregunta, o algo que ha ido mal (bloqueada, falla, necesita a
+  Munir, paró o se cerró sin entregar, lleva 90 min de fondo, `FONDO_DESPIERTA_MS`), al momento y con
+  todo lo que hubiera esperando. Un «hecho» espera cinco minutos (`JUNTAR_MS`) solo si queda otra hija
+  suya trabajando. Lo que no es noticia (el fondo de menos de 90 min, cerrarse después de entregar) va
+  con el siguiente que lo sea. `get_active_panes` dice que espera a propósito, y al rastro no va. Sobre
+  esos 130: quitar los 30 es lo que ahorra; juntar los demás a cinco minutos quita 9 de 100, y a diez,
+  16 (`scripts/cuota-por-terminal.mjs` cuenta qué despertó cada turno).
+- **Lo que una hija no puede contar (2026-12-23).** `revisar` mira además cuatro cosas:
+  - **Cortada** (`CORTADA_MS`, dos minutos): su transcript dice «a_medias» o «tuya» y ella está quieta
+    en su caja vacía. Es lo que deja un reinicio de Adeorq, un Esc o un fallo de la API; «tuya» porque
+    Claude Code apunta «[Request interrupted by user]» como mensaje de la persona. El 11-dic seis
+    quedaron así y nadie avisó. No se les escribe solas: su madre decide si siguen.
+  - **En un gancho de su CLI** (`GANCHO_MS`, cinco minutos): `ganchoEnPantalla` lee la fila de estado
+    («Running PreToolUse hook» en Codex) y el aviso dice cuál. Un Codex perdió así un encargo entero.
+  - **La orden por la que pide permiso**, entera, con su motivo: `orden_pendiente.rs` la lee del
+    transcript (la última herramienta sin resultado), porque la pantalla corta las largas por arriba.
+  - **La que acabó y sigue abierta** (`TIRADA_MS`, veinte minutos): no despierta a nadie. Sale en
+    `get_active_panes` («SIN HACER NADA desde hace 40 min») y al final del siguiente aviso.
+  - Medido con `pnpm bancos vuelta-arriba`, `cargo test --lib orden_pendiente` y dos Claude Code de
+    verdad: `entregar-de-verdad.mjs` con `--cortada`, `--reinicio` y `--permiso`. El de permiso cazó
+    que a una hija recién nacida no se le pedía la orden (la ventana tarda veinte segundos en saber su
+    conversación): ahora la dice su comando. La fila del gancho de Codex sale de lo que se apuntó el
+    9-dic. **NO PROBADO:** con un Codex parado de verdad en uno.
 - **El pie de la línea (2026-11-18)** manda a `read_pane_screen` (el transcript de un Claude Code a
   pantalla completa son bytes de repintado), con singular y plural, y solo ofrece `close_pane` a la
   que entregó «hecho» y no está ahora con algo (`sigueConAlgo` en `vueltaArribaVivo.ts`: trabajando o
   con trabajo de fondo): «Mírala con read_pane_screen antes de cerrarla: puede no haber acabado.» Si
   todas las de la cola ya se cerraron, no lleva pie. El cable se mide en `pnpm bancos vuelta-arriba`
   (`scripts/vuelta-arriba-vivo-check.ts`, con el módulo de verdad y xterm y Tauri de mentira).
+
+- **Una entrega llega siempre, o dice por qué no (2026-12-23).** Cinco entregas no llegaron en una
+  noche y el trabajo estuvo hora y media parado. No eran las pantallas en negro: la madre había
+  acabado su turno preguntando («¿publico…?»), que es el estado `ofrece`, y solo se tecleaba en
+  `lista`. Lo que vale ahora:
+  - `porQueNoTeclea` dice en una frase qué la frena; con `ofrece` se le teclea. Con `a_medias`,
+    `tuya` o sin estado, tras dos minutos con la pantalla quieta. La salud (`saludAgentes.ts`) sí
+    deja en paz a la que acabó preguntando: esa espera a la persona.
+  - Lo que no se puede teclear se queda en la cola y se reintenta. `get_active_panes` dice cuántos
+    avisos tiene esperando cada terminal y por qué, y a los cinco minutos queda en el rastro.
+  - Rust guarda la entrega como `por_avisar` en `delegadas.json` hasta que la ventana confirma
+    (`entrega_avisada`): una página parada (566 s el 17-dic) o un reinicio ya no la pierden.
+  - Una terminal en su propia ventana publica foto y estado (`lib/sueltas.ts`): recibe sus avisos,
+    y `compactarme` le pasa el encargo a esa ventana (antes, «No tengo pintada la terminal 1»).
+  - Si un gancho devuelve la línea a la caja, se pulsa Intro hasta tres veces y, si sigue siendo
+    exactamente la nuestra, se borra. Con algo de la persona detrás no se toca.
+  - «Paró sin entregar» no sale de la que ya entregó «hecho» y se mueve porque la despierta algo
+    suyo; una pregunta cuenta a los dos segundos; una entrega de antes dice que la hija ya ha seguido;
+    y el trabajo de fondo dice qué es («1 monitor», «2 shells», «1 subagente»).
+  - Un subagente fuera se lee en la lista de debajo de la caja («◯ general-purpose … 9m 9s»). Con
+    otras órdenes acabando antes, sus mensajes quedan debajo del «Waiting for» y parecía de vuelta.
+  - **Medido:** `entregar-de-verdad.mjs --pregunta` con la interfaz de antes, 2 MAL; con la de
+    ahora, todo bien, también con `--minimizada`, con `--suelta` y con `LAB_TERMINALES_APARTE=1`.
+    Se lanza sin que se vea nada con `scripts/laboratorio/en-oculto.ps1` (un escritorio aparte).
 
 ## La hija de una terminal en copia aparte nace en esa copia, y la dueña no se cierra con trabajo dentro (2026-11-15)
 
@@ -609,7 +702,8 @@ la X no escribía su rastro (lo escribe solo si el panel tiene `abiertaPor`).
   solo y con qué código (`al_salir`, desde el fin del PTY; al cerrar la app no cuenta,
   `se_cierra_la_app`), y si no volvió al reiniciar, que nadie la cerró y cómo se retoma. Un
   «Pane N not found» de una que fue delegada en este arranque lleva lo mismo detrás
-  (`por_que_no_esta`).
+  (`por_que_no_esta`). Y si ese número es de antes de reiniciar, desde el 2026-12-23 dice cuál era y
+  en qué panel está ahora (`de_otro_arranque`), o que se busque por su nombre.
 - **El encargo dentro del comando ya no engaña** (`3440646`): `rastros::sin_encargo` lo quita antes
   de buscar la conversación o si es Claude Code (`sesion_del_comando`, `es_claude`), igual que
   `sinEncargo` en la ventana. Un `--resume` escrito en el encargo ganaba al `--session-id` de
@@ -708,7 +802,10 @@ semanal mezclados.
   viva suma 10 puntos (`PESO_TERMINAL`) hasta una lectura de más de 10 minutos después de abrirla
   (`cuantasPesan`): con la misma foto, tres aperturas caían en la misma. Se apunta al elegir, antes
   de que nazca, para que dos a la vez se vean, y `get_usage` la cuenta igual que `open_pane`. Fuera
-  la parada por su tope de 5 horas y la que va por el 92 % o más,
+  la parada por su tope de 5 horas y la que va por el 92 % o más (`topeDe`: 99 % a menos de seis
+  horas de renovarse, y 97 % a menos de un día si se abre con Sonnet o Haiku, desde el 2026-12-23: el
+  15-dic la principal se quedó con un 7 % sin gastar mientras las terminales iban a otro CLI; en Opus
+  ese resto se guarda para la sesión de la persona, y `get_usage` dice cuánto se pierde y cuándo),
   salvo que no quede otra, y entonces se dice. Con un modelo pedido, fuera la de un plan que no lo
   da (`techoDelPlan`), salvo que no quede otra; y si no queda otra, `open_pane` la abre con el techo
   de su plan y lo dice (`modeloParaSuPlan`). El Lienzo guarda la carpeta de la cuenta de cada
@@ -727,6 +824,13 @@ semanal mezclados.
   cuenta y no como `undefined`, que en `entornoDePane` significaría la predeterminada. La confianza
   en la carpeta se escribe en el `.claude.json` de ESA cuenta. Se ve en la Cabina por las tres
   letras de la cuenta en la cabecera, como cualquier terminal de otra cuenta.
+- **`get_usage` dice a qué hora se acaba (2026-12-23)**: «al ritmo de las últimas 24 h (20 %) se
+  acaba en 2 días, el jueves a las 13:00, 12 h antes de renovarse», o con cuánto llega si no se acaba
+  (`lib/ritmoCuota.ts`, de las lecturas de `cuota-historia.jsonl`; suma las subidas, así que cruzar una
+  renovación no resta; con menos de seis horas de lecturas no dice nada). Y **recién renovada se vuelve
+  a leer** (`leidaAntesDeRenovarse`, `lib/cuota.ts`): a las 8:07 del 23-dic daba el 98 % de la semana
+  vieja porque la lectura tenía nueve minutos. Vale para todo el que pregunta la cuota, también para el
+  tope de 5 horas. Banco: `ritmoCuota-check`.
 - **`get_usage`** lista la principal de cada CLI (`conLasPrincipales` en `lib/mundo.ts`), cada una
   con su % de semana, cuándo se renueva en palabras («en 2 días, el miércoles a las 8:00») y, aparte,
   si el tope de 5 horas la tiene parada; y al final, a qué cuenta va la siguiente terminal de cada

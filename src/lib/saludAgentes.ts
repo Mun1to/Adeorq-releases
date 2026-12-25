@@ -62,20 +62,10 @@ export interface DepsSaludAgentes {
   paneles: () => number[];
   /** Cómo está ahora; `null` si todavía no se sabe (su CLI, su estado). */
   terminal: (id: number) => TerminalSalud | null;
+  /** Que no se quede en su caja sin enviar es cosa de `teclearAviso` (`avisoEnCaja.ts`). */
   teclear: (id: number, linea: string) => void;
-  /** Su caja tiene escrita, sin enviar, exactamente esa línea (`tieneEscrito`
-      del lector de su CLI). Medido el 2026-11-25 con un Codex y un Gemini de
-      verdad: con una línea de 500 caracteres el Intro caía dentro del pegado y
-      la línea se quedaba escrita, como en la vuelta hacia arriba. */
-  atascada: (id: number, linea: string) => boolean;
-  /** Un Intro solo, para mandarla. */
-  intro: (id: number) => void;
   t: () => Translate;
 }
-
-/** Los Intros de más para una línea que se quedó escrita, como `MAX_REINTENTOS`
-    de la vuelta hacia arriba. */
-export const MAX_INTROS = 3;
 
 export function crearSaludAgentes(d: DepsSaludAgentes) {
   /** El cierre original de la noche que se está avisando. */
@@ -85,19 +75,8 @@ export function crearSaludAgentes(d: DepsSaludAgentes) {
   /** Las que la mirada anterior vio paradas en su caja vacía. */
   let quietas = new Set<number>();
 
-  /** Lo recién tecleado a cada una y los Intros de más que lleva. Se suelta en
-      cuanto la línea deja de estar en su caja: si luego la recuperas con ↑, no
-      se vuelve a mandar. */
-  const enviando = new Map<number, { linea: string; n: number }>();
-
   /** Una mirada: devuelve a quién le tecleó. */
   const mirar = (): number[] => {
-    for (const [id, x] of [...enviando]) {
-      if (x.n < MAX_INTROS && d.atascada(id, x.linea)) {
-        x.n++;
-        d.intro(id);
-      } else enviando.delete(id);
-    }
     const ahora = d.ahora();
     const f = faseDeSalud(ahora, d.salud(), d.pospuesto());
     if (f.fase === "libre") {
@@ -115,11 +94,11 @@ export function crearSaludAgentes(d: DepsSaludAgentes) {
       const x = d.terminal(id);
       if (!x) continue;
       if (x.enSuCaja && !x.trabajando) vistas.add(id);
-      if (!puedeTeclear({ ...x, quietaAntes: quietas.has(id) })) continue;
+      // La que acabó preguntándote en prosa te espera a ti: una entrega sí le sirve, esto no.
+      if (x.estado?.state === "ofrece" || !puedeTeclear({ ...x, quietaAntes: quietas.has(id) })) continue;
       avisadas.add(id);
       tecleadas.push(id);
       const linea = lineaDeCierre(d.t(), f.cierre, f.fase === "cerrado");
-      enviando.set(id, { linea, n: 0 });
       d.teclear(id, linea);
     }
     quietas = vistas;

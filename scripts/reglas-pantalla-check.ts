@@ -38,6 +38,18 @@ es("el permiso de Claude: sus tres opciones", p?.options.map((o) => `${o.n}:${o.
 es("y dice qué regla saltó", p?.regla, "Do you want to proceed?");
 es("sin Enter: basta el número", p?.enter, false);
 
+// Copilot, como la pintó el 15-dic-2026 la terminal que estuvo 47 minutos parada.
+const copilot = ["─".repeat(40), " Copilot needs information.", " ¿Qué importe pongo en la ronda?", "", " ❯ 150.000 €", "   300.000 €", "   Otro", "", " ↑/↓ select · enter accept · esc cancel", "─".repeat(40)];
+es("la pregunta de Copilot cuenta aunque no numere sus opciones", [parseAsk(copilot.join("\n"))?.regla, parseAsk(copilot.join("\n"))?.options], [" needs information.", []]);
+es("y su estado es «pregunta»", estadoDelPanel({ exited: false, ask: parseAsk(copilot.join("\n")), needsLogin: false, transcript: undefined }).state, "pregunta");
+es("un mensaje que la cita, sin su pie, no es una pregunta", parseAsk("● Se quedó en «Copilot needs information.» un rato\n\n❯"), null);
+es("su permiso de carpetas, con sus opciones", parseAsk(["Allow path access", "Do you want to allow this?", "❯ 1. Yes", "  2. No (Esc)"].join("\n"))?.options.length, 2);
+
+// 12-dic-2026: un mensaje que cita un permiso, con la caja vacía debajo, no es un menú.
+const citado = ["● Salió «Do you want to proceed?» con", "  1. Yes", "  2. No", "", "─".repeat(40), "❯", "─".repeat(40), "  ⏵⏵ auto mode on"];
+es("un menú citado con la caja vacía debajo no es una pregunta", parseAsk(citado.join("\n")), null);
+es("con algo escrito en la caja, el diálogo sí sigue abierto", parseAsk(citado.map((l) => (l === "❯" ? "❯ 111" : l)).join("\n"))?.options.length, 2);
+
 const generico = ["Select model", "Enter to confirm · Esc to exit", "❯ 1. Opus 4.7", "  2. Sonnet 5"].join("\n");
 const g = parseAsk(generico);
 es("un menú con «Enter to confirm» encima de sus opciones pide número y Enter", [g?.enter, g?.regla, g?.options.length], [true, "Enter to confirm", 2]);

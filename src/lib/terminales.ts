@@ -8,9 +8,27 @@
 // atravesar un árbol de componentes para llegar a una terminal.
 
 import type { Terminal } from "@xterm/xterm";
-import { sinSugerencia } from "./cajaClaude";
+import { sinSugerencia, type FilaXterm } from "./cajaClaude";
 
 const vivas = new Map<number, Terminal>();
+/** Lo que se ve en las terminales sacadas a su propia ventana, contado por ella
+ *  (`lib/sueltas.ts`): su xterm vive en el otro WebView. */
+const fotos = new Map<number, string[]>();
+
+export function ponerFoto(id: number, filas: string[] | null): void {
+  if (filas) fotos.set(id, filas);
+  else fotos.delete(id);
+}
+
+/** Lo justo de una xterm para leer su pantalla con `enPantalla`. */
+export interface PantallaLegible {
+  rows: number;
+  buffer: { active: { baseY: number; getLine(y: number): FilaXterm | undefined } };
+}
+const comoXterm = (filas: string[]): PantallaLegible => ({
+  rows: filas.length,
+  buffer: { active: { baseY: 0, getLine: (y) => (y in filas ? { translateToString: () => filas[y] } : undefined) } },
+});
 
 /** La caja de Claude Code con mensajes en cola: el mismo letrero que busca
  *  `LETRERO_DE_COLA` en `src-tauri/src/mcp.rs`. */
@@ -28,8 +46,9 @@ export function olvidarTerminal(id: number, term?: Terminal): void {
 
 /** La xterm viva de un panel, para mirar su pantalla con las llaves de
  *  `contexto.ts` (`enPantalla`), que necesitan las celdas y no solo el texto. */
-export function xtermDe(id: number): Terminal | null {
-  return vivas.get(id) ?? null;
+export function xtermDe(id: number): PantallaLegible | null {
+  const foto = fotos.get(id);
+  return vivas.get(id) ?? (foto ? comoXterm(foto) : null);
 }
 
 /** Las filas de la pantalla tal como se ven, de arriba abajo, sin el espacio
@@ -43,7 +62,7 @@ export function xtermDe(id: number): Terminal | null {
  *  diga que el texto quedó en su cola y no se mande otra vez. */
 export function pantallaDe(id: number): string[] | null {
   const term = vivas.get(id);
-  if (!term) return null;
+  if (!term) return fotos.get(id)?.slice() ?? null;
   const buf = term.buffer.active;
   const filas: string[] = [];
   for (let y = 0; y < term.rows; y++) {

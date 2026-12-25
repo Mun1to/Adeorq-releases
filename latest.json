@@ -1,11 +1,11 @@
 {
-  "version": "0.9.283",
-  "notes": "The shield asks for the Windows PIN far less, changes to your guides that come from something read outside wait in one list and are approved together, and two windows wait in line",
-  "pub_date": "2026-12-20T03:02:48Z",
+  "version": "0.9.285",
+  "notes": "Talk instead of typing on the PC and the phone, video backgrounds stop stuttering, and terminals opened by an agent cost less quota",
+  "pub_date": "2026-12-24T21:21:08Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNL3hrSFhGQTVkV004SmRVa2pwUXR0VzJwdDY0akdrdDdqUkZ4SUNtVUhYZjRFYjNabUVxWTFJSWszdWdzLzFwK3I1bU95VTYreUhYdHVTeFMxZFVtMXdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NzM1NzE0CWZpbGU6QWRlb3JxXzAuOS4yODNfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODMKUEVGLytSdm1OanQ4ZEdvcFRjVDkzUWhWRVRNWXZvcTZZbFdqSVEyVTNPYVJDM2ZMamRoS0c1NzFiK1RLUm1idmlaSExaK3FiMW9HejUybXQzNFBTREE9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.283/Adeorq_0.9.283_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzl5Q3cyVDhUL1dHcFRtOXB2RzRUUGYxcE9tVzVQQ3BWV2VQZmt1S3pEdldOQXJ2MFhQdGR4ZXVzSVVkZXFhSENmRlJvR0cyaFpERllPclJ1cnNxWXc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTQ3MjYxCWZpbGU6QWRlb3JxXzAuOS4yODVfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODUKTEg0alR0WmxKSjR3M2xXdlkwNmFvSHNpdmJYNkwzVmdlRmp6RGp3T1JwZnpCMVV1dHYydlRhUWZPZTBOQ1VvWTZGMWtXOFZKc3h5UnlnZS82NXkzQmc9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.285/Adeorq_0.9.285_x64-setup.exe"
     }
   }
 }

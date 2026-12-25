@@ -48,6 +48,12 @@ import {
   turnoAcabado,
   SEGUIR_HASTA_MS,
   VIGILA_COMPACTAR_MS,
+  AVISO_QUIETA_MS,
+  guardarQuietas,
+  QUIETA_HASTA_MS,
+  textoCaduca,
+  type Caduca,
+  type ModoQuietas,
   type ModoSolo,
 } from "../src/lib/contexto";
 import { apuntarFin, ASIENTO_FIN_MS, crearFinDeTurno, engancharFinDeTurno, FIN_RECIENTE_MS, finReciente, MIRAR_CADA_MS } from "../src/lib/finDeTurno";
@@ -89,7 +95,7 @@ function panel(o: Partial<{
   caja: boolean;
   sinCuota: boolean;
   goal: boolean;
-  quietas: boolean;
+  quietas: ModoQuietas;
   cacheHora: boolean;
   deFondo: boolean;
 }> = {}) {
@@ -119,8 +125,8 @@ function panel(o: Partial<{
     llamada: 0,
     /** Un `/goal` sin cumplir al acabar el turno. */
     goal: false,
-    /** El ajuste de compactar las quietas. */
-    quietas: true,
+    /** El ajuste de las quietas. Aquí «sola», que es la que teclea. */
+    quietas: "sola" as ModoQuietas,
     /** El hilo escribe su caché para una hora. */
     cacheHora: true,
     /** Trabajo de fondo en su pie. */
@@ -142,6 +148,7 @@ function panel(o: Partial<{
   const nuevas: Array<string | null> = [];
   const archivadas: number[] = [];
   const sugerencias: Array<number | null> = [];
+  const caducas: Array<Caduca | null> = [];
   const tr = crearTraspaso({
     t: (x) => x,
     mandar: async (x) => {
@@ -176,6 +183,7 @@ function panel(o: Partial<{
     },
     abrirNueva: (encargo) => nuevas.push(encargo),
     alSugerir: (p) => sugerencias.push(p),
+    alCaducar: (c) => caducas.push(c),
     cortar: async () => {
       mandado.push("<Esc>");
     },
@@ -194,7 +202,7 @@ function panel(o: Partial<{
     vueltas.shift()?.();
     await asentar();
   };
-  return { s, tr, mandado, nuevas, archivadas, sugerencias, asentar, vuelta };
+  return { s, tr, mandado, nuevas, archivadas, sugerencias, caducas, asentar, vuelta };
 }
 
 /** Lo que contesta un /fin de verdad, recortado: sus dos bloques del final. */
@@ -1243,7 +1251,7 @@ async function main() {
   // compactarlas». Entre los 55 y los 59 minutos desde que EMPEZÓ su última
   // llamada, con 100k o más, solo `/compact` y nada detrás.
   {
-    es("de fábrica, compactar las quietas está encendido", leerQuietas(), true);
+    es("de fábrica, una quieta avisa y no se compacta sola", leerQuietas(), "avisar");
     const min = 60_000;
     /** Una terminal de 300k con su última llamada hace `m` minutos. */
     const quieta = (m: number, o: Parameters<typeof panel>[0] = {}) => {
@@ -1346,7 +1354,7 @@ async function main() {
     await nada("parada por cuota, no: el /compact fallaría", quieta(56, { sinCuota: true }));
     await nada("con un /goal sin cumplir, no", quieta(56, { goal: true }));
     await nada("en Codex o Gemini, no", quieta(56, { claude: false }));
-    await nada("con el ajuste apagado, no", quieta(56, { quietas: false }));
+    await nada("con el ajuste apagado, no", quieta(56, { quietas: "no" }));
     await nada("sin transcript, no", quieta(56, { sinDato: true }));
     {
       const p = quieta(56);
@@ -1377,6 +1385,65 @@ async function main() {
       await p.tr.alPasarse();
       ok("ni el corte de una delegada pasada de 600k", p.mandado.includes("<Esc>"), JSON.stringify(p.mandado));
     }
+  }
+
+  // ── O avisar, que es lo de fábrica (2026-12-23) ──────────────────────────
+  // Munir quiere su `/fin` antes de compactar: a los 50 minutos se dice, y no se teclea nada.
+  {
+    const min = 60_000;
+    const quieta = (m: number, o: Parameters<typeof panel>[0] = {}) => {
+      const p = panel({ k: 300, quietas: "avisar", ...o });
+      p.s.llamada = p.s.reloj - m * min;
+      return p;
+    };
+    const avisa = async (nombre: string, si: boolean, p: ReturnType<typeof panel>) => {
+      await p.tr.alQuieto();
+      es(nombre, [p.caducas.length, p.mandado.length], [si ? 1 : 0, 0]);
+    };
+    await avisa("a los 49 minutos todavía no se avisa", false, quieta(49));
+    await avisa("a los 58, ya no: la caché está caducando", false, quieta(58));
+    await avisa("con 99k no compensa", false, quieta(51, { k: 99 }));
+    await avisa("la que acabó preguntándote, también: es a la que vas a volver", true, quieta(51, { estado: "ofrece" }));
+    await avisa("con un borrador tuyo en la caja, también", true, quieta(51, { borrador: true }));
+    await avisa("una delegada, no: la lleva quien la abrió", false, quieta(51, { delegada: true }));
+    await avisa("con algo de fondo, no: se despierta sola", false, quieta(51, { deFondo: true }));
+    await avisa("con un subagente fuera, tampoco", false, quieta(51, { vivos: 1 }));
+    await avisa("trabajando, no", false, quieta(51, { trabajando: true }));
+    await avisa("parada por cuota, no: no puedes escribirle", false, quieta(51, { sinCuota: true }));
+    await avisa("con la caché de cinco minutos, no: ya caducó", false, quieta(51, { cacheHora: false }));
+    await avisa("con el ajuste en «Nada», no", false, quieta(51, { quietas: "no" }));
+    await avisa("en Codex o Gemini, no", false, quieta(51, { claude: false }));
+    {
+      const p = quieta(50);
+      await p.tr.alQuieto();
+      es("a los 50 justos avisa, con lo que lleva y hasta cuándo, y no teclea nada", [p.caducas, p.mandado], [[{ tokens: 300_000, hasta: p.s.llamada + QUIETA_HASTA_MS }], []]);
+      p.s.reloj += min;
+      await p.tr.alQuieto();
+      es("una vez por parada", p.caducas.length, 1);
+      p.s.reloj = p.s.llamada + QUIETA_HASTA_MS;
+      await p.tr.alQuieto();
+      await p.tr.alQuieto();
+      es("caducada, el aviso se quita, y una vez", p.caducas.slice(1), [null]);
+      p.s.llamada = p.s.reloj;
+      p.s.reloj += AVISO_QUIETA_MS;
+      await p.tr.alQuieto();
+      es("le hablaste y vuelve a quedarse parada: otro aviso", p.caducas.length, 3);
+      p.tr.olvidarQuieta();
+      es("un Intro tuyo lo quita al momento", p.caducas.slice(3), [null]);
+      es("y la raya roja no se entera de nada", p.tr.fase(), "nada");
+    }
+    {
+      const guardado = new Map<string, string>();
+      const antes = globalThis.localStorage;
+      Object.defineProperty(globalThis, "localStorage", { value: { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v) }, configurable: true });
+      const con = (v: string) => (guardado.set("adeorq-compactar-quietas", v), leerQuietas());
+      es("la casilla de antes: puesta a mano sigue compactando sola, quitada pasa a avisar", [con("1"), con("0")], ["sola", "avisar"]);
+      guardarQuietas("no");
+      es("y lo que elijas se queda", leerQuietas(), "no");
+      Object.defineProperty(globalThis, "localStorage", { value: antes, configurable: true });
+    }
+    const dicho = textoCaduca((s, x) => s.replace(/\{(\w+)\}/g, (_, k) => String(x?.[k])), { tokens: 283_000, hasta: new Date(2026, 11, 23, 14, 5).getTime() });
+    ok("el aviso dice la hora y los tokens", dicho.includes("14:05") && /283/.test(dicho), dicho);
   }
 
   console.log(fallos ?`\n${fallos} FALLAN:\n  ${rojos.join("\n  ")}` : "\nTodo en verde.");

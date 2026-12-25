@@ -60,6 +60,7 @@ export const COMUN = {
       claudeWindows: 'Claude Code en Windows',
       variosClientes: 'Claude Code, Codex y Gemini',
       comparativa: 'Frente a Warp y otros',
+      appOTerminal: 'App de escritorio o terminal',
       marcas:
         'No afiliado a Anthropic, OpenAI, Google ni Microsoft. Sus nombres y logotipos son marcas de sus titulares, y aquí sólo identifican con qué herramienta estás trabajando.',
       copyright: '© 2026 Adeorq · parte del ecosistema Orquio',
@@ -105,6 +106,7 @@ export const COMUN = {
       claudeWindows: 'Claude Code on Windows',
       variosClientes: 'Claude Code, Codex and Gemini',
       comparativa: 'Against Warp and others',
+      appOTerminal: 'Desktop app or terminal',
       marcas:
         'Not affiliated with Anthropic, OpenAI, Google or Microsoft. Their names and logos are trademarks of their owners, and here they only identify which tool you are working with.',
       copyright: '© 2026 Adeorq · part of the Orquio ecosystem',
@@ -146,7 +148,9 @@ export function tablaFichas(columnas, filas) {
     .map(
       ([titulo, ...datos]) =>
         `            <tr role="row"><th scope="row" role="rowheader">${titulo}</th>${datos
-          .map((d, i) => `<td role="cell" data-etiqueta="${esc(columnas[i + 1])}">${d}</td>`)
+          // En el móvil la celda es una rejilla de etiqueta y dato: sin el <span>, cada
+          // trozo de texto y cada <code> del dato caía en su propia fila.
+          .map((d, i) => `<td role="cell" data-etiqueta="${esc(columnas[i + 1])}"><span>${d}</span></td>`)
           .join('')}</tr>`,
     )
     .join('\n')
@@ -257,6 +261,7 @@ function pie(lang, ruta, marcasExtra) {
           ${enlace('claude-code-windows', p.claudeWindows)}
           ${enlace('claude-code-codex-gemini', p.variosClientes)}
           ${enlace('comparativa', p.comparativa)}
+          ${enlace('app-o-terminal', p.appOTerminal)}
         </ul>
       </nav>
     </div>

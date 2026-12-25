@@ -1586,6 +1586,7 @@ Adeorq no usa los menús del navegador: son suyos, en tu idioma y con los atajos
 | Ctrl+Mayús+F | Maximizar o restaurar la terminal activa |
 | Ctrl+Mayús+A | Llamar o cerrar a Adeo |
 | Ctrl+Mayús+M | Llamar a Adeo y dictarle |
+| Ctrl+Mayús+H | Dictarle a la terminal que tienes delante: pulsas, hablas, vuelves a pulsar y lo dicho sale escrito en su caja sin enviarse. Esc lo tira. Lo mismo hace el micrófono de su cabecera, y la tecla se cambia en Ajustes › Atajos |
 | Ctrl+Mayús+B | Abrir Decisiones: lo que te toca |
 | Ctrl+Mayús+E | Modo emisión |
 | Ctrl+Mayús+P | La cortina: tapa la ventana entera |
@@ -1689,6 +1690,7 @@ donde diga `XDG_DATA_HOME`) y `~/Library/Application Support/Adeorq` en Mac.
 | Mods | `mods` |
 | Aparatos emparejados del móvil | `movil.json` (solo su huella) |
 | Capturas pegadas y adjuntos del móvil | `pastes` |
+| El modelo de voz, si pides bajarlo | `voz` |
 | Claves de API y de los agentes | Gestor de Credenciales de Windows, Llavero de Mac o, en Linux, la carpeta `secretos` |
 | Sesiones e historiales | Donde los deja cada programa (`~/.claude` para Claude Code): Adeorq los lee, no los copia |
 | Tus ajustes de ventana (tema, letra, cabecera, partes, disposición de la Cabina) | En el almacén de la propia ventana, no en un archivo de esa carpeta |
@@ -1704,6 +1706,8 @@ Adeorq no lleva telemetría ni analíticas. Sale de tu equipo, y solo en estos c
   copiloto de las sesiones, mientras haya una sesión abierta, pide a OpenRouter su lista de
   modelos y sus ofertas, y no lleva tus proyectos ni ninguna clave. Se corta poniendo **El
   copiloto de las sesiones** en *Nunca* (**Ajustes › Avisos**).
+- **El modelo de voz**, solo si pides bajarlo para dictar: viene de Hugging Face y, si falta,
+  el programa que lo usa viene de GitHub. Lo que dices no sale de tu equipo.
 - **La brújula** de la Agenda, solo si entras con tu cuenta.
 - **Discord**, si tienes encendido **Mostrar Adeorq en mi Discord** (de fábrica lo está):
   Adeorq le pasa a tu Discord, el que tienes abierto en tu equipo, una línea («Programando

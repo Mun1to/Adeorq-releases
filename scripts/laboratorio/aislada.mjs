@@ -52,8 +52,13 @@ function alFondo(pid, exe) {
 }
 
 /** Lo que nunca sale de esta ventana: el estado de la barra (que es el de
- *  Munir), sus claves, lo que suena en su equipo y el actualizador. */
+ *  Munir), sus claves, lo que suena en su equipo y el actualizador. Ni avisos de
+ *  Windows ni sonidos: salen por su pantalla y sus altavoces aunque la ventana
+ *  esté en un escritorio oculto. */
 const GUARDA = `(() => {
+  try { localStorage.setItem("adeorq-sonidos", '{"volumen":0,"apagados":[],"propios":{}}'); } catch {}
+  // Sin permiso de avisar: el plugin pregunta aquí antes de mandar nada a Windows.
+  try { window.Notification = class { static permission = "denied"; static requestPermission() { return Promise.resolve("denied"); } }; } catch {}
   const real = window.fetch.bind(window);
   const responde = (valor) => Promise.resolve(new Response(JSON.stringify(valor), { status: 200, headers: { "content-type": "application/json", "Tauri-Response": "ok" } }));
   window.fetch = (a, b) => {
@@ -61,6 +66,7 @@ const GUARDA = `(() => {
     if (/supabase\\.co|openrouter\\.ai/.test(url)) return Promise.reject(new TypeError("Failed to fetch"));
     const plugin = decodeURIComponent(url).match(/^https?:\\/\\/ipc\\.localhost\\/plugin:([a-z-]+)\\|([a-z_]+)$/);
     if (plugin && plugin[1] === "updater" && plugin[2] === "check") return responde(null);
+    if (plugin && plugin[1] === "notification") return responde(plugin[2] === "is_permission_granted" ? false : null);
     const m = url.match(/^https?:\\/\\/ipc\\.localhost\\/([a-z_]+)$/);
     if (m && ["media_now", "secret_get", "secret_put", "secret_forget", "openrouter_info", "save_ui_state"].includes(m[1])) return responde(null);
     if (m && m[1] === "load_ui_state") return responde("{}");
@@ -422,7 +428,7 @@ export async function abrirAislada({ nombre, puertoMcp, depurar, fotos = tmpdir(
     return v;
   };
 
-  const aislada = { v, base, demo, env, exe, puente, puenteDe, claveDe, foto, cerrar, reiniciar, aparte, motor };
+  const aislada = { v, base, demo, env, exe, pid: () => app, puente, puenteDe, claveDe, foto, cerrar, reiniciar, aparte, motor };
   return aislada;
 }
 

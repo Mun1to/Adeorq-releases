@@ -74,10 +74,21 @@ export function spawnPty(
   });
 }
 
+/** Quien responde de los avisos que Adeorq teclea solo (`avisoEnCaja.ts`), que va por
+ *  encima de este módulo: se apunta aquí. Quita de la caja uno que se quedara sin enviar
+ *  antes de escribir otra cosa detrás, y sabe si alguien ha escrito en ella. */
+export interface Cuidador {
+  antesDeTeclear: (id: number) => Promise<unknown> | undefined;
+  escrito: (id: number, data: string) => void;
+}
+let cuidador: Cuidador | null = null;
+export const ponerCuidador = (c: Cuidador | null): void => void (cuidador = c);
+
 export function writePty(id: number, data: string): Promise<void> {
   // Un Intro, un Ctrl+C o un Ctrl+D pueden hacer salir al programa: si sale con
   // error justo después, lo pediste tú (`esCaida`).
   apuntarEscrito(id, data);
+  cuidador?.escrito(id, data);
   return invoke("pty_write", { id, data });
 }
 
@@ -87,7 +98,12 @@ export function writePty(id: number, data: string): Promise<void> {
  *  se quedaba con él en la caja sin enviarlo (ver `mandar_texto` en pty.rs).
  *  Para una tecla o un comando de barra corto sigue valiendo `writePty`. */
 export function sendPty(id: number, texto: string, enviar = true): Promise<void> {
-  return invoke("pty_send", { id, texto, enviar });
+  const mandar = () => {
+    if (texto) cuidador?.escrito(id, texto);
+    return invoke<void>("pty_send", { id, texto, enviar });
+  };
+  const antes = texto ? cuidador?.antesDeTeclear(id) : undefined;
+  return antes ? antes.then(mandar) : mandar();
 }
 
 /**
@@ -97,6 +113,7 @@ export function sendPty(id: number, texto: string, enviar = true): Promise<void>
  * (`InputPrompt.tsx`), y la orden se queda escrita sin aplicarse.
  */
 export async function teclearOrden(id: number, linea: string): Promise<void> {
+  await cuidador?.antesDeTeclear(id);
   // El `/model opus` y el `/effort high` de Claude Code no valen solo para esta
   // sesión: se guardan para TODAS las nuevas. Por el selector sí son solo de esta
   // (`selectorDeModelo.ts`). Si no se puede leer la pantalla, como siempre.

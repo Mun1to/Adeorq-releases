@@ -37,6 +37,13 @@ export interface Aviso {
   porque: string;
   cuando: number;
   leido: boolean;
+  /** Lleva casi una hora parada y volver a ella va a salir más caro: hasta cuándo, y
+      dicho en una frase (`alQuieto`, `lib/contexto.ts`). */
+  caduca?: Caducidad;
+}
+export interface Caducidad {
+  hasta: number;
+  texto: string;
 }
 
 /** Cuántos caben. Como mucho hay uno por panel, así que es un seguro. */
@@ -123,6 +130,22 @@ export function trasQuitar(lista: Aviso[], paneId: number): Aviso[] {
   return queda.length === lista.length ? lista : queda;
 }
 
+/**
+ * La caché de esa terminal va a caducar: su aviso lo dice y vuelve a contar como nuevo.
+ * Si ya lo habías visto no queda ninguno, y nace otro. Con `null` se quita: el
+ * «terminó» que hubiera debajo sigue, y el que nació solo para esto se va.
+ */
+export function conCaducidad(lista: Aviso[], p: { id: number; nombre: string; cwd: string }, c: Caducidad | null, cuando: number): Aviso[] {
+  const suyo = lista.find((a) => a.paneId === p.id);
+  if (!c) {
+    if (!suyo?.caduca) return lista;
+    return suyo.porque ? lista.map((a) => (a === suyo ? { ...a, caduca: undefined } : a)) : lista.filter((a) => a !== suyo);
+  }
+  const n = lista.reduce((m, a) => Math.max(m, a.n), 0) + 1;
+  const base = suyo ?? { paneId: p.id, nombre: p.nombre, cwd: p.cwd, tipo: "hecho" as const, porque: "", cuando };
+  return [...lista.filter((a) => a !== suyo), { ...base, n, leido: false, caduca: c }];
+}
+
 /** Cómo está la mascota (Adeo). `piensa` y `escucha` no salen de aquí: son los
     del chat, mientras el conserje contesta y mientras le escribes
     (`animoDelChat`, en `lib/conserje.ts`). */
@@ -166,6 +189,8 @@ interface Almacen {
   entrar: (paneId: number) => void;
   /** Lo has quitado de la lista de Decisiones: `trasQuitar`. */
   quitar: (paneId: number) => void;
+  /** Su caché va a caducar, o ya no hay nada que avisar: `conCaducidad`. */
+  caduca: (p: { id: number; nombre: string; cwd: string }, c: Caducidad | null) => void;
 }
 
 const cambia = (s: Almacen, lista: Aviso[]) => (lista === s.lista ? s : { lista });
@@ -175,6 +200,7 @@ export const useAvisos = create<Almacen>((set) => ({
   vista: (duerme) => set((s) => cambia(s, trasVerla(s.lista, duerme))),
   entrar: (paneId) => set((s) => cambia(s, trasEntrar(s.lista, paneId, Date.now()))),
   quitar: (paneId) => set((s) => cambia(s, trasQuitar(s.lista, paneId))),
+  caduca: (p, c) => set((s) => cambia(s, conCaducidad(s.lista, p, c, Date.now()))),
 }));
 
 /**

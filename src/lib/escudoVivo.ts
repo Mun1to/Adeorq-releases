@@ -8,8 +8,7 @@ import { create } from "zustand";
 import { useCabina } from "./cabina";
 import { crearAvisoDelEscudo, MIRAR_ESCUDO_MS } from "./escudoContestado";
 import type { Translate } from "./i18n";
-import { atascadaEn, terminalSalud } from "./saludAgentesVivo";
-import { sendPty } from "./pty";
+import { teclearSalud, terminalSalud } from "./saludAgentesVivo";
 
 /** Lo que pidió una terminal y nadie contestó (`Pendiente`, en `escudo.rs`). */
 export interface PendienteEscudo {
@@ -47,9 +46,7 @@ export function conectarEscudo(): () => void {
     ahora: Date.now,
     terminal: terminalSalud,
     existe: (id) => id in useCabina.getState().estados,
-    teclear: (id, linea) => void sendPty(id, linea).catch(() => {}),
-    atascada: atascadaEn,
-    intro: (id) => void sendPty(id, "", true).catch(() => {}),
+    teclear: teclearSalud,
   });
   void leer();
   const cambia = listen("escudo-pendientes", () => void leer());

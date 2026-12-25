@@ -97,6 +97,18 @@ ok(
   nombreDe(pedido({ name: "tests" }), "C:\\proyectos\\Adeorq", "codex") === "Adeorq · tests",
 );
 ok(
+  "el que ya dice su proyecto no lo repite",
+  nombreDe(pedido({ name: "Orquio web · Titular" }), "C:\\proyectos\\web", "claude") === "Orquio web · Titular" &&
+    nombreDe(pedido({ name: "adeorq: avisos" }), "C:\\proyectos\\Adeorq", "claude") === "adeorq: avisos" &&
+    nombreDe(pedido({ name: "Adeorquesta" }), "C:\\proyectos\\Adeorq", "claude") === "Adeorq · Adeorquesta",
+);
+ok(
+  "una carpeta con guiones, puntos o paréntesis en el nombre también se abre",
+  nombreDe(pedido({ name: "Muestras" }), "C:\\proyectos\\cartas-visitas", "claude") === "cartas-visitas · Muestras" &&
+    nombreDe(pedido({ name: "orki-verdad: pruebas" }), "C:\\proyectos\\orki-verdad", "claude") === "orki-verdad: pruebas" &&
+    nombreDe(pedido({ name: "x" }), "C:\\proyectos\\web (2).es", "claude") === "web (2).es · x",
+);
+ok(
   "un nombre kilometrico se corta: compite con la cabecera",
   nombreDe(pedido({ name: "x".repeat(80) }), "C:\\proyectos\\Adeorq", "claude").length <= 49,
 );

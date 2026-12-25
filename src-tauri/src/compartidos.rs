@@ -12,7 +12,8 @@
 //!   puerto con `compartir_en_el_movil`; el móvil pide lo compartido por su id,
 //!   nunca una ruta. No hay forma de listar una carpeta.
 //! - **No cualquier ruta.** El archivo tiene que estar en la carpeta de
-//!   proyectos o en la temporal (la de las sesiones de los agentes), ser una
+//!   proyectos, en la temporal (la de las sesiones de los agentes) o en una que
+//!   la persona haya escrito en `compartir_carpetas.txt` (`CARPETAS_DE_MAS`), ser una
 //!   imagen o un HTML, y no pasar por ninguna carpeta de `PROHIBIDOS` (las
 //!   bóvedas BUNKER y PERSONAL, `copias-mama`, las claves). Se vuelve a mirar
 //!   cada vez que se sirve, ya resuelto por el sistema: un enlace que apunte
@@ -154,11 +155,36 @@ pub struct Pedido {
     pub panel: Option<u32>,
 }
 
-/// Dónde puede estar lo que se comparte: la carpeta de proyectos y la temporal,
-/// resueltas por el sistema.
+/// Una carpeta más, elegida por la persona: una ruta por línea en
+/// `compartir_carpetas.txt`, en los datos de Adeorq. Vacía de fábrica.
+const CARPETAS_DE_MAS: &str = "compartir_carpetas.txt";
+
+/// Las de `CARPETAS_DE_MAS`, sin las que abrirían de par en par: la raíz de un disco,
+/// la carpeta de usuario o algo que la contenga, y las que pasan por una protegida.
+fn carpetas_de_mas(texto: &str, casa: Option<&Path>) -> Vec<PathBuf> {
+    texto
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && prohibido_en(p).is_none())
+        .filter_map(|p| p.canonicalize().ok())
+        .filter(|p| p.is_dir() && p.parent().is_some() && prohibido_en(p).is_none())
+        .filter(|p| casa.and_then(|c| c.canonicalize().ok()).is_some_and(|c| !c.starts_with(p)))
+        .collect()
+}
+
+/// Dónde puede estar lo que se comparte: la carpeta de proyectos, la temporal y las que
+/// haya añadido la persona, resueltas por el sistema.
 pub fn raices_de_verdad() -> Vec<PathBuf> {
+    let de_mas = crate::dir_datos()
+        .ok()
+        .and_then(|d| std::fs::read_to_string(d.join(CARPETAS_DE_MAS)).ok())
+        .map(|t| carpetas_de_mas(&t, crate::dir_casa().as_deref()))
+        .unwrap_or_default();
     [crate::workspace::raiz_por_defecto(), std::env::temp_dir()]
         .into_iter()
+        .chain(de_mas)
         .filter_map(|r| r.canonicalize().ok())
         .collect()
 }
@@ -567,8 +593,36 @@ pub fn video(c: &Compartido, raices: &[PathBuf], range: Option<&str>) -> Result<
 /// Si hay algo escuchando en ese puerto de este PC. Con tope de tiempo: en
 /// Windows, conectar a un puerto cerrado tarda dos segundos en decir que no.
 pub fn alguien_escucha(puerto: u16) -> bool {
-    let a = std::net::SocketAddr::from(([127, 0, 0, 1], puerto));
-    std::net::TcpStream::connect_timeout(&a, std::time::Duration::from_millis(2500)).is_ok()
+    donde_escucha(puerto).is_some()
+}
+
+/// En qué dirección de ESTE PC contesta ese puerto.
+pub fn donde_escucha(puerto: u16) -> Option<std::net::SocketAddr> {
+    conectar(puerto)?.peer_addr().ok()
+}
+
+/// Conecta con ese puerto de este PC: por `127.0.0.1` y, si ahí no hay nadie, por `::1`.
+/// Vite escucha en `localhost`, que en Windows puede ser solo la segunda, y se le decía a
+/// quien compartía que no había nada (2026-12-21). Nunca otra dirección. La que contestó
+/// va primero la vez siguiente: en Windows, un «no» tarda dos segundos, y la web en vivo
+/// conecta una vez por petición.
+pub fn conectar(puerto: u16) -> Option<std::net::TcpStream> {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+    static POR_SEIS: Mutex<Vec<u16>> = Mutex::new(Vec::new());
+    let mut sitios = [IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)];
+    if POR_SEIS.lock().unwrap_or_else(|e| e.into_inner()).contains(&puerto) {
+        sitios.reverse();
+    }
+    let (ip, tcp) = sitios.into_iter().find_map(|ip| {
+        let a = SocketAddr::from((ip, puerto));
+        std::net::TcpStream::connect_timeout(&a, std::time::Duration::from_millis(2500)).ok().map(|t| (ip, t))
+    })?;
+    let mut seis = POR_SEIS.lock().unwrap_or_else(|e| e.into_inner());
+    seis.retain(|p| *p != puerto);
+    if ip.is_ipv6() {
+        seis.push(puerto);
+    }
+    Some(tcp)
 }
 
 #[cfg(windows)]
@@ -598,9 +652,7 @@ pub fn capturar_web(puerto: u16, camino: &str) -> Result<Vec<u8>, String> {
     use crate::SinVentana;
     puerto_valido(puerto)?;
     let camino = camino_valido(Some(camino))?;
-    if !alguien_escucha(puerto) {
-        return Err(format!("No hay nada escuchando en 127.0.0.1:{puerto}: arranca la web antes de mirarla."));
-    }
+    let sitio_web = donde_escucha(puerto).ok_or_else(|| format!("No hay nada escuchando en el puerto {puerto} de este PC: arranca la web antes de mirarla."))?;
     let navegador = edge().ok_or("En este equipo no encuentro el Edge con el que se capturan las webs: comparte una captura (path) en su lugar.")?;
     let mut sitio = [0u8; 8];
     getrandom::fill(&mut sitio).map_err(|e| e.to_string())?;
@@ -623,7 +675,7 @@ pub fn capturar_web(puerto: u16, camino: &str) -> Result<Vec<u8>, String> {
             .arg(format!("--user-data-dir={}", tmp.join("perfil").display()))
             .arg(format!("--window-size={ANCHO_CAPTURA},{ALTO_CAPTURA}"))
             .arg(format!("--screenshot={}", salida.display()))
-            .arg(format!("http://127.0.0.1:{puerto}{camino}"))
+            .arg(format!("http://{sitio_web}{camino}"))
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
@@ -876,6 +928,41 @@ mod tests {
     /// Munir, 2026-11-14: «haz que se vaya limpiando lo de que ver en el
     /// movil». Doce horas de fábrica y veinticuatro de tope; lo abierto se va
     /// una hora después de la última vez que se miró; y se quita a mano.
+    #[test]
+    fn una_web_que_solo_escucha_en_ipv6_se_encuentra() {
+        let Ok(l) = std::net::TcpListener::bind("[::1]:0") else { return };
+        let puerto = l.local_addr().unwrap().port();
+        assert!(std::net::TcpStream::connect_timeout(&([127, 0, 0, 1], puerto).into(), std::time::Duration::from_millis(2500)).is_err());
+        assert_eq!(donde_escucha(puerto).map(|a| a.to_string()), Some(format!("[::1]:{puerto}")));
+        // La segunda ya va directa, sin los dos segundos del «no» de 127.0.0.1.
+        let t = std::time::Instant::now();
+        assert!(alguien_escucha(puerto));
+        assert!(t.elapsed() < std::time::Duration::from_millis(400), "{:?}", t.elapsed());
+        drop(l);
+        assert!(!alguien_escucha(puerto));
+    }
+
+    #[test]
+    fn las_carpetas_de_mas_no_abren_la_casa_ni_lo_protegido() {
+        let base = std::env::temp_dir().join(format!("adeorq-de-mas-{}", std::process::id()));
+        let casa = base.join("casa");
+        for d in ["Para ver", "personal", "Para ver/secretos", "Documentos"] {
+            std::fs::create_dir_all(casa.join(d)).unwrap();
+        }
+        std::fs::write(casa.join("Para ver").join("plan.html"), "<p>x</p>").unwrap();
+        std::fs::write(casa.join("Para ver").join("secretos").join("clave.html"), "x").unwrap();
+        std::fs::write(casa.join("Documentos").join("otra.html"), "x").unwrap();
+        let ruta = |d: &str| casa.join(d).display().to_string();
+        let texto = format!("# mis carpetas\n{}\n{}\n{}\n{}\nrelativa\nC:\\\n{}\n", ruta("Para ver"), ruta("personal"), casa.display(), base.display(), ruta("no-existe"));
+        let raices = carpetas_de_mas(&texto, Some(&casa));
+        assert_eq!(raices, vec![casa.join("Para ver").canonicalize().unwrap()], "solo la que se pidió");
+        assert!(archivo_valido(&ruta("Para ver/plan.html"), &raices).is_ok());
+        assert!(archivo_valido(&ruta("Para ver/secretos/clave.html"), &raices).unwrap_err().contains("carpeta protegida"));
+        assert!(archivo_valido(&ruta("Documentos/otra.html"), &raices).unwrap_err().contains("Solo se comparte lo que está en"));
+        assert!(carpetas_de_mas(&texto, None).is_empty(), "sin saber cuál es la casa, ninguna");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn se_limpia_solo_lo_abierto_se_va_a_la_hora_y_se_quita_a_mano() {
         let raiz = sitio("limpia");

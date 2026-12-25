@@ -67,6 +67,8 @@ const SEGUNDA = "C:\\cuentas\\2da MAIN";
   const parte = parteDelEquipo(vistas, AHORA);
   comprueba("get_usage la enseña como que no puede trabajar", parte.includes("«2da MAIN»") && parte.includes("NO PUEDE TRABAJAR: tiene un pago pendiente"), parte);
   olvidarAgotadas();
+  const relevo = cuentaDelRelevo([viva("Principal", { gastado: 100, renueva: AHORA + 2 * DIA }), viva("2da MAIN")], "", AHORA);
+  comprueba("una conversación en marcha no se releva a la que no dice su gasto", "error" in relevo && /no dice su gasto/.test(relevo.error), relevo);
 }
 
 {
@@ -85,6 +87,20 @@ const SEGUNDA = "C:\\cuentas\\2da MAIN";
   const justo = elegirCuenta([viva("Principal", { gastado: 93, renueva: AHORA + 6 * H + 60_000 }), viva("Pro", { gastado: 40, renueva: AHORA + 4 * DIA })], AHORA);
   comprueba("a seis horas y un minuto, el tope sigue en el 92 %", justo?.viva.cuenta.label === "Pro", justo?.porque);
   const parte = parteDelEquipo([viva("Principal", { gastado: 93, renueva: AHORA + 3 * H })], AHORA);
+  // 15-dic-2026: al 93 % con 16 h por delante, Sonnet sí y Opus no.
+  const dieciseis = [viva("Principal", { gastado: 93, renueva: AHORA + 16 * H }), viva("Pro", { gastado: 80, renueva: AHORA + 4 * DIA })];
+  const con = (m?: "opus" | "sonnet" | "haiku", l = dieciseis) => elegirCuenta(l, AHORA, m);
+  comprueba("al 93 % con 16 h por delante, Sonnet y Haiku entran", con("sonnet")?.viva.cuenta.label === "Principal" && con("haiku")?.viva.cuenta.label === "Principal", con("sonnet")?.porque);
+  comprueba("diciendo hasta dónde", !!con("sonnet")?.porque.includes("hasta el 97 %"), con("sonnet")?.porque);
+  comprueba("Opus no, ni sin decir modelo", con("opus")?.viva.cuenta.label === "Pro" && con()?.viva.cuenta.label === "Pro", con("opus")?.porque);
+  comprueba("ni Sonnet al 97 %", con("sonnet", [viva("Principal", { gastado: 97, renueva: AHORA + 16 * H }), dieciseis[1]])?.viva.cuenta.label === "Pro", null);
+  comprueba("ni a 25 h de renovarse", con("sonnet", [viva("Principal", { gastado: 93, renueva: AHORA + 25 * H }), dieciseis[1]])?.viva.cuenta.label === "Pro", null);
+  const elDia = parteDelEquipo(dieciseis, AHORA);
+  comprueba("get_usage dice que solo Sonnet o Haiku, cuánto se pierde y cuándo", /en Opus ya no: hasta el 97 % ábrela solo con Sonnet o Haiku, que el 7 % que queda se pierde en 16 h/.test(elDia) && !elDia.includes("AGOTADA"), elDia);
+  comprueba("y a qué cuenta va cada una", /Claude Code → «Pro»/.test(elDia) && /Claude Code con Sonnet o Haiku → «Principal»/.test(elDia), elDia);
+  const de = (provider: string) => parteDelEquipo([{ ...dieciseis[0], cuenta: { ...dieciseis[0].cuenta, provider } }], AHORA);
+  comprueba("en Codex, con los nombres de sus modelos", /en gpt-6-luna ya no: hasta el 97 % ábrela solo con gpt-5\.6-terra o gpt-5\.6-luna/.test(de("codex")) && !/Sonnet|Opus/.test(de("codex").split("## Cómo se reparte")[0]), de("codex"));
+  comprueba("y donde no se puede elegir modelo, agotada como siempre", de("copilot").includes("AGOTADA"), de("copilot"));
   comprueba("get_usage dice que su tope sube y no la da por agotada", parte.includes("su tope sube al 99 %") && !parte.includes("AGOTADA"), parte);
 }
 

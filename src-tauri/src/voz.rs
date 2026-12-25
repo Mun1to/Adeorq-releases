@@ -1,187 +1,162 @@
 // Hablarle a Adeorq.
 //
-// El patrón es el que ya han fijado Codex y Claude Code, y no hay motivo para
-// inventar otro: mantienes una tecla, hablas, la sueltas y lo dicho aparece
-// escrito. Ellos transcriben con Wispr, que es de pago y de nube; aquí se hace
-// con whisper.cpp, que es libre, corre en esta máquina y no le cuenta a nadie
-// lo que dices en tu propio despacho.
+// Un toque y hablas, otro y lo dicho aparece escrito. Codex y Claude Code
+// transcriben con Wispr, que es de pago y de nube; aquí se hace en esta máquina
+// y no se le cuenta a nadie lo que dices en tu propio despacho.
 //
-// El audio llega ya en WAV de 16 kHz mono desde el front, montado a mano con
-// WebAudio. Podría haber llegado en webm y convertirlo aquí, pero convertir
-// pide ffmpeg, y meter ffmpeg para no escribir cuarenta líneas de cabecera WAV
-// es cambiar un problema pequeño por una dependencia grande.
+// Cada parte, en su archivo: `micro` graba en el PC, `movil` junta lo que llega
+// del teléfono, `motor` elige con qué se pasa a texto, `oido` es el modelo de
+// VoCript, `texto` lo limpia y `bajar` trae uno si se pide. El porqué de cada
+// decisión y los números, en `docs/contexto/voz.md`.
 
-use std::path::PathBuf;
-use std::process::Command;
-use crate::SinVentana;
+mod bajar;
+#[cfg(windows)]
+mod micro;
+mod motor;
+pub mod movil;
+#[cfg(windows)]
+mod oido;
+mod texto;
 
-/// Dónde se busca whisper.cpp, en orden.
-///
-/// Primero el PATH, que es donde acaba si lo instala con winget o si se lo
-/// pone él. Después la carpeta de Adeorq, para quien prefiera dejar ahí el
-/// binario suelto sin tocar el PATH. Los dos nombres porque el proyecto
-/// renombró `main` a `whisper-cli` y por ahí circulan las dos versiones.
-fn whisper_exe() -> Option<PathBuf> {
-    // Los mismos tres nombres, con extensión donde la hay y sin ella donde no.
-    let nombres: [&str; 3] = if cfg!(windows) {
-        ["whisper-cli.exe", "whisper.exe", "main.exe"]
-    } else {
-        ["whisper-cli", "whisper", "main"]
-    };
-    if let Ok(path) = std::env::var("PATH") {
-        for dir in std::env::split_paths(&path) {
-            for n in nombres {
-                let p = dir.join(n);
-                if p.is_file() {
-                    return Some(p);
-                }
-            }
-        }
-    }
-    let propia = crate::dir_datos().ok()?.join("whisper");
-    for n in nombres {
-        let p = propia.join(n);
-        if p.is_file() {
-            return Some(p);
-        }
-    }
-    None
+use std::sync::atomic::{AtomicU64, Ordering};
+use tauri::Emitter;
+
+#[cfg(windows)]
+pub use oido::principal;
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Estado {
+    /// Se puede dictar ahora mismo.
+    pub lista: bool,
+    /// Con qué: `vocript`, `parakeet`, `whisper` o nada.
+    pub modelo: &'static str,
+    /// Lo que pesaría bajar el bueno, en bytes; 0 si ya lo hay.
+    pub falta: u64,
+    /// Lo bajado y el total, mientras baja.
+    pub bajando: Option<(u64, u64)>,
+    /// Por qué falló la última bajada.
+    pub fallo: Option<String>,
+    /// Aquí el micrófono lo abre Adeorq (Windows) o la ventana (los demás).
+    pub nativo: bool,
 }
 
-/// El modelo, junto al binario o en la carpeta de Adeorq. Se coge el primero
-/// que aparezca: tener dos tamaños descargados es normal y elegir por nombre
-/// obligaría a mantener aquí una lista de los nombres de otro proyecto.
-fn whisper_model() -> Option<PathBuf> {
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    if let Some(exe) = whisper_exe() {
-        if let Some(d) = exe.parent() {
-            dirs.push(d.to_path_buf());
-            dirs.push(d.join("models"));
-        }
-    }
-    if let Ok(d) = crate::dir_datos() {
-        dirs.push(d.join("whisper"));
-    }
-    for d in dirs {
-        let Ok(entradas) = std::fs::read_dir(&d) else {
-            continue;
-        };
-        for e in entradas.flatten() {
-            let p = e.path();
-            let nombre = p.file_name()?.to_string_lossy().to_lowercase();
-            if nombre.starts_with("ggml-") && nombre.ends_with(".bin") {
-                return Some(p);
-            }
-        }
-    }
-    None
-}
-
-/// Si se puede dictar ahora mismo, y si no, por qué no. El front lo usa para
-/// decirlo en Ajustes en vez de dejar un botón que no hace nada.
-#[tauri::command(async)]
-pub fn voz_lista() -> Result<String, String> {
-    match (whisper_exe(), whisper_model()) {
-        (Some(_), Some(m)) => Ok(m.file_name().unwrap_or_default().to_string_lossy().into()),
-        (None, _) => Err("no encuentro whisper.cpp".into()),
-        (Some(_), None) => Err("tengo whisper.cpp pero ningún modelo ggml-*.bin".into()),
+pub fn estado() -> Estado {
+    let modelo = motor::los_que_hay().first().map_or("", motor::Motor::nombre);
+    Estado {
+        lista: !modelo.is_empty(),
+        modelo,
+        falta: if matches!(modelo, "" | "whisper") { bajar::falta() } else { 0 },
+        bajando: bajar::como_va(),
+        fallo: bajar::fallo(),
+        nativo: cfg!(windows),
     }
 }
 
-/// Lo que whisper se inventa cuando le das silencio.
-///
-/// No es un fallo de la instalación: los modelos de whisper se entrenaron con
-/// subtítulos de vídeo, así que ante audio vacío devuelven las frases que más
-/// veces aparecían al final de aquellos archivos. Sale entera, con puntuación y
-/// sin corchetes, así que el filtro de [BLANK_AUDIO] no la ve pasar, y de ahí
-/// iría derecha al prompt de una terminal.
-///
-/// Se compara la línea COMPLETA y no por trozos, salvo el dominio de los
-/// subtítulos, que nadie va a dictar: si de verdad has dicho algo, tu frase no
-/// va a ser exactamente una de estas.
-fn es_alucinacion(linea: &str) -> bool {
-    let l: String = linea
-        .to_lowercase()
-        .chars()
-        .map(|c| match c {
-            'á' => 'a',
-            'é' => 'e',
-            'í' => 'i',
-            'ó' => 'o',
-            'ú' | 'ü' => 'u',
-            _ => c,
+/// Alguien ha empezado a hablar: el modelo se va cargando mientras.
+pub fn despertar() {
+    motor::despertar();
+}
+
+/// Para el móvil: las muestras a texto, sin nadie que cancele.
+pub fn a_texto(muestras: &[i16], idioma: &str) -> Result<String, String> {
+    motor::transcribir(muestras, idioma, &|| true)
+}
+
+/// Se baja en segundo plano y se cuenta por el evento `voz-bajada`.
+pub fn bajar_de_fondo(app: &tauri::AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = bajar::bajar(|| {
+            let _ = app.emit("voz-bajada", ());
         })
-        .filter(|c| c.is_alphanumeric() || c.is_whitespace() || *c == '.')
-        .collect();
-    let l = l.trim();
-    if l.contains("amara.org") {
-        return true;
-    }
-    const INVENTADAS: [&str; 8] = [
-        "gracias por ver el video",
-        "gracias por ver el video.",
-        "suscribete al canal",
-        "suscribete a mi canal",
-        "gracias por su atencion",
-        "thanks for watching",
-        "thank you for watching",
-        "please subscribe to my channel",
-    ];
-    INVENTADAS.contains(&l)
+        .await;
+        let _ = app.emit("voz-bajada", ());
+    });
 }
 
-/// Transcribe un WAV de 16 kHz mono. Devuelve el texto pelado.
-#[tauri::command]
-pub async fn transcribir(wav: Vec<u8>, idioma: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let exe = whisper_exe().ok_or("no encuentro whisper.cpp")?;
-        let modelo = whisper_model().ok_or("no encuentro ningún modelo ggml-*.bin")?;
+#[tauri::command(async)]
+pub fn voz_estado() -> Estado {
+    estado()
+}
 
-        // Un archivo por dictado. Llevaba solo el id del proceso, y eso separa
-        // dos ventanas de Adeorq pero NO dos dictados de la misma ventana: los
-        // dos escribían y borraban la misma ruta, así que el primero en
-        // terminar le quitaba el audio al otro de debajo de los pies. Con el
-        // contador cada dictado tiene el suyo, pase lo que pase arriba.
-        static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let tmp = std::env::temp_dir().join(format!("adeorq-voz-{}-{n}.wav", std::process::id()));
-        std::fs::write(&tmp, &wav).map_err(|e| e.to_string())?;
+#[tauri::command(async)]
+pub fn voz_bajar(app: tauri::AppHandle) {
+    bajar_de_fondo(&app);
+}
 
-        let salida = Command::new(&exe)
-            .args([
-                "-m",
-                &modelo.to_string_lossy(),
-                "-f",
-                &tmp.to_string_lossy(),
-                "-l",
-                if idioma.is_empty() { "auto" } else { &idioma },
-                // Solo el texto: sin marcas de tiempo y sin la cabecera que
-                // imprime, que sería lo primero que acabaría dentro del prompt.
-                "--no-timestamps",
-                "--no-prints",
-            ])
-            .sin_ventana()
-            .output()
-            .map_err(|e| format!("no pude lanzar whisper: {e}"))?;
+#[tauri::command(async)]
+pub fn voz_bajar_parar() {
+    bajar::parar();
+}
 
-        let _ = std::fs::remove_file(&tmp);
+/// Borra lo que bajó Adeorq. Lo de VoCript no es suyo y no lo toca.
+#[tauri::command(async)]
+pub fn voz_borrar() -> Result<Estado, String> {
+    bajar::borrar()?;
+    Ok(estado())
+}
 
-        if !salida.status.success() {
-            let err = String::from_utf8_lossy(&salida.stderr);
-            return Err(format!("whisper falló: {}", err.trim()));
-        }
-        let texto = String::from_utf8_lossy(&salida.stdout);
-        // whisper marca los silencios con cosas como [BLANK_AUDIO] o (música);
-        // eso no lo ha dicho nadie y no puede acabar en el prompt.
-        let limpio: String = texto
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.starts_with('[') && !l.starts_with('('))
-            .filter(|l| !es_alucinacion(l))
-            .collect::<Vec<_>>()
-            .join(" ");
-        Ok(limpio.trim().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+/// Cada dictado del PC lleva su número: cancelar lo cambia, y el que estuviera
+/// transcribiendo se da por aludido.
+static DICTADO: AtomicU64 = AtomicU64::new(0);
+
+#[tauri::command(async)]
+pub fn micro_preparar() {
+    #[cfg(windows)]
+    micro::preparar();
+}
+
+#[tauri::command(async)]
+pub fn micro_empezar(pulso: tauri::ipc::Channel<serde_json::Value>) -> Result<(), String> {
+    // Antes de abrir nada: al revés, hablas diez segundos para que al soltar te
+    // diga que no hay con qué transcribirlo.
+    if motor::los_que_hay().is_empty() {
+        return Err(motor::FALTA.into());
+    }
+    #[cfg(windows)]
+    {
+        micro::empezar(Box::new(move |p| {
+            oido::tocar();
+            let _ = pulso.send(serde_json::json!(p));
+        }))?;
+        // Después del micrófono, que es lo que no puede esperar.
+        despertar();
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pulso;
+        Err("aquí el micrófono lo abre la ventana".into())
+    }
+}
+
+/// Se acabó de hablar: a texto.
+#[tauri::command(async)]
+pub fn micro_parar(idioma: String) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        let mio = DICTADO.load(Ordering::SeqCst);
+        let muestras = micro::parar()?;
+        motor::transcribir(&muestras, &idioma, &|| DICTADO.load(Ordering::SeqCst) == mio)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = idioma;
+        Err("aquí el micrófono lo abre la ventana".into())
+    }
+}
+
+#[tauri::command(async)]
+pub fn micro_cancelar() {
+    DICTADO.fetch_add(1, Ordering::SeqCst);
+    #[cfg(windows)]
+    micro::cancelar();
+}
+
+/// Transcribe un WAV de 16 kHz mono que grabó la ventana (Mac y Linux).
+#[tauri::command(async)]
+pub fn transcribir(wav: Vec<u8>, idioma: String) -> Result<String, String> {
+    let mio = DICTADO.load(Ordering::SeqCst);
+    motor::transcribir(&motor::de_wav(&wav)?, &idioma, &|| DICTADO.load(Ordering::SeqCst) == mio)
 }

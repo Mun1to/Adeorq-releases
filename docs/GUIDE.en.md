@@ -1642,6 +1642,7 @@ the shortcuts written out.
 | Ctrl+Shift+F | Maximise or restore the active terminal |
 | Ctrl+Shift+A | Call or close Adeo |
 | Ctrl+Shift+M | Call Adeo and dictate to it |
+| Ctrl+Shift+H | Dictate to the terminal in front of you: press, talk, press again and what you said is typed in its box without being sent. Esc drops it. The microphone in its header does the same, and the key is changed in Settings › Shortcuts |
 | Ctrl+Shift+B | Open Decisions: your turn |
 | Ctrl+Shift+E | Streaming mode |
 | Ctrl+Shift+P | The curtain: covers the whole window |
@@ -1745,6 +1746,7 @@ wherever `XDG_DATA_HOME` says) and `~/Library/Application Support/Adeorq` on Mac
 | Mods | `mods` |
 | Paired phone devices | `movil.json` (only their fingerprint) |
 | Pasted screenshots and phone attachments | `pastes` |
+| The voice model, if you ask to download it | `voz` |
 | API keys and agents' keys | Windows Credential Manager, Mac Keychain or, on Linux, the `secretos` folder |
 | Sessions and histories | Where each program leaves them (`~/.claude` for Claude Code): Adeorq reads them, it does not copy them |
 | Your window settings (theme, type, header, parts, Cockpit layout) | In the window's own store, not in a file in that folder |
@@ -1761,6 +1763,9 @@ cases:
   requests: the session copilot, while a session is open, asks OpenRouter for its list
   of models and its offers, and it carries neither your projects nor any key. You cut it
   off by setting **The session copilot** to *Never* (**Settings › Notifications**).
+- **The voice model**, only if you ask to download it to dictate: it comes from Hugging Face
+  and, if it is missing, the program that uses it comes from GitHub. What you say never
+  leaves your machine.
 - **The compass** of the Agenda, only if you sign in with your account.
 - **Discord**, if **Show Adeorq on my Discord** is on (it is by default): Adeorq hands
   your Discord, the one you have open on your machine, a line ("Coding with agents" and

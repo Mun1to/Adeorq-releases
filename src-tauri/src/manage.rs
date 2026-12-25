@@ -929,6 +929,7 @@ pub fn set_fondo(path: String) -> Result<String, String> {
     if meta.len() > 400 * 1024 * 1024 {
         return Err("ese archivo pesa más de 400 MB".into());
     }
+    crate::fondo_ligero::olvidar();
     // Fuera el anterior ANTES de copiar: si no, poner un .mp4 sobre un .png
     // dejaría los dos y `fondo_actual` devolvería el viejo por orden de lista.
     if let Some(viejo) = fondo_actual() {
@@ -949,6 +950,7 @@ pub fn get_fondo() -> String {
 
 #[tauri::command(async)]
 pub fn clear_fondo() -> Result<(), String> {
+    crate::fondo_ligero::olvidar();
     if let Some(p) = fondo_actual() {
         std::fs::remove_file(p).map_err(|e| e.to_string())?;
     }

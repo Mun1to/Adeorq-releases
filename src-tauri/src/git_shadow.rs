@@ -613,6 +613,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("adeorq-tapon-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        // En un Mac la carpeta temporal es un enlace (/var → /private/var) y git contesta con la de verdad: se
+        // compara al final, con la carpeta ya borrada, cuando `misma_carpeta` no puede resolver el enlace.
+        #[cfg(unix)]
+        let dir = dir.canonicalize().unwrap();
         let p = dir.to_string_lossy().into_owned();
         let git = |d: &str, args: &[&str]| {
             let ok = Command::new("git").args(["-C", d, "-c", "user.name=lab", "-c", "user.email=lab@lab"]).args(args).status().unwrap().success();

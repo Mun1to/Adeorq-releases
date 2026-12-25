@@ -24,9 +24,9 @@ export interface LectorDeCaja {
   enSuCaja: Mirada;
   /** Algo en pantalla dice que sigue con el turno. */
   trabaja: Mirada;
-  /** Su caja tiene escrito, sin enviar, exactamente `texto`: lo que se le
-      tecleó y se quedó sin su Intro. Solo en los CLI donde se ha visto. */
-  tieneEscrito?: (linea: (i: number) => string, filas: number, texto: string) => boolean;
+  /** Lo escrito sin enviar en su caja, con un salto entre fila y fila; `null` si no
+      se ve su caja. Lo mira `avisoEnCaja.ts`. */
+  escrito: (linea: (i: number) => string, filas: number) => string | null;
 }
 
 /**
@@ -66,22 +66,40 @@ function filaDeCajaCodex(linea: (i: number) => string, filas: number): number {
 /** Solo sus letras y cifras: el CLI parte las líneas largas a su manera, y
     Codex 0.165 pinta la línea sin las «» de los nombres (medido el 2026-11-16).
     Lo que Munir añada detrás sigue sin casar, porque añade letras. */
-const soloLetras = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, "");
+export const soloLetras = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, "");
 
 /**
- * La caja de Codex con `texto` escrito, exactamente eso y nada más. Pasa de
- * verdad: tras un pegado, Codex toma por salto de línea el Intro que llega en
- * sus 120 ms (`PASTE_ENTER_SUPPRESS_WINDOW`, `tui/src/bottom_pane/paste_burst.rs`
- * de la 0.165), que son justo los que espera Adeorq entre pegar y pulsar Intro
- * (`ESPACIO_ENTRE_TECLAS`). Con el equipo cargado, la línea se quedaba escrita.
- * Exactamente: con algo de Munir añadido detrás, el Intro mandaría lo suyo.
+ * Lo escrito en la caja de Codex. Se queda sin enviar de verdad: tras un pegado, Codex
+ * toma por salto de línea el Intro que llega en sus 120 ms (`PASTE_ENTER_SUPPRESS_WINDOW`,
+ * `tui/src/bottom_pane/paste_burst.rs` de la 0.165), que son justo los que espera Adeorq
+ * entre pegar y pulsar Intro (`ESPACIO_ENTRE_TECLAS`).
  */
-export function cajaCodexTiene(linea: (i: number) => string, filas: number, texto: string): boolean {
+export function escritoEnCodex(linea: (i: number) => string, filas: number): string | null {
   const i = filaDeCajaCodex(linea, filas);
-  if (i < 0) return false;
-  let escrito = linea(i).slice(1);
-  for (let j = i + 1; j < filas && /^\s+\S/.test(linea(j)) && linea(j - 1).trim(); j++) escrito += linea(j);
-  return soloLetras(escrito) === soloLetras(texto);
+  if (i < 0) return null;
+  const dentro = [linea(i).slice(1)];
+  for (let j = i + 1; j < filas && /^\s+\S/.test(linea(j)) && linea(j - 1).trim(); j++) dentro.push(linea(j));
+  return dentro.join("\n").trim();
+}
+
+/**
+ * Lo escrito en la caja de Claude Code: lo que hay entre sus dos rayas. Con más de ocho
+ * filas (2.1.357) enseña solo una parte, y la raya dice cuánto tapa, «─── ↑ 3 more ───»;
+ * entonces la primera fila que se ve ya no lleva su `❯`.
+ */
+export function escritoEnClaude(linea: (i: number) => string, filas: number): string | null {
+  const raya = (l: string) => /^\s*─{3,}(─{5}| [↑↓] \d+ more ─)/.test(l);
+  let abajo = filas - 1;
+  for (; abajo >= 0 && !raya(linea(abajo)); abajo--) {
+    // En la columna 0 no va nada de su pie: es el prompt de una consola.
+    if (/^\S/.test(linea(abajo))) return null;
+  }
+  let arriba = abajo - 1;
+  while (arriba >= 0 && !raya(linea(arriba))) arriba--;
+  if (arriba < 0 || !(linea(arriba).includes("↑") || /^[❯>]/.test(linea(arriba + 1)))) return null;
+  const dentro: string[] = [];
+  for (let i = arriba + 1; i < abajo; i++) dentro.push(linea(i).replace(/^[❯>]/, ""));
+  return dentro.join("\n").trim();
 }
 
 /** Lo que Gemini pinta en su caja vacía. Solo la frase de los mensajes: la de
@@ -111,9 +129,9 @@ export function esperaEnSuCajaGemini(linea: (i: number) => string, filas: number
   return textoDeCajaGemini(linea, filas, 3) === VACIA_GEMINI;
 }
 
-/** Lo escrito en la caja de Gemini, en una línea, si la caja ocupa como mucho
+/** Lo escrito en la caja de Gemini, con sus filas unidas por `junta`, si la caja ocupa como mucho
     `max` filas; `null` si lo de abajo no es su caja o no empieza por ` > ` (` * `). */
-function textoDeCajaGemini(linea: (i: number) => string, filas: number, max: number): string | null {
+function textoDeCajaGemini(linea: (i: number) => string, filas: number, max: number, junta = " "): string | null {
   let i = filas - 1;
   for (; i >= 0 && !abajoGemini(linea(i)); i--) {
     const l = linea(i);
@@ -128,14 +146,13 @@ function textoDeCajaGemini(linea: (i: number) => string, filas: number, max: num
   if (i < 0 || j < 0 || !dentro.length) return null;
   const primera = /^ [>*] (.*)$/.exec(dentro[0]);
   if (!primera) return null;
-  return [primera[1], ...dentro.slice(1)].map((s) => s.trim()).join(" ").trim();
+  return [primera[1], ...dentro.slice(1)].map((s) => s.trim()).join(junta).trim();
 }
 
-/** La caja de Gemini con `texto` escrito, exactamente (la línea de una entrega,
-    que en un panel estrecho ocupa varias filas). */
-export function cajaGeminiTiene(linea: (i: number) => string, filas: number, texto: string): boolean {
-  const escrito = textoDeCajaGemini(linea, filas, 12);
-  return escrito !== null && soloLetras(escrito) === soloLetras(texto);
+/** Lo escrito en la caja de Gemini, que en un panel estrecho ocupa varias filas. */
+export function escritoEnGemini(linea: (i: number) => string, filas: number): string | null {
+  const escrito = textoDeCajaGemini(linea, filas, 40, "\n");
+  return escrito?.replace(/\s+/g, " ") === VACIA_GEMINI ? "" : escrito;
 }
 
 /** Gemini dice que trabaja con «(esc to cancel, 5s)» junto a su ruedita. Y si
@@ -150,9 +167,9 @@ export function trabajaGemini(linea: (i: number) => string, filas: number): bool
 }
 
 const LECTORES: Record<CajaEnPantalla, LectorDeCaja> = {
-  claude: { enSuCaja: esperaEnSuCaja, trabaja: trabajaEnPantalla },
-  codex: { enSuCaja: esperaEnSuCajaCodex, trabaja: trabajaEnPantalla, tieneEscrito: cajaCodexTiene },
-  gemini: { enSuCaja: esperaEnSuCajaGemini, trabaja: trabajaGemini, tieneEscrito: cajaGeminiTiene },
+  claude: { enSuCaja: esperaEnSuCaja, trabaja: trabajaEnPantalla, escrito: escritoEnClaude },
+  codex: { enSuCaja: esperaEnSuCajaCodex, trabaja: trabajaEnPantalla, escrito: escritoEnCodex },
+  gemini: { enSuCaja: esperaEnSuCajaGemini, trabaja: trabajaGemini, escrito: escritoEnGemini },
 };
 
 /** El lector de la caja del CLI que corre en una terminal, o `null` si no se

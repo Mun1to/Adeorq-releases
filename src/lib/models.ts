@@ -47,8 +47,8 @@ export const A_MANO: ModelAlias[] = ["haiku", "sonnet", "opus"];
  */
 export const ULTIMOS: Record<ModelAlias, string> = {
   fable: "Fable 5.2",
-  opus: "Opus 5.5",
-  sonnet: "Sonnet 5.5",
+  opus: "Opus 5.6",
+  sonnet: "Sonnet 5.6",
   haiku: "Haiku 5.5",
 };
 

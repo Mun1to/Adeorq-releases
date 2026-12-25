@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../lib/i18n";
 import { comoFuente, esVideo } from "../lib/fondo";
+import { useFondoLigero } from "../lib/fondoLigero";
 import { useFuenteDeVideo } from "../lib/videoEnLinux";
 import {
   ENCUADRE_DEFECTO,
@@ -97,8 +98,10 @@ export default function EncuadreFondo({ path, sello, desenfoque, encuadre, onEnc
       e.currentTarget.releasePointerCapture(e.pointerId);
   }, []);
 
-  const src = comoFuente(path, sello);
-  const deVideo = useFuenteDeVideo(esVideo(path) ? src : "");
+  // La misma copia ligera que el fondo: el original sería un segundo 4K a la vez.
+  const ruta = useFondoLigero(path, sello);
+  const src = ruta ? comoFuente(ruta, sello) : "";
+  const deVideo = useFuenteDeVideo(ruta && esVideo(ruta) ? src : "");
   // El desenfoque NO se aplica en la miniatura: a este tamaño 12 px de blur se
   // comen la foto entera y no se ve qué se está encuadrando. La escala sí lleva
   // su cuenta, así que el recorte que se ve es el que va a quedar.
@@ -117,7 +120,7 @@ export default function EncuadreFondo({ path, sello, desenfoque, encuadre, onEnc
         title={t("Arrastra para mover la foto. La rueda acerca y aleja.")}
       >
         {esVideo(path) ? (
-          <video className="enc-medio" src={deVideo} autoPlay loop muted playsInline style={style} />
+          <video className="enc-medio" src={deVideo || undefined} autoPlay loop muted playsInline style={style} />
         ) : (
           <img className="enc-medio" src={src} alt="" draggable={false} style={style} />
         )}

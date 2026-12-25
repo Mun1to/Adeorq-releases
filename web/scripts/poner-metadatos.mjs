@@ -187,6 +187,8 @@ const soloTexto = (html) =>
     .replace(/&gt;/g, '>')
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
     .replace(/\s+/g, ' ')
+    // La etiqueta quitada deja un espacio: «en <a>la guía</a>.» no puede quedar «la guía .».
+    .replace(/ ([.,;:!?)»])/g, '$1')
     .trim()
 
 /**

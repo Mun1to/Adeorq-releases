@@ -21,6 +21,15 @@ fn main() {
         }
         std::process::exit(0);
     }
+    // El modelo de voz, cargado aparte mientras se habla. Ver `voz/oido.rs`.
+    #[cfg(windows)]
+    if args.len() > 2 && args[1] == "--voz" {
+        std::process::exit(adeorq_lib::voz_principal(&args[2]));
+    }
+    // El modo dormir: las pantallas en negro, en su propio proceso (`dormir.rs`).
+    if args.len() > 1 && (args[1] == "--dormir" || args[1] == "--dormir-restaurar") {
+        std::process::exit(adeorq_lib::dormir::principal(&args[1..]));
+    }
     // `adeorq secreto <nombre> [para qué] [-- comando]`: pide y guarda un token,
     // o lanza un comando con él, sin escribirlo nunca. Ver `pedir_secreto.rs`.
     if args.len() > 1 && args[1] == "secreto" {

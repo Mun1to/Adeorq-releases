@@ -21,7 +21,7 @@
 import { actaDeRelevo } from "./relevo";
 import { soltarAlSalir } from "./arranque";
 import { claudeCommand, comandoDe, withEffort, type PermissionMode } from "./lanzar";
-import { cuantoFalta, elegirCuenta, type CuentaViva } from "./router";
+import { callada, cuantoFalta, elegirCuenta, type CuentaViva } from "./router";
 import { mainAccount, type Account } from "./pty";
 import { proveedorDe, sabe } from "./providers";
 import { apuntarDelegada, delegadaDe } from "./delegadas";
@@ -103,6 +103,8 @@ export function cuentaDelRelevo(vivas: CuentaViva[], agotadaDir: string, ahora =
   const e = elegirCuenta(otras, ahora);
   if (!e) return { error: "no hay otra cuenta de Claude con la sesión iniciada." };
   if (e.sinSitio) return { error: `ninguna otra cuenta tiene sitio (${e.porque})` };
+  // Pasar una conversación en marcha a una que no dice su gasto es probar suerte.
+  if (callada(e.viva)) return { error: `«${e.viva.cuenta.label}» no dice su gasto: puede tener la sesión caducada.` };
   return { viva: e.viva, porque: e.porque };
 }
 

@@ -185,6 +185,22 @@ void (async () => {
   comprueba("ni una «y»", (await elegirEnMenu(f.io, "y", rapido)) === "no-es-menu" && f.teclas.length === 0, f.teclas);
 }
 {
+  // 14-dic-2026: con «111» en la caja, el permiso no admite respuesta hasta apartarlo.
+  const f = menuFalso(SI_NO);
+  let apartado = false;
+  const teclas: string[] = [];
+  const io: EntradaSelector = {
+    escribir: async (x) => {
+      teclas.push(x);
+      if (x === "\x13") apartado = true;
+      else await f.io.escribir(x);
+    },
+    pantalla: () => (apartado ? f.io.pantalla() : [" Do you want to proceed?", "   1. Yes", "   2. No", "❯ 111", " Send or clear your message to answer · ctrl+s to stash"]),
+    esperar: async () => {},
+  };
+  comprueba("con algo escrito en la caja, se aparta y se elige", (await elegirEnMenu(io, "1", rapido)) === "elegida" && teclas[0] === "\x13" && teclas.at(-1) === "\r" && !teclas.includes("1"), teclas);
+}
+{
   const io: EntradaSelector = { escribir: async () => {}, pantalla: () => null, esperar: async () => {} };
   comprueba("sin pantalla: «no-es-menu», y quien llama teclea el número", (await elegirEnMenu(io, "1", rapido)) === "no-es-menu");
 }

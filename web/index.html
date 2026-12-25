@@ -108,6 +108,14 @@
         },
         {
           "@type": "Question",
+          "name": "¿Por qué terminales y no la app de escritorio de Claude o Codex?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "El agente es el mismo. En la terminal corre el CLI entero, con todas sus órdenes, y caben todas las marcas a la vez; Adeorq le añade lo que la terminal no tiene, como saber quién acabó o ver lo que tocó. Lo bueno y lo malo de cada forma, en app de escritorio o terminal."
+          }
+        },
+        {
+          "@type": "Question",
           "name": "¿Es open source?",
           "acceptedAnswer": {
             "@type": "Answer",
@@ -127,7 +135,7 @@
           "name": "¿Hay versión para macOS o Linux?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Sí, de las dos. Linux: cada versión publica un AppImage, un .deb y un .rpm. Mac: un .dmg para Apple Silicon (del M1 en adelante) con macOS 12 o más, firmado y notarizado por Apple; los Mac con Intel no están soportados. Todavía no se ha usado a diario en un Mac real: si algo falla, cuéntanoslo."
+            "text": "Sí, de las dos. Linux: cada versión publica un AppImage, un.deb y un.rpm. Mac: un.dmg para Apple Silicon (del M1 en adelante) con macOS 12 o más, firmado y notarizado por Apple; los Mac con Intel no están soportados. Todavía no se ha usado a diario en un Mac real: si algo falla, cuéntanoslo."
           }
         },
         {
@@ -1220,6 +1228,15 @@
       </details>
 
       <details class="pregunta" name="faq">
+        <summary><span data-en="faq.qApp">¿Por qué terminales y no la app de escritorio de Claude o Codex?</span><svg class="pregunta__flecha" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="m4.5 7.2 3.793 3.793a1 1 0 0 0 1.414 0L13.5 7.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+        <p data-en="faq.rApp">El agente es el mismo. En la terminal corre
+           el CLI entero, con todas sus órdenes, y caben todas las marcas a la vez;
+           Adeorq le añade lo que la terminal no tiene, como saber quién acabó o ver
+           lo que tocó. Lo bueno y lo malo de cada forma, en
+           <a href="/app-de-escritorio-o-terminal">app de escritorio o terminal</a>.</p>
+      </details>
+
+      <details class="pregunta" name="faq">
         <summary><span data-en="faq.q3">¿Es open source?</span><svg class="pregunta__flecha" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="m4.5 7.2 3.793 3.793a1 1 0 0 0 1.414 0L13.5 7.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
         <p data-en="faq.r3">Sí. El código está publicado entero con la licencia AGPL-3.0, una
            licencia libre de la Free Software Foundation: puedes leerlo, usarlo en
@@ -1368,6 +1385,7 @@
         <a href="/claude-code-windows" data-en="pie.claudeWindows" data-en-attr="href:pie.claudeWindows.href">Claude Code en Windows</a>
         <a href="/claude-code-codex-gemini" data-en="pie.variosClientes" data-en-attr="href:pie.variosClientes.href">Claude Code, Codex y Gemini</a>
         <a href="/comparativa" data-en="pie.comparativa" data-en-attr="href:pie.comparativa.href">Frente a Warp y otros</a>
+        <a href="/app-de-escritorio-o-terminal" data-en="pie.appOTerminal" data-en-attr="href:pie.appOTerminal.href">App de escritorio o terminal</a>
       </div>
     </nav>
   </div>

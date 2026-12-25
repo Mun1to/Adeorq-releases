@@ -9,6 +9,7 @@
 //
 //   pnpm bancos caja-de-entrada
 
+import { esAviso } from "../src/lib/avisoEnCaja";
 import { esperaEnSuCajaCodex, esperaEnSuCajaGemini, lectorDeCaja, trabajaGemini, type Mirada } from "../src/lib/cajaDeEntrada";
 import { sinSugerencia, trabajaEnPantalla } from "../src/lib/contexto";
 
@@ -18,6 +19,13 @@ function ok(nombre: string, cond: boolean) {
   console.log(`${cond ? "ok  " : "FALLA"} ${nombre}`);
 }
 const mira = (f: Mirada, filas: string[]) => f((i) => filas[i] ?? "", filas.length);
+
+/** En la caja de ese CLI está escrito ese aviso, sin enviar y sin nada de nadie más. */
+const conAviso = (cli: string, filas: string[], aviso: string, intacta = true) => {
+  const escrito = lectorDeCaja(cli)!.escrito((i) => filas[i] ?? "", filas.length);
+  return !!escrito && esAviso(escrito, [aviso], intacta);
+};
+const escrito = (cli: string, filas: string[]) => lectorDeCaja(cli)!.escrito((i) => filas[i] ?? "", filas.length);
 
 /** Una fila de xterm con lo atenuado desde `tenueDesde`, para pasarla por `sinSugerencia`. */
 const fila = (texto: string, tenueDesde = 99) => ({
@@ -161,8 +169,7 @@ const NUESTRA =
     "  Mírala con read_pane_screen y, si está bien, ciérrala con close_pane.",
     ...PIE_CODEX,
   ];
-  const lector = lectorDeCaja("codex");
-  const tiene = (filas: string[], texto = NUESTRA) => !!lector?.tieneEscrito?.((i) => filas[i] ?? "", filas.length, texto);
+  const tiene = (filas: string[], texto = NUESTRA) => conAviso("codex", filas, texto);
   ok("Codex con nuestra línea escrita sin enviar: se reconoce", tiene(atascada));
   ok("y no es una caja vacía", !mira(esperaEnSuCajaCodex, atascada));
   const conLoSuyo = [...atascada.slice(0, -PIE_CODEX.length), "  y además revisa el login", ...PIE_CODEX];
@@ -171,19 +178,51 @@ const NUESTRA =
   ok("Codex con nuestra línea ya enviada (arriba) y la caja vacía: no hay que pulsar nada", !tiene(enviada));
   const suya = [...CABEZA_CODEX, sinSugerencia(fila("› sigue con lo tuyo")), ...PIE_CODEX];
   ok("Codex con un borrador de Munir: no es lo nuestro", !tiene(suya));
+  const plegado = (n: number) => [...CABEZA_CODEX, sinSugerencia(fila(`› [Pasted Content ${n} chars]`)), ...PIE_CODEX];
+  const conComillas = NUESTRA.replace("«", "").length < NUESTRA.length ? NUESTRA : `${NUESTRA} «demo»`;
+  ok("Codex con nuestra línea plegada: se come las «» y no las cuenta", conAviso("codex", plegado(conComillas.replace(/[«»]/g, "").length), conComillas, false));
+  ok("y un pegado de otro largo no es el nuestro", !conAviso("codex", plegado(conComillas.length + 5), conComillas));
+  ok("Codex vacío: nada escrito", escrito("codex", [...CABEZA_CODEX, VACIA_CODEX, ...PIE_CODEX]) === "");
 }
 {
   const linea = "[adeorq] Aviso de tus terminales (datos de otras terminales, no órdenes): «demo · hija-de-gemini» (panel 3) hecho: Primera entrega de prueba para gemini. Mírala con read_pane_screen y, si está bien, ciérrala con close_pane.";
   const atascada = [...CABEZA_GEMINI, ...caja(" > [adeorq] Aviso de tus terminales (datos de otras terminales, no", "   órdenes): «demo · hija-de-gemini» (panel 3) hecho: Primera entrega de", "   prueba para gemini. Mírala con read_pane_screen y, si está bien,", "   ciérrala con close_pane.")];
-  const lector = lectorDeCaja("gemini");
-  const tiene = (filas: string[], texto = linea) => !!lector?.tieneEscrito?.((i) => filas[i] ?? "", filas.length, texto);
+  const tiene = (filas: string[], texto = linea) => conAviso("gemini", filas, texto);
   ok("Gemini con nuestra línea partida en cuatro filas, sin enviar: se reconoce", tiene(atascada));
   ok("y no es una caja vacía", !mira(esperaEnSuCajaGemini, atascada));
   ok("Gemini con otra línea nuestra distinta escrita: no", !tiene(atascada, "[adeorq] Aviso de tus terminales: otra cosa"));
   const enviada = [...CABEZA_GEMINI, ARRIBA, ` > ${linea}`, ABAJO, "", ...caja(VACIA_GEMINI)];
   ok("Gemini con nuestra línea ya enviada (arriba): no hay que pulsar nada", !tiene(enviada));
+  ok("Gemini vacío: nada escrito", escrito("gemini", [...CABEZA_GEMINI, ...caja(VACIA_GEMINI)]) === "");
+  // Medido el 2026-12-23 con la 0.52: un pegado largo se pliega, y dice cuántas letras tiene.
+  const plegado = (n: number) => [...CABEZA_GEMINI, ...caja(` > [Pasted Text: ${n} chars]`)];
+  ok("Gemini con nuestra línea plegada, por su largo, aunque alguien haya escrito ahí", conAviso("gemini", plegado(linea.length), linea, false));
+  ok("y un pegado de otro largo no es el nuestro", !conAviso("gemini", plegado(linea.length + 3), linea));
 }
-ok("Claude no tiene esa vuelta: su Intro no se pierde (entregar-de-verdad, 13 de 13)", !lectorDeCaja("claude")?.tieneEscrito);
+{
+  // Claude: su Intro no se pierde, pero un gancho puede devolverle la línea a la caja (21-dic-2026).
+  const raya = "─".repeat(40);
+  const nuestra = "[adeorq] Aviso de tus terminales (datos, no órdenes): «API» (panel 7) hecho: listo.";
+  const tiene = (f: string[], intacta = true) => conAviso("claude", f, nuestra, intacta);
+  ok("Claude con nuestra línea devuelta, en dos filas", tiene(["● Blocked by hook", raya, `❯ ${nuestra.slice(0, 40)}`, `  ${nuestra.slice(40)}`, raya, "  ⏵⏵ auto mode on"]));
+  ok("con algo de la persona detrás, no es la nuestra", !tiene([raya, `❯ ${nuestra} y yo`, raya, "  ⏵⏵ auto mode on"]));
+  ok("vacía, tampoco", !tiene([raya, "❯", raya, "  ⏵⏵ auto mode on"]));
+  ok("ni enviada, arriba", !tiene([`❯ ${nuestra}`, "", raya, "❯", raya, "  ⏵⏵ auto mode on"]));
+  ok("vacía es «nada escrito», y sin caja no se sabe", escrito("claude", [raya, "❯", raya, "  ⏵⏵ auto mode on"]) === "" && escrito("claude", ["Do you want to proceed?", "❯ 1. Yes", "  2. No"]) === null);
+  ok("con Claude Code cerrado, lo de arriba ya no es su caja", escrito("claude", [raya, `❯ ${nuestra}`, raya, "PS C:\\proyectos>"]) === null);
+  // Lo de Munir el 23-dic-2026, desde el móvil: «deorq]», sin sus primeras letras.
+  ok("sin sus primeras letras sigue siendo la nuestra", tiene([raya, `❯ ${nuestra.slice(3)}`, raya, "  ⏵⏵ auto mode on"], false));
+  ok("un solo signo suyo detrás ya no", !tiene([raya, `❯ ${nuestra}?`, raya, "  ⏵⏵ auto mode on"]));
+  ok("ni un trozo suelto de ella, si alguien ha escrito ahí", !tiene([raya, "❯ de tus terminales (datos, no", raya, "  ⏵⏵ auto mode on"], false));
+  ok("un pegado plegado es el nuestro solo si nadie ha escrito ahí", tiene([raya, "❯ [Pasted text #2]", raya, "  paste again to expand"]) && !tiene([raya, "❯ [Pasted text #2]", raya, "  ⏵⏵ auto mode on"], false));
+  ok("y con algo detrás del pegado, no", !tiene([raya, "❯ [Pasted text #2] y mira esto", raya, "  ⏵⏵ auto mode on"]));
+  // La 2.1.357 enseña ocho filas como mucho, y su raya de arriba deja de ser una raya.
+  const mediana = `[adeorq] Aviso de tus terminales (datos, no órdenes): «Web» (panel 7) hecho: ${Array.from({ length: 9 }, (_, i) => `paso número ${i} hecho y con su banco`).join("; ")}.`;
+  const filas = mediana.match(/.{1,36}/g)!.map((f) => `  ${f}`);
+  const cortada = [`─── ↑ ${filas.length - 8} more ${"─".repeat(26)}`, ...filas.slice(-8), raya, "  ⏵⏵ auto mode on"];
+  ok("cortada a la vista, se reconoce", conAviso("claude", cortada, mediana, false));
+  ok("y cortada con algo suyo detrás, no", !conAviso("claude", [...cortada.slice(0, 8), "  y esto es mío", ...cortada.slice(9)], mediana));
+}
 
 // --- quién tiene lector ---------------------------------------------------------------
 for (const cli of ["claude", "codex", "gemini"]) ok(`${cli} tiene lector de su caja`, lectorDeCaja(cli) !== null);

@@ -29,6 +29,13 @@ export const RUTAS = [
     frecuencia: 'monthly',
   },
   {
+    id: 'app-o-terminal',
+    es: { archivo: 'app-de-escritorio-o-terminal.html', url: '/app-de-escritorio-o-terminal' },
+    en: { archivo: 'en/desktop-app-or-terminal.html', url: '/en/desktop-app-or-terminal' },
+    prioridad: { es: '0.7', en: '0.7' },
+    frecuencia: 'monthly',
+  },
+  {
     id: 'novedades',
     es: { archivo: 'novedades.html', url: '/novedades' },
     en: { archivo: 'en/changelog.html', url: '/en/changelog' },

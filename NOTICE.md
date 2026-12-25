@@ -120,6 +120,11 @@ files under their own. Each one governs its component and Adeorq's licence does
 not replace it. The full list with every copyright notice is in
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
+**Voice model.** Adeorq ships no speech model. If you ask for it in Settings, it
+downloads Parakeet TDT 0.6B v3 by NVIDIA, licensed under
+[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) and converted to GGUF by
+ggml-org, together with whisper.cpp (MIT), which runs it on your own machine.
+
 **What Adeorq does on your machine.** It runs processes and writes to your files
 because that is what it is for. Keep backups of your work, as with any other
 tool. To check for yourself what it really does, open [`AI-AUDIT.md`](AI-AUDIT.md)

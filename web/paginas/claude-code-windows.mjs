@@ -75,6 +75,7 @@ const ES = {
         parrafos(
           `Anthropic tiene <a href="${DOCS}/desktop-quickstart" rel="noopener">su propia app de escritorio</a> para Windows, con Claude Code dentro y sesiones en paralelo. <b>Si solo usas Claude Code y te gusta su interfaz, es la opción oficial.</b>`,
           'Adeorq es otra cosa: el CLI de siempre en terminales reales, con Codex, Gemini CLI y otros clientes al lado, en la misma ventana.',
+          'Lo bueno y lo malo de cada forma, con datos oficiales, en <a href="/app-de-escritorio-o-terminal">app de escritorio o terminal</a>.',
         ),
     ],
   },
@@ -165,6 +166,7 @@ const EN = {
         parrafos(
           `Anthropic has <a href="${DOCS}/desktop-quickstart" rel="noopener">its own desktop app</a> for Windows, with Claude Code inside and parallel sessions. <b>If you only use Claude Code and like its interface, that is the official option.</b>`,
           'Adeorq is something else: the same CLI in real terminals, with Codex, Gemini CLI and other clients next to it, in the same window.',
+          'The good and the bad of each, with official data, in <a href="/en/desktop-app-or-terminal">desktop app or terminal</a>.',
         ),
     ],
   },

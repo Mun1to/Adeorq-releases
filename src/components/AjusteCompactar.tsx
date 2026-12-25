@@ -6,11 +6,12 @@
 // trabajo, y se compacta); «sin commits» manda `/fin sin commits`, que la skill entiende.
 // Nunca con el agente trabajando, y subir sigue pidiendo su palabra. Lo leen los paneles
 // al sonar su campana (`leerModoSolo`, en lib/contexto.ts), así que vale sin reiniciar nada.
-// Y compactar las quietas (Munir, 2026-11-23): a los 55 minutos sin hablarle, con la caché
-// de una hora todavía viva, solo `/compact` y nada después (`QUIETA_MS`, `alQuieto`).
+// Y las quietas (`alQuieto`): con la caché de una hora a punto de caducar, avisar (de
+// fábrica desde el 2026-12-23, que Munir quiere su `/fin` antes de compactar), compactarlas
+// solas con un `/compact` y nada después, como desde el 2026-11-23, o nada.
 
 import { useState } from "react";
-import { guardarModoSolo, guardarQuietas, guardarSugerir, leerModoSolo, leerQuietas, leerSugerir, type ModoSolo } from "../lib/contexto";
+import { guardarModoSolo, guardarQuietas, guardarSugerir, leerModoSolo, leerQuietas, leerSugerir, type ModoQuietas, type ModoSolo } from "../lib/contexto";
 import { useT } from "../lib/i18n";
 import { guardarVueltaArriba, leerVueltaArriba } from "../lib/vueltaArribaVivo";
 
@@ -49,17 +50,20 @@ export default function AjusteCompactar() {
           }}
         />
       </label>
-      <label className="setting-row setting-switch">
-        <span>{t("Compactar sola una terminal que lleve 55 minutos quieta, desde los 100.000 tokens, antes de que caduque su caché")}</span>
-        <input
-          type="checkbox"
-          checked={quietas}
+      <label className="setting-row setting-compactar">
+        <span>{t("Una terminal parada casi una hora, desde los 100.000 tokens")}</span>
+        <select
+          value={quietas}
           onChange={(e) => {
-            const si = e.currentTarget.checked;
-            setQuietas(si);
-            guardarQuietas(si);
+            const m = e.currentTarget.value as ModoQuietas;
+            setQuietas(m);
+            guardarQuietas(m);
           }}
-        />
+        >
+          <option value="avisar">{t("Avisar antes de que salga más cara")}</option>
+          <option value="sola">{t("Compactarla sola, sin /fin")}</option>
+          <option value="no">{t("Nada")}</option>
+        </select>
       </label>
       {/* Lo otro que se teclea solo en una terminal: el aviso a la que abrió
           otras por MCP cuando una de ellas acaba (`lib/vueltaArribaVivo.ts`). */}

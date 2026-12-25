@@ -30,18 +30,45 @@ use std::time::Duration;
 
 use tauri::Emitter;
 
-/// Cuánto se espera a que alguien pegue el secreto antes de rendirse. Cinco
-/// minutos es de sobra para ir a por el token y volver, y poco para que un
-/// comando olvidado se quede colgado toda la noche.
-const ESPERA: Duration = Duration::from_secs(300);
+/// Cuánto se espera a que alguien pegue el secreto antes de rendirse. Con cinco
+/// minutos, la ventana se cerró mientras Munir entraba en Stripe, cambiaba a modo
+/// real y revelaba la clave (10-dic-2026). `USO` lo dice, y tiene que decir lo mismo.
+const ESPERA: Duration = Duration::from_secs(15 * 60);
+
+/// Sin decir para qué, la ventana no se abre: a Munir le salió una que pedía «buffer» a
+/// secas y tuvo que preguntar a otra sesión qué era (12-dic-2026).
+const FALTA_PARA_QUE: &str = "falta el para qué: es lo que lee la persona en la ventana para saber qué clave es y de dónde sacarla.\n\
+     Repite así: adeorq secreto <nombre> \"<para qué la quieres y en qué web se saca>\"\n\
+     (con un comando detrás también vale: adeorq secreto <nombre> \"<para qué>\" --env VARIABLE -- <comando>)";
 
 /// El prefijo con el que estos secretos viven en el almacén, para no chocar con
 /// las claves de API de los proveedores (`api:claude` y compañía).
 pub(crate) const ESPACIO: &str = "agente:";
 
 /// Las peticiones que están esperando respuesta, por nombre de secreto.
-fn esperando() -> &'static Mutex<HashMap<String, Sender<Option<String>>>> {
-    static M: OnceLock<Mutex<HashMap<String, Sender<Option<String>>>>> = OnceLock::new();
+/// Lo que contesta la ventana.
+enum Contesta {
+    Dada(String),
+    No,
+    /// «No sé qué es esto»: a Munir le pidieron la de un servicio en el que no
+    /// tenía ni cuenta, y solo podía cancelar (12-dic-2026).
+    NoSabe,
+}
+
+/// Lo que lee el agente cuando no hay clave.
+fn por_que_no(c: &Contesta, guardada: bool) -> &'static str {
+    match c {
+        Contesta::NoSabe => {
+            "quien la tiene que pegar no sabe qué es. No la vuelvas a pedir todavía: explícaselo antes por el chat, en \
+             llano, con qué servicio es, para qué la necesitas, de dónde se saca y si cuesta dinero, y espera a que conteste"
+        }
+        _ if guardada => "no se la has dado",
+        _ => "lo has cancelado",
+    }
+}
+
+fn esperando() -> &'static Mutex<HashMap<String, Sender<Contesta>>> {
+    static M: OnceLock<Mutex<HashMap<String, Sender<Contesta>>>> = OnceLock::new();
     M.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -191,6 +218,7 @@ pub fn atender(app: &tauri::AppHandle, nombre: &str, motivo: &str, quien: QuienP
             ));
         }
         Paso::PreguntarSiDar => false,
+        Paso::Pegar { .. } if motivo.trim().is_empty() => return Err(FALTA_PARA_QUE.into()),
         Paso::Pegar { reemplaza } => reemplaza,
     };
     // Lo que se responde en la ventana: dársela (la guardada) o pegar una.
@@ -218,6 +246,7 @@ pub fn atender(app: &tauri::AppHandle, nombre: &str, motivo: &str, quien: QuienP
             "nombre": nombre,
             "motivo": motivo,
             "deFuera": de_fuera,
+            "panel": if let QuienPide::Terminal(n) = quien { Some(n) } else { None },
             "guardada": guardada.is_some(),
             "reemplaza": reemplaza,
             "muerta": muerta,
@@ -234,13 +263,12 @@ pub fn atender(app: &tauri::AppHandle, nombre: &str, motivo: &str, quien: QuienP
 
     match respuesta {
         // Solo guardarla: lo pegado se quedó en el almacén y no vuelve a nadie.
-        Ok(Some(_)) if !pide.valor => Ok(None),
-        Ok(Some(valor)) => {
+        Ok(Contesta::Dada(_)) if !pide.valor => Ok(None),
+        Ok(Contesta::Dada(valor)) => {
             apuntar_uso(nombre, quien);
             Ok(Some(valor))
         }
-        Ok(None) if guardada.is_some() => Err("no se la has dado".into()),
-        Ok(None) => Err("lo has cancelado".into()),
+        Ok(c) => Err(por_que_no(&c, guardada.is_some()).into()),
         Err(_) => Err("nadie contestó a tiempo".into()),
     }
 }
@@ -257,7 +285,7 @@ pub fn secreto_permitir(nombre: String, dar: bool) -> Result<(), String> {
     let tx = esperando().lock().map_err(|_| "el buzón está roto")?.remove(&nombre);
     match tx {
         Some(tx) => {
-            let _ = tx.send(valor);
+            let _ = tx.send(valor.map_or(Contesta::No, Contesta::Dada));
             Ok(())
         }
         None => Err(format!("ya no había nadie esperando «{nombre}»")),
@@ -310,7 +338,7 @@ fn apuntar_uso(nombre: &str, quien: QuienPide) {
 /// `guardar` decide si queda en el almacén para la próxima vez o si vale solo
 /// para este comando: un token de una tarde no tiene por qué quedarse a vivir.
 #[tauri::command(async)]
-pub fn secreto_responder(app: tauri::AppHandle, nombre: String, valor: Option<String>, guardar: bool) -> Result<(), String> {
+pub fn secreto_responder(app: tauri::AppHandle, nombre: String, valor: Option<String>, guardar: bool, no_sabe: bool) -> Result<(), String> {
     if !nombre_valido(&nombre) {
         return Err("nombre no válido".into());
     }
@@ -328,7 +356,11 @@ pub fn secreto_responder(app: tauri::AppHandle, nombre: String, valor: Option<St
         // El error de envío se traga a propósito: significa que el que
         // esperaba ya se cansó, y eso no es culpa de quien acaba de pegar.
         Some(tx) => {
-            let _ = tx.send(valor);
+            let _ = tx.send(match valor {
+                Some(v) => Contesta::Dada(v),
+                None if no_sabe => Contesta::NoSabe,
+                None => Contesta::No,
+            });
             Ok(())
         }
         None => Err(format!("ya no había nadie esperando «{nombre}»")),
@@ -435,9 +467,11 @@ pub fn secreto_de_agente_olvidar(nombre: String) -> Result<(), String> {
 const USO: &str = concat!(
     "Uso:\n",
     "    adeorq secreto --lista                                  las claves que ya hay (solo nombres)\n",
-    "    adeorq secreto <nombre> \"<para qué>\"                    pedirla y guardarla\n",
+    "    adeorq secreto <nombre> \"<para qué>\"                    pedirla y guardarla (el para qué es obligatorio)\n",
     "    adeorq secreto <nombre> [--env VARIABLE] -- <comando> [args…]\n",
-    "    adeorq secreto <nombre> --nueva \"<para qué>\"            pedir otra (la de antes ya no vale)\n\n",
+    "    adeorq secreto <nombre> --nueva \"<para qué>\"            pedir otra: la de antes ya no vale, o hay\n",
+    "                                                            guardadas de nombre parecido y no es ninguna\n\n",
+    "La ventana espera 15 minutos a que la peguen. Si no se guarda ninguna, sale con 1.\n\n",
     "La tercera forma lanza <comando> con la clave en la variable de entorno\n",
     "(por defecto el nombre en mayúsculas, con _ en vez de -), y en su salida la\n",
     "clave sale como ***. La clave no se escribe nunca en texto, ni por consola\n",
@@ -964,6 +998,20 @@ mod pruebas {
     /// El protocolo entero contra un servidor de mentira: se manda la petición,
     /// se contesta, y el valor llega. Con puerto propio porque el 3012 lo tiene
     /// la Adeorq de verdad en la máquina de trabajo.
+    #[test]
+    fn no_saber_que_es_no_es_cancelarla() {
+        assert_eq!(por_que_no(&Contesta::No, false), "lo has cancelado");
+        assert_eq!(por_que_no(&Contesta::No, true), "no se la has dado");
+        let t = por_que_no(&Contesta::NoSabe, false);
+        assert!(t.contains("explícaselo antes por el chat") && t.contains("de dónde se saca") && !t.contains("  "), "{t}");
+    }
+
+    #[test]
+    fn la_ayuda_dice_lo_que_se_espera_y_que_el_para_que_es_obligatorio() {
+        assert!(USO.contains(&format!("espera {} minutos", ESPERA.as_secs() / 60)));
+        assert!(USO.contains("obligatorio") && FALTA_PARA_QUE.contains("para qué"));
+    }
+
     #[test]
     fn el_protocolo_trae_el_valor_y_cuenta_los_errores() {
         use std::io::{BufRead, BufReader, Write};

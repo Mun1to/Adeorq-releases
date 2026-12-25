@@ -5,12 +5,13 @@
 // caja. Se monta una vez, desde la campana (`Campana.tsx`, siempre montada).
 
 import { kindDeComando } from "../components/KindIcon";
+import { teclearAviso } from "./avisoEnCaja";
 import { useCabina } from "./cabina";
 import { lectorDeCaja } from "./cajaDeEntrada";
 import { enPantalla, trabajaEnPantalla } from "./contexto";
 import { tAhora } from "./i18n";
 import { proveedorDe, sabe } from "./providers";
-import { datosPanel, sendPty } from "./pty";
+import { datosPanel } from "./pty";
 import { leerPospuesto, leerSalud } from "./salud";
 import { crearSaludAgentes, MIRAR_SALUD_MS, type TerminalSalud } from "./saludAgentes";
 import { xtermDe } from "./terminales";
@@ -50,11 +51,8 @@ export function terminalSalud(id: number): TerminalSalud | null {
   };
 }
 
-/** Si su caja tiene escrita esa línea, sin enviar. */
-export function atascadaEn(id: number, linea: string): boolean {
-  const tiene = lectorDeCaja(clis.get(id) ?? "")?.tieneEscrito;
-  return !!tiene && enPantalla(xtermDe(id), (l, f) => tiene(l, f, linea));
-}
+/** Le teclea una línea de Adeorq a una terminal que `terminalSalud` acaba de mirar. */
+export const teclearSalud = (id: number, linea: string) => void teclearAviso(id, clis.get(id) ?? "", linea).catch(() => {});
 
 /** Engancha el aviso a las terminales; devuelve cómo soltarlo. */
 export function conectarSaludAgentes(): () => void {
@@ -64,9 +62,7 @@ export function conectarSaludAgentes(): () => void {
     pospuesto: leerPospuesto,
     paneles: () => Object.keys(useCabina.getState().estados).map(Number),
     terminal: terminalSalud,
-    teclear: (id, linea) => void sendPty(id, linea).catch(() => {}),
-    atascada: atascadaEn,
-    intro: (id) => void sendPty(id, "", true).catch(() => {}),
+    teclear: teclearSalud,
     t: tAhora,
   });
   const reloj = window.setInterval(() => void aviso.mirar(), MIRAR_SALUD_MS);

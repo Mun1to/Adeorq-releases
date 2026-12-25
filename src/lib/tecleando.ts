@@ -31,6 +31,9 @@ export function tecleandoEnOtro(id: number, ms = 4000): boolean {
   return !!ultima && ultima.pane !== id && Date.now() - ultima.at < ms;
 }
 
+/** ¿Está escribiendo ahora mismo en esa? */
+export const tecleandoEn = (id: number, ms = 4000): boolean => ultima?.pane === id && Date.now() - ultima.at < ms;
+
 /**
  * ¿Tiene el teclado una caja de escribir que no está dentro de `aqui`? Otra
  * terminal (su <textarea> de xterm), el Chat, un buscador.

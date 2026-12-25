@@ -100,6 +100,7 @@ import { trabajoDeFondoEnPantalla } from "../lib/vueltaArriba";
 import { apuntarFin, engancharFinDeTurno, type LeerTrabajo } from "../lib/finDeTurno";
 import { estadoDelAro } from "../lib/aroDeEstado";
 import { lectorDeCaja } from "../lib/cajaDeEntrada";
+import { DictadoTira, MicroBoton } from "./DictadoTerminal";
 import AvisoContexto from "./AvisoContexto";
 import { useNombreSolo } from "../lib/nombreSolo";
 import { useDatosCabecera } from "../lib/cabeceraTerminal";
@@ -2513,12 +2514,11 @@ export default function TerminalPane({
                 {bonito(ram.ramMb, lang)}
               </span>
             )}
-            {/* The path used to sit here too, and in C:\proyectos it was the same
-                text twice. The pill on the left already carries the whole path in
-                its tooltip, so this said nothing the header did not. */}
+            {/* No path here: the pill on the left already carries it whole in its tooltip. */}
           </div>
         )}
         <div className="ph-acts">
+          <MicroBoton id={id} />
           {/* Only on a terminal born in shadow, to reach its proposals. On every
               other terminal it did nothing but explain that shadow is chosen when
               the terminal opens, and nobody used it (Munir, 2026-11-08). */}
@@ -2606,8 +2606,8 @@ export default function TerminalPane({
           {suelta ? <DevolverIcon size={15} /> : <CloseIcon />}
         </button>
       </header>
-      {(needsLogin || ask || note || verCtx || colgado) && (
-        <div className="pane-overlays">
+      <div className="pane-overlays">
+          <DictadoTira id={id} />
           {colgado && (
             <div className="pane-alert">
               <span>
@@ -2690,8 +2690,7 @@ export default function TerminalPane({
             </div>
           )}
           {note && <div className="pane-note">{t(note)}</div>}
-        </div>
-      )}
+      </div>
       {/* El buscador, encima de la terminal y no en la cabecera: la cabecera
           es de la sesión (quién es, qué cuenta, qué estado) y esto es de lo que
           hay escrito dentro. Se monta solo cuando se abre, así que un panel sin

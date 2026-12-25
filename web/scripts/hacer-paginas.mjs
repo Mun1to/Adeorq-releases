@@ -20,6 +20,7 @@ import { textosNovedades } from '../paginas/novedades.mjs'
 import { textosClaudeWindows } from '../paginas/claude-code-windows.mjs'
 import { CLIENTES, textosVariosClientes } from '../paginas/claude-code-codex-gemini.mjs'
 import { textosComparativa } from '../paginas/comparativa.mjs'
+import { textosAppOTerminal } from '../paginas/app-o-terminal.mjs'
 import { FUERA_DE_LA_WEB } from './extraer-clientes.mjs'
 
 const WEB = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -51,6 +52,7 @@ const TEXTOS = {
   'claude-code-windows': textosClaudeWindows,
   'claude-code-codex-gemini': textosVariosClientes,
   comparativa: textosComparativa,
+  'app-o-terminal': textosAppOTerminal,
   novedades: (lang) => textosNovedades(lang, changelog),
 }
 

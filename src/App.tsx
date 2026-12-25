@@ -20,13 +20,12 @@ import PedirSecreto from "./components/PedirSecreto";
 import EscudoVentana from "./components/EscudoVentana";
 import SaludTapa from "./components/SaludTapa";
 import PedirAbrir from "./components/PedirAbrir";
-import PuenteMovil from "./components/PuenteMovil";
 import { conserjeCuenta, type ConserjeExec } from "./lib/conserje";
 import Vigia from "./components/Vigia";
 import WebAuto from "./components/WebAuto";
 import Copiloto from "./components/Copiloto";
 import type { CanvasPane } from "./components/CanvasView";
-import NewSession, { type Launch } from "./components/NewSession";
+import { NewSession, type Launch } from "./components/NewSessionPerezosa";
 import Orbe from "./components/Orbe";
 import Recorridos from "./components/Recorridos";
 import { Overlays } from "./components/Overlays";
@@ -186,6 +185,7 @@ import CerrarTodasVentana from "./components/CerrarTodasVentana";
 // se piden al pintarlas. Ver `lib/perezoso.tsx`: esto es lo que saca del
 // arranque el editor de código, el lienzo y sus librerías de dibujo.
 const EditorPane = perezoso(() => import("./components/EditorPane"));
+const PuenteMovil = perezoso(() => import("./components/PuenteMovil"));
 const SettingsView = perezoso(() => import("./components/SettingsView"));
 const CommandsView = perezoso(() => import("./components/CommandsView"));
 const CanvasView = perezoso(() => import("./components/CanvasView"));

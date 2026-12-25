@@ -297,6 +297,17 @@ pub fn por_que_no_esta(panel: u32, clave: &str, d: &Delegada, visto: Visto, ahor
     }
 }
 
+/// La delegada que nació con ese número de panel en un arranque anterior y nadie
+/// cerró, con su clave. Los números vuelven a empezar en cada arranque: el
+/// 11-dic-2026 quien las abrió recibió un «Pane 13 not found» a secas tras un
+/// reinicio, con la 13 abierta en otro número. Si hay varias, la más nueva.
+pub fn de_otro_arranque(libro: &Libro, panel: u32, arranque: u64) -> Option<(&String, &Delegada)> {
+    libro
+        .iter()
+        .filter(|(_, d)| d.panel == panel && d.arranque != arranque && d.cierre.is_none())
+        .max_by_key(|(_, d)| d.abierta_ms)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -326,6 +337,19 @@ mod tests {
         let d = std::env::temp_dir().join(format!("adeorq-delegadas-{nombre}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
+    }
+
+    #[test]
+    fn un_numero_de_antes_de_reiniciar_se_reconoce() {
+        let mut l = Libro::new();
+        l.insert("vieja".into(), Delegada { arranque: 5, ..una("Vieja", HOY - 9) });
+        l.insert("nueva".into(), una("Nueva", HOY));
+        l.insert("otra".into(), Delegada { panel: 4, ..una("Otra", HOY + 5) });
+        assert_eq!(de_otro_arranque(&l, 3, 99).unwrap().1.nombre, "Nueva");
+        assert_eq!(de_otro_arranque(&l, 3, 1_793_351_083_330).unwrap().1.nombre, "Vieja");
+        assert!(de_otro_arranque(&l, 8, 99).is_none());
+        l.get_mut("nueva").unwrap().cierre = Some(Cierre { ms: HOY, como: Como::ClosePane, por: None, rastro: None });
+        assert_eq!(de_otro_arranque(&l, 3, 99).unwrap().1.nombre, "Vieja");
     }
 
     #[test]

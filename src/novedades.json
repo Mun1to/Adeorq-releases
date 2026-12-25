@@ -1,4 +1,34 @@
 {
+  "0.9.285": [
+    {
+      "vista": "ajustes",
+      "ajustes": "atajos",
+      "bloque": "Hablar en vez de escribir",
+      "es": {
+        "titulo": "Ya puedes hablar en vez de escribir",
+        "texto": "Con el micrófono de cada terminal o con Ctrl+Mayús+H: hablas y sale escrito, sin enviarse. En el móvil, el micrófono está en la caja. Aquí cambias la tecla y ves con qué te entiende."
+      },
+      "en": {
+        "titulo": "You can now talk instead of typing",
+        "texto": "With the microphone on each terminal or Ctrl+Shift+H: you talk and it gets typed, not sent. On the phone, the microphone is in the box. Here you change the key and see what understands you."
+      }
+    }
+  ],
+  "0.9.284": [
+    {
+      "vista": "ajustes",
+      "ajustes": "terminales",
+      "donde": [".setting-compactar ~ .setting-compactar"],
+      "es": {
+        "titulo": "Una terminal parada ahora avisa",
+        "texto": "Tras casi una hora quieta ya no se compacta sola: la campana te avisa antes de que volver te salga más caro. Si preferías lo de antes, elígelo aquí."
+      },
+      "en": {
+        "titulo": "An idle terminal now warns you",
+        "texto": "After almost an hour idle it no longer compacts itself: the bell warns you before coming back costs more. If you preferred the old way, choose it here."
+      }
+    }
+  ],
   "0.9.283": [
     {
       "vista": "ajustes",

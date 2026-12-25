@@ -10,8 +10,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../lib/i18n";
 import { algunoPensando, onPensando } from "../lib/conserje";
-import { dictar, transcribir, vozLista, type Dictado } from "../lib/voz";
-import { SendIcon, VozIcon } from "./Icons";
+import { dictar, type Dictado } from "../lib/voz";
+import { SendIcon, MicroIcon } from "./Icons";
 import { AvisoIA } from "./Informar";
 
 export default function PanelPedir({ onPedir }: { onPedir: (texto: string) => void }) {
@@ -62,7 +62,6 @@ export default function PanelPedir({ onPedir }: { onPedir: (texto: string) => vo
       setOyendo(false);
       setTranscribiendo(true);
       d.parar()
-        .then((wav) => transcribir(wav))
         .then((dicho) => {
           if (dicho) setTexto((prev) => (prev.trim() ? `${prev.trim()} ${dicho}` : dicho));
         })
@@ -70,10 +69,7 @@ export default function PanelPedir({ onPedir }: { onPedir: (texto: string) => vo
         .finally(() => setTranscribiendo(false));
       return;
     }
-    // Se pregunta ANTES de abrir el micrófono si whisper está: al revés, hablabas
-    // para nada y el aviso llegaba al terminar.
-    vozLista()
-      .then(() => dictar())
+    dictar()
       .then((nuevo) => {
         dictado.current = nuevo;
         setOyendo(true);
@@ -120,7 +116,7 @@ export default function PanelPedir({ onPedir }: { onPedir: (texto: string) => vo
               disabled={transcribiendo}
               onClick={() => voz()}
             >
-              <VozIcon />
+              <MicroIcon />
             </button>
             <button type="button" className="np-btn inicio-enviar" disabled={!texto.trim()} onClick={() => enviar()}>
               <SendIcon size={15} />

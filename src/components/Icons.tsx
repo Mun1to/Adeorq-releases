@@ -973,6 +973,17 @@ export function BroadcastIcon({ size = 17 }: Props) {
   );
 }
 
+/** El micrófono: hablar en vez de escribir. */
+export function MicroIcon({ size = 17 }: Props) {
+  return (
+    <svg {...svg(size)}>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
+      <path d="M12 18v3" />
+    </svg>
+  );
+}
+
 /** La voz: un altavoz con sus ondas. Es el conmutador del Asistente hablado. */
 export function VozIcon({ size = 17 }: Props) {
   return (

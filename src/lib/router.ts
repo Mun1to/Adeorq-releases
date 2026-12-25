@@ -243,9 +243,21 @@ const AGOTADA = 92;
 const AGOTADA_CERCA = 99;
 const CERCA_MS = 6 * 3_600_000;
 
-/** El % a partir del cual esa cuenta no tiene sitio ahora. */
-export function topeDe(c: CuentaViva, ahora: number): number {
-  return c.renueva && c.renueva > ahora && c.renueva - ahora < CERCA_MS ? AGOTADA_CERCA : AGOTADA;
+/**
+ * Y entre las seis y las veinticuatro horas, a medias: hasta el 97 % para Sonnet y
+ * Haiku, que gastan menos, y del 92 para arriba nada en Opus, que ese resto es de
+ * la sesión que Munir tiene abierta. El 15-dic-2026, con la principal al 93 % y 16 h
+ * por delante, se abrieron tres terminales en otro CLI y ese 7 % se perdió.
+ */
+const AGOTADA_BARATO = 97;
+const MISMO_DIA_MS = 24 * 3_600_000;
+
+/** El % a partir del cual esa cuenta no tiene sitio ahora, para abrir con ese modelo. */
+export function topeDe(c: CuentaViva, ahora: number, modelo?: ModelAlias): number {
+  const falta = c.renueva && c.renueva > ahora ? c.renueva - ahora : Infinity;
+  if (falta < CERCA_MS) return AGOTADA_CERCA;
+  const barato = (modelo === "sonnet" || modelo === "haiku") && sabe(c.cuenta.provider, "modelo");
+  return falta < MISMO_DIA_MS && barato ? AGOTADA_BARATO : AGOTADA;
 }
 
 function subir(m: ModelAlias): ModelAlias {
@@ -440,6 +452,9 @@ function retrato(c: CuentaViva, ahora: number, t: Translate): string {
   return t("«{label}» {gasto}, {cuando}", { label: c.cuenta.label, gasto: gastoYPrevision(c, ahora, t), cuando });
 }
 
+/** La de un CLI que publica su gasto y no lo da: algo le pasa a su sesión. */
+export const callada = (c: CuentaViva): boolean => c.gastado === undefined && !!proveedorDe(c.cuenta.provider)?.usage;
+
 /**
  * LA regla para elegir cuenta, la misma para `recetar`, para `open_pane` sin
  * `account` y para la última línea de `get_usage`: gana la que más cuota
@@ -454,14 +469,17 @@ export function elegirCuenta(lista: CuentaViva[], ahora: number, modelo?: ModelA
   // Una que no puede trabajar (pago pendiente, sesión caducada) no tiene sitio,
   // y ni siquiera va como la menos mala mientras quede otra.
   const usables = lista.filter((c) => !c.muerta);
-  const conSitio = usables.filter((c) => !parada(c, ahora) && semanaDe(c, ahora).gastado < topeDe(c, ahora));
+  const conSitio = usables.filter((c) => !parada(c, ahora) && semanaDe(c, ahora).gastado < topeDe(c, ahora, modelo));
   // Una cuenta de un CLI que publica su gasto y no lo da algo tiene: sin
   // suscripción o con la sesión caducada. Contada al 50 %, el final de la semana
   // de la principal la hacía ganar, y la terminal nacía sin arrancar (la 30 del
   // 25-nov, en la «2da MAIN», que Munir no va a renovar). Va solo si no queda otra.
-  const callada = (c: CuentaViva) => c.gastado === undefined && !!proveedorDe(c.cuenta.provider)?.usage;
   const hablan = conSitio.filter((c) => !callada(c));
-  let pool = hablan.length ? hablan : conSitio.length ? conSitio : usables.length ? usables : lista;
+  // Y que quede otra no es que tenga sitio: con cuatro terminales abiertas, la
+  // principal pasaba del 92 % PREVISTO y la siguiente nacía en la «2da MAIN»
+  // pidiendo entrar (21 y 22-dic-2026). Mientras una que habla pueda trabajar, va a esa.
+  const justas = hablan.length ? [] : usables.filter((c) => !callada(c) && !parada(c, ahora) && (caducada(c, ahora) || (c.gastado ?? 0) < 100));
+  let pool = hablan.length ? hablan : justas.length ? justas : conSitio.length ? conSitio : usables.length ? usables : lista;
   if (modelo) {
     const caben = pool.filter((c) => {
       const techo = techoDelPlan(c.plan);
@@ -471,9 +489,10 @@ export function elegirCuenta(lista: CuentaViva[], ahora: number, modelo?: ModelA
   }
   const orden = pool
     .map((c, i) => ({ c, i, p: sePierde(c, ahora), g: semanaDe(c, ahora).gastado }))
-    .sort((a, b) => b.p - a.p || a.g - b.g || a.i - b.i);
+    .sort((a, b) => b.p - a.p || a.g - b.g || (a.c.gastado ?? 0) - (b.c.gastado ?? 0) || a.i - b.i);
   const viva = orden[0].c;
-  const sinSitio = conSitio.length === 0;
+  const sinSitio = conSitio.length === 0 || justas.length > 0;
+  const calla = (c: CuentaViva) => t("«{label}» no dice su gasto (sin suscripción o con la sesión caducada) y solo va si no queda otra", { label: c.cuenta.label });
 
   let porque: string;
   const label = viva.cuenta.label;
@@ -489,6 +508,8 @@ export function elegirCuenta(lista: CuentaViva[], ahora: number, modelo?: ModelA
     porque = lista.length === 1
       ? t("Con «{label}», la única que hay, aunque está {motivo}.", { label, motivo })
       : t("No queda ninguna con sitio (todas paradas por su tope de 5 horas o por encima del {agotada} % de su {periodo}): va a «{label}», {motivo}, que es la menos mala.", { agotada: AGOTADA, periodo, label, motivo });
+    const calladas = justas.length ? conSitio.filter(callada) : [];
+    if (calladas.length) porque += ` ${calladas.map(calla).join(", ")}.`;
   } else if (lista.length === 1) {
     porque = t("Con «{label}», la única que hay.", { label });
   } else {
@@ -496,8 +517,8 @@ export function elegirCuenta(lista: CuentaViva[], ahora: number, modelo?: ModelA
     const fuera = lista
       .filter((c) => !conSitio.includes(c) || (hablan.length > 0 && callada(c)))
       .map((c) => !conSitio.includes(c)
-        ? c.muerta ? t("«{label}» no puede trabajar ({porque})", { label: c.cuenta.label, porque: c.muerta }) : parada(c, ahora) ? t("«{label}» está parada por su tope de 5 horas", { label: c.cuenta.label }) : t("«{label}» no entra por llegar al {agotada} %: {gasto}", { label: c.cuenta.label, agotada: topeDe(c, ahora), gasto: gastoYPrevision(c, ahora, t) })
-        : t("«{label}» no dice su gasto (sin suscripción o con la sesión caducada) y solo va si no queda otra", { label: c.cuenta.label }));
+        ? c.muerta ? t("«{label}» no puede trabajar ({porque})", { label: c.cuenta.label, porque: c.muerta }) : parada(c, ahora) ? t("«{label}» está parada por su tope de 5 horas", { label: c.cuenta.label }) : t("«{label}» no entra por llegar al {agotada} %: {gasto}", { label: c.cuenta.label, agotada: topeDe(c, ahora, modelo), gasto: gastoYPrevision(c, ahora, t) })
+        : calla(c));
     const p = Math.round(orden[0].p);
     const cuanto = otras.length
       ? p === 1
@@ -514,11 +535,11 @@ export function elegirCuenta(lista: CuentaViva[], ahora: number, modelo?: ModelA
   }
   // Y si entra por el tope de cerca de renovarse, se dice: «al 95 %» a secas
   // parece un error de quien eligió.
-  if (!sinSitio && viva.renueva && semanaDe(viva, ahora).gastado >= AGOTADA && topeDe(viva, ahora) > AGOTADA) {
+  if (!sinSitio && viva.renueva && semanaDe(viva, ahora).gastado >= AGOTADA && topeDe(viva, ahora, modelo) > AGOTADA) {
     porque += t(" Pasa del {agotada} %, pero se renueva {cuando}: hasta el {tope} % se sigue usando, que lo que no gaste se pierde.", {
       agotada: AGOTADA,
       cuando: enCuanto(viva.renueva, ahora, t),
-      tope: AGOTADA_CERCA,
+      tope: topeDe(viva, ahora, modelo),
     });
   }
   return { viva, porque, sinSitio };

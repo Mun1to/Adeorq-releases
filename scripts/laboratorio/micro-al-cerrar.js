@@ -24,7 +24,7 @@ async (page) => {
     window.MediaRecorder = class { start() {} stop() {} };
     const i = window.__TAURI_INTERNALS__;
     const orig = i.invoke;
-    i.invoke = (cmd, args, o) => (cmd === "voz_lista" ? Promise.resolve("ok") : orig(cmd, args, o));
+    i.invoke = (cmd, args, o) => (cmd === "voz_estado" ? Promise.resolve({ lista: true, modelo: "whisper", falta: 0, bajando: null, fallo: null, nativo: false }) : orig(cmd, args, o));
   });
   await page.goto(new URL(page.url()).origin);
   await page.waitForTimeout(2500);

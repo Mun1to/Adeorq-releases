@@ -2,6 +2,7 @@
 // compactarla sin perder el hilo. Vivía en TerminalPane.tsx.
 
 import { useEffect, useRef, useState } from "react";
+import { useAvisos } from "./campana";
 import { sessionIdOf } from "./comandos";
 import type { Translate } from "./i18n";
 import { sabe } from "./providers";
@@ -493,22 +494,45 @@ export const MIRAR_QUIETA_MS = 60_000;
     en este rato es el suyo, y no es noticia para nadie (`finDeQuieta`). Uno de
     300k tardó 66 s (`compactMetadata.durationMs` de la sesión 572c3eb8). */
 export const CALLAR_QUIETA_MS = 10 * 60_000;
+/** Desde cuándo se avisa de que esa caché va a caducar, con tiempo para un `/fin`. */
+export const AVISO_QUIETA_MS = 50 * 60_000;
 const CLAVE_QUIETAS = "adeorq-compactar-quietas";
-/** Encendido de fábrica (lo aprobó Munir el 2026-11-23). */
-export function leerQuietas(): boolean {
+/**
+ * Qué se hace con una terminal quieta casi una hora. De fábrica, avisar: del 23-nov al
+ * 23-dic-2026 se compactaba sola, y Munir quiere siempre su `/fin` delante. El ajuste
+ * de antes era una casilla: «1» es quien la dejó puesta a mano, y «0» quien no quería
+ * que se compactara sola, que el aviso no lo hace.
+ */
+export type ModoQuietas = "avisar" | "sola" | "no";
+export function leerQuietas(): ModoQuietas {
   try {
-    return localStorage.getItem(CLAVE_QUIETAS) !== "0";
+    const v = localStorage.getItem(CLAVE_QUIETAS);
+    return v === "sola" || v === "1" ? "sola" : v === "no" ? "no" : "avisar";
   } catch {
-    return true;
+    return "avisar";
   }
 }
-export function guardarQuietas(si: boolean): void {
+export function guardarQuietas(m: ModoQuietas): void {
   try {
-    localStorage.setItem(CLAVE_QUIETAS, si ? "1" : "0");
+    localStorage.setItem(CLAVE_QUIETAS, m);
   } catch {
-    /* sin almacenamiento sigue encendido */
+    /* sin almacenamiento, avisar */
   }
 }
+
+/** Una terminal quieta cuya caché va a caducar: lo que lleva y hasta cuándo sale barato volver. */
+export interface Caduca {
+  tokens: number;
+  hasta: number;
+}
+
+/** «14:10», y lo que se dice de una terminal cuya caché va a caducar. */
+const horaCorta = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+export const textoCaduca = (t: Translate, c: Caduca) =>
+  t("Escríbele o compáctala antes de las {hora}: después, volver paga otra vez {k} tokens.", { hora: horaCorta(c.hasta), k: enMiles(c.tokens) });
 
 /** nada · esperando (pedido, a que acabe el turno) · cerrando (el traspaso
     ya va, el `/compact` o la terminal nueva cuando acabe). */
@@ -544,8 +568,10 @@ export interface DepsTraspaso {
   /** Un Escape: corta el turno de una delegada que no acaba (`alPasarse`). */
   cortar?: () => Promise<void>;
   sugerir: () => boolean;
-  /** El ajuste de compactar las quietas (`leerQuietas`). Sin él, apagado. */
-  quietas?: () => boolean;
+  /** Qué se hace con las quietas (`leerQuietas`). Sin él, nada. */
+  quietas?: () => ModoQuietas;
+  /** Va a caducar la caché de esta terminal quieta; `null`, ya no hay nada que avisar. */
+  alCaducar?: (c: Caduca | null) => void;
   esClaude: () => boolean;
   tieneFin: () => Promise<boolean>;
   /** Cuántas veces se compactó ya esta conversación (`COMPACTADA_DE_MAS`). */
@@ -614,6 +640,14 @@ export function crearTraspaso(d: DepsTraspaso) {
       `/compact` no apunta llamada nueva, y sin `postTokens` el número viejo
       seguiría diciendo 300k. */
   let quietaHecha: number | null = null;
+  /** La llamada de la que ya se avisó que iba a caducar, y si ese aviso sigue puesto. */
+  let caducaAvisada: number | null = null;
+  let caducaPuesta = false;
+  const quitarCaduca = () => {
+    if (!caducaPuesta) return;
+    caducaPuesta = false;
+    d.alCaducar?.(null);
+  };
   /** Cuándo se tecleó ese `/compact`, hasta que el panel vea acabar su turno. */
   let quietaTecleada: number | null = null;
   /** Ya sigue en una terminal nueva (la rama `nueva`): esta no se compacta por
@@ -923,12 +957,31 @@ export function crearTraspaso(d: DepsTraspaso) {
    * (un Esc, sin cuota), la raya roja y el corte de las delegadas siguen; y si
    * se hace, la marca trae `postTokens` (205 de 205 compactaciones de verdad) y
    * el número baja solo. La llama el panel cada minuto (`useTraspaso`).
+   *
+   * Eso, con el ajuste en «sola». De fábrica solo avisa, desde los `AVISO_QUIETA_MS` y
+   * una vez por llamada: en el panel y en la campana, sin sonar. También de la que
+   * acabó preguntando, que es a la que se vuelve seguro; no de una delegada (la lleva
+   * quien la abrió) ni de la que tiene algo de fondo, que se despierta sola. El aviso
+   * se quita al caducar la caché, al hablarle o con su ×.
    */
   const alQuieto = () =>
     conCandado(async () => {
-      if (pendiente || relevada || !d.esClaude() || d.delegada?.() || !(d.quietas?.() ?? false)) return;
+      const modo = d.quietas?.() ?? "no";
+      if (pendiente || relevada || !d.esClaude() || d.delegada?.() || modo === "no") return quitarCaduca();
       const { c } = await leerAhora();
       const desde = c?.ultimaLlamadaMs ?? 0;
+      if (modo === "avisar") {
+        const lleva = ahora() - desde;
+        const toca =
+          !!c && !!desde && !!c.cacheHora && !c.sinCuota && (c.state === "lista" || c.state === "ofrece") && c.agentsLive === 0 && c.used >= QUIETA_TOKENS &&
+          lleva >= AVISO_QUIETA_MS && lleva < QUIETA_HASTA_MS && !d.trabajando() && !(d.deFondo?.() ?? false);
+        if (!toca) return quitarCaduca();
+        if (caducaAvisada === desde) return;
+        caducaAvisada = desde;
+        caducaPuesta = true;
+        d.alCaducar?.({ tokens: c.used, hasta: desde + QUIETA_HASTA_MS });
+        return;
+      }
       if (!c || !desde || !c.cacheHora || c.sinCuota || c.goal || c.state !== "lista" || c.used < QUIETA_TOKENS || quietaHecha === desde) return;
       const quieta = ahora() - desde;
       if (quieta < QUIETA_MS || quieta >= QUIETA_HASTA_MS) return;
@@ -965,7 +1018,10 @@ export function crearTraspaso(d: DepsTraspaso) {
       () => false,
     );
   };
-  const olvidarQuieta = () => void (quietaTecleada = null);
+  const olvidarQuieta = () => {
+    quietaTecleada = null;
+    quitarCaduca();
+  };
 
   return {
     pedir,
@@ -1016,6 +1072,13 @@ export function useTraspaso(m: {
 }) {
   const [fase, setFase] = useState<FaseTraspaso>("nada");
   const [sugerencia, setSugerencia] = useState<number | null>(null);
+  /** Su caché va a caducar (`alQuieto`): el aviso del panel, y el mismo en la campana. */
+  const [caduca, setCaduca] = useState<Caduca | null>(null);
+  const alCaducar = (c: Caduca | null) => {
+    const { id, nombre, cwd, t } = ultimo.current;
+    setCaduca(c);
+    useAvisos.getState().caduca({ id, nombre, cwd }, c && { hasta: c.hasta, texto: textoCaduca(t, c) });
+  };
   /** Las veces que se compactó, sabidas desde la raya roja: el aviso ofrece la nueva. */
   const [veces, setVeces] = useState(0);
   /** Ya sigue en una terminal nueva: esta solo ofrece cerrarse. */
@@ -1063,6 +1126,7 @@ export function useTraspaso(m: {
     },
     abrirNueva: (encargo) => ultimo.current.onNueva?.(ultimo.current.id, encargo ?? undefined),
     alSugerir: setSugerencia,
+    alCaducar,
     alCambiar: setFase,
     cortar: () => writePty(ultimo.current.id, "\x1b"),
   });
@@ -1086,6 +1150,7 @@ export function useTraspaso(m: {
 
   const pedir = (que: "compactar" | "nueva") => {
     setSugerencia(null);
+    alCaducar(null);
     m.setCtxVisto(Math.max(m.avisoCtx, m.visto));
     void traspaso.pedir(que).catch(() => {});
   };
@@ -1116,12 +1181,18 @@ export function useTraspaso(m: {
     olvidarQuieta: traspaso.olvidarQuieta,
     /** Nada solo en este nivel, y fuera lo que estuviera esperando. */
     ahoraNo: () => {
+      alCaducar(null);
       m.setCtxVisto(Math.max(m.nivel, m.visto));
       traspaso.cancelar();
     },
     fase,
-    sugerencia,
-    descartarSugerencia: () => setSugerencia(null),
+    /** Los tokens de cualquiera de las dos, para saber si hay algo que enseñar. */
+    sugerencia: sugerencia ?? caduca?.tokens ?? null,
+    caduca,
+    descartarSugerencia: () => {
+      setSugerencia(null);
+      alCaducar(null);
+    },
     veces,
     relevada,
     descartarRelevo: () => {

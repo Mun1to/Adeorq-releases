@@ -477,6 +477,12 @@
   .saludo { display: grid; justify-items: center; gap: 8px; padding: 14px 8px 6px; text-align: center; }
   .saludo h2 { margin: 6px 0 0; font-size: calc(26px * var(--z)); line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
   .saludo p { margin: 0; font-size: calc(15.5px * var(--z)); opacity: 0.82; text-wrap: balance; }
+  /* El modo dormir: la fila entera se toca, y el interruptor dice cómo está el PC. */
+  .dormir { margin: 10px 0 4px; }
+  .dormir .fila-term { min-height: 60px; cursor: pointer; }
+  .dormir .avatar { display: grid; place-items: center; }
+  /* Mientras el PC no contesta, la bola se queda a medio camino: ni puesto ni quitado. */
+  .dormir .interruptor[data-espera]::before { transform: translateX(9px); }
   /* El rótulo de las conversaciones, solo cuando hay alguna. Lo pone la página
      en `data-rotulo`, en el idioma de la app. Como `.seccion`. */
   #filas:not(:empty)::before {
@@ -546,6 +552,8 @@
     content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
     background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform var(--t);
   }
+  /* En claro, la pista apagada casi no se veía sobre la tarjeta: parecía desactivada. */
+  :root[data-tema="claro"] .interruptor:not(:checked) { background: color-mix(in srgb, var(--tinta) 38%, transparent); }
   .interruptor:checked { background: var(--acento); }
   .interruptor:checked::before { transform: translateX(18px); }
   .interruptor:disabled { opacity: 0.45; cursor: default; }
@@ -883,11 +891,24 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px color-mix(in srgb, var(--acento) 40%, transparent);
   }
   .enviar:disabled { opacity: 0.4; cursor: default; box-shadow: none; }
-  .adjuntar, .abrir-teclas {
+  .adjuntar, .abrir-teclas, .hablar {
     flex: none; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
     border: 1px solid var(--borde); background: var(--capa-fuerte); color: var(--tinta);
   }
   .abrir-teclas[aria-expanded="true"] { color: var(--acento); border-color: color-mix(in srgb, var(--acento) 45%, transparent); }
+  /* Grabando, la fila de los mandos es del dictado: cancelar a un lado, mandar al
+     otro y en medio el tiempo y lo que se oye. La caja no cambia de alto. */
+  .mandos[data-voz] > :not(.voz) { display: none; }
+  .fila-caja.decir:has(.mandos[data-voz]) textarea { display: none; }
+  .fila-caja.decir .mandos[data-voz] { flex: 1; padding: 4px; }
+  .voz { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+  .voz-fuera { flex: none; width: 44px; height: 42px; border: 0; background: none; color: var(--tinta); display: grid; place-items: center; cursor: pointer; }
+  .voz-dice { font-variant-numeric: tabular-nums; min-width: 0; }
+  .voz-nivel { flex: 1; min-width: 24px; height: 8px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--tinta) 16%, transparent); }
+  .voz-nivel i { display: block; height: 100%; background: var(--rec, #eb0000); transform-origin: left; transform: scaleX(0); transition: transform 0.09s linear; }
+  .voz:not([data-fase="oyendo"]) .voz-nivel { display: none; }
+  .voz:not([data-fase="oyendo"]) .voz-dice { flex: 1; }
+  .voz .boton { flex: none; }
   /* Lo adjuntado, en miniaturas dentro de la caja, encima del texto: una fila
      que se desliza si no caben. La X va en la esquina, con 44 px de dedo, y
      esos 44 tienen que caber dentro de la fila: con overflow-x la fila también
@@ -1392,6 +1413,24 @@ try { clave = localStorage.getItem(LLAVE); } catch (_) { /* sin almacén: se emp
 // es de ellos y sale tal cual. Su comprobador: `scripts/movil-idioma-check.mjs`.
 const INGLES = document.documentElement.lang === "en";
 const EN = {
+  // Hablar en vez de escribir
+  "Hablar en vez de escribir": "Talk instead of typing",
+  "El micrófono solo va por la dirección segura (https) de tu PC.": "The microphone only works through your PC's secure (https) address.",
+  "El móvil no deja usar el micrófono: dale permiso a esta página.": "Your phone is not letting this page use the microphone: allow it.",
+  "Este aparato no tiene micrófono.": "This device has no microphone.",
+  "Otra app está usando el micrófono.": "Another app is using the microphone.",
+  "Te escucho": "Listening",
+  "Mandar lo dicho": "Send what you said",
+  "Abriendo el micrófono…": "Opening the microphone…",
+  "Escribiéndolo…": "Typing it…",
+  "No he entendido nada: prueba otra vez.": "I did not catch anything: try again.",
+  "No se ha escrito: {e}": "Could not type it: {e}",
+  "Reintentar": "Retry",
+  "Listo: ya puedes hablar.": "Ready: you can talk now.",
+  "No se ha bajado: {e}": "Could not download it: {e}",
+  "Bajándolo en tu PC: {a} de {b} MB": "Downloading it on your PC: {a} of {b} MB",
+  "A tu PC le falta el modelo de voz ({n} MB, una vez).": "Your PC is missing the voice model ({n} MB, once).",
+  "Bajarlo": "Download it",
   // Una sesión nueva en el PC
   "Nueva sesión": "New session",
   "se abre en tu PC": "opens on your PC",
@@ -1514,6 +1553,17 @@ const EN = {
   "Terminaron": "Finished",
   "En reposo": "Idle",
   "Buenas.": "Hi there.",
+  // El modo dormir
+  "Modo dormir": "Sleep mode",
+  "Pantallas en negro, el PC sigue": "Screens go black, the PC keeps working",
+  "Poniéndolo…": "Turning it on…",
+  "Quitándolo…": "Turning it off…",
+  "Toca para probar otra vez.": "Tap to try again.",
+  "1 pantalla en negro": "1 screen black",
+  "{n} pantallas en negro": "{n} screens black",
+  "Pantallas en negro": "Screens are black",
+  "desde las {hora}": "since {hora}",
+  "Quitado, pero una pantalla sigue a oscuras: súbele el brillo a mano.": "Off, but one screen is still dark: raise its brightness by hand.",
   "Abrir el menú": "Open the menu",
   "Nuevo encargo": "New task",
   "Tu PC, conectado": "Your PC, connected",
@@ -1886,7 +1936,24 @@ function tr(texto, vars) {
    mira que cada uno siga existiendo allí, y que lo nuevo de movil.rs tenga
    su traducción. Lo que no está en la lista sale como llegó. */
 const DEL_PC = {
+  // voz/movil.rs y voz/motor.rs
+  "Ese dictado no tiene forma.": "That dictation is malformed.",
+  "Hay demasiados dictados a la vez; espera a que acabe uno.": "Too many dictations at once; wait for one to finish.",
+  "Ese dictado ya no está: vuelve a grabarlo.": "That dictation is gone: record it again.",
+  "Se ha perdido un trozo del audio: vuelve a grabarlo.": "Part of the audio was lost: record it again.",
+  "Es demasiado largo: como mucho cinco minutos.": "It is too long: five minutes at most.",
+  "no se ha oído nada: mira que el micrófono no esté silenciado": "nothing was heard: check that the microphone is not muted",
+  "falta bajar el modelo de voz: Ajustes › Atajos": "the voice model has not been downloaded: Settings › Shortcuts",
+  // dormir.rs
+  "El modo dormir ya estaba puesto.": "Sleep mode was already on.",
+  "No he podido poner las pantallas en negro.": "I could not turn the screens black.",
+  "No he podido poner el modo dormir.": "I could not turn sleep mode on.",
+  "El modo dormir no contestó, así que lo he quitado.": "Sleep mode did not answer, so I turned it off.",
+  "Lo puso otro programa y no contesta: sigue puesto.": "Another program turned it on and is not answering: it is still on.",
+  "Lo puso otro programa y no contesta. El brillo ha vuelto, pero puede que las pantallas sigan en negro.": "Another program turned it on and is not answering. The brightness is back, but the screens may still be black.",
+  "El modo dormir es solo de Windows por ahora.": "Sleep mode is Windows only for now.",
   // movil.rs
+  "Falta si se pone o se quita.": "Say whether to turn it on or off.",
   "Eso no son avisos.": "Those are not notifications.",
   "Eso ya no está esperando.": "That is no longer waiting.",
   "Ese modelo no se pide desde el móvil.": "That model cannot be asked for from the phone.",
@@ -1928,6 +1995,7 @@ const DEL_PC = {
   "No hay nada que mejorar.": "There is nothing to improve.",
   "Falta qué terminal.": "The terminal is missing.",
   "Esa tecla no se manda desde el móvil.": "That key cannot be sent from the phone.",
+  "La terminal te está preguntando con un menú que hay que contestar en el PC.": "The terminal is asking you with a menu that has to be answered on the PC.",
   "La terminal te está preguntando con un menú: elige una de sus opciones.": "The terminal is asking you with a menu: pick one of its options.",
   "No he podido llevar la terminal a esa opción: mírala en el PC.": "I could not move the terminal to that option: look at it on the PC.",
   "La terminal te está preguntando: contéstala antes de cambiar de modo.": "The terminal is asking you something: answer it before changing mode.",
@@ -2499,12 +2567,14 @@ const ICONO = {
   subir: trazo('<path d="M12 20V4.6"/><path d="M5.6 11 12 4.6 18.4 11"/>', 20),
   bajar: trazo('<path d="M12 4v15.4"/><path d="M5.6 13 12 19.4 18.4 13"/>', 20),
   teclas: trazo('<rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M6.5 10h.01M10.2 10h.01M13.8 10h.01M17.5 10h.01M8 14h8"/>', 20),
+  micro: trazo('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/>', 20),
   clip: trazo('<path d="M12 5v14M5 12h14"/>', 20),
   // Un archivo adjunto que no es una foto: la hoja con su esquina doblada.
   archivo: trazo('<path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5"/>', 20),
   diana: trazo('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>', 15),
   deshacer: trazo('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', 14),
   parar: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>',
+  luna: trazo('<path d="M20 14.2A8.3 8.3 0 1 1 9.8 4a6.6 6.6 0 0 0 10.2 10.2z"/>', 22),
   // Programados: un reloj. Uso: un medidor con su aguja.
   reloj: trazo('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', 20),
   uso: trazo('<path d="M4.5 16.5a7.5 7.5 0 1 1 15 0"/><path d="M12 16.5l3.6-4.1"/>', 20),
@@ -2775,6 +2845,187 @@ function montarAdjuntos(caja, cambio) {
 }
 
 const CLIP = `<button class="adjuntar" type="button" aria-label="${tr("Adjuntar una foto o un archivo")}">${ICONO.clip}</button><input type="file" multiple hidden>`;
+
+// ─── Hablar en vez de escribir (2026-12-24) ─────────────────────────────────
+// Un toque graba y otro manda. El audio va a tu PC mientras hablas (`/voz.js`
+// lo deja en 16 kHz), él lo escribe y lo borra, y de ahí sale por el mismo
+// camino que un mensaje tecleado: con su marca y en el chat, donde se lee.
+
+let vozViva = null;
+const TOPE_VOZ = 5 * 60 * 1000;
+
+function porQueNoMicro(err) {
+  if (!navigator.mediaDevices) return tr("El micrófono solo va por la dirección segura (https) de tu PC.");
+  if (err.name === "NotAllowedError") return tr("El móvil no deja usar el micrófono: dale permiso a esta página.");
+  if (err.name === "NotFoundError") return tr("Este aparato no tiene micrófono.");
+  if (err.name === "NotReadableError") return tr("Otra app está usando el micrófono.");
+  return err.message;
+}
+
+function montarVoz(caja, texto, mandar) {
+  const mandos = caja.querySelector(".mandos");
+  mandos.querySelector(".hablar").addEventListener("click", () => grabar(mandos, texto, mandar));
+}
+
+async function grabar(mandos, texto, mandar) {
+  if (vozViva) return;
+  // El teclado abierto se come media pantalla y aquí no hace falta.
+  document.activeElement?.blur?.();
+  const id = nuevoId();
+  const tira = document.createElement("div");
+  tira.className = "voz";
+  tira.innerHTML = `<button class="voz-fuera" type="button" aria-label="${tr("Cancelar")}">${ICONO.cerrar}</button><span class="voz-dice" role="status"></span><span class="voz-nivel" aria-hidden="true"><i></i></span><button class="enviar" type="button" aria-label="${tr("Mandar lo dicho")}">${ICONO.subir}</button>`;
+  const [fuera, dice, nivel, enviarV] = tira.children;
+  mandos.append(tira);
+  mandos.dataset.voz = "";
+  const decia = texto.placeholder;
+  texto.placeholder = tr("Te escucho");
+  let fase = "";
+  let desde = 0;
+  let viva = true;
+  const poner = (f, que) => { fase = tira.dataset.fase = f; dice.textContent = que; enviarV.hidden = f !== "oyendo"; };
+  poner("abriendo", tr("Abriendo el micrófono…"));
+
+  let flujo;
+  let nodo;
+  let despierta;
+  // Aquí y no más abajo: en el iPhone, un sonido que no nace del toque nace parado.
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const soltar = () => {
+    flujo?.getTracks().forEach((t) => t.stop());
+    if (ctx.state !== "closed") ctx.close().catch(() => {});
+    despierta?.release?.().catch(() => {});
+    flujo = null;
+  };
+  const cerrar = () => {
+    viva = false;
+    vozViva = null;
+    soltar();
+    document.removeEventListener("visibilitychange", alEsconder);
+    tira.remove();
+    delete mandos.dataset.voz;
+    texto.placeholder = decia;
+  };
+  const cancelar = () => {
+    cerrar();
+    api("POST", "/api/voz", { accion: "cancelar", id }).catch(() => {});
+  };
+  // Con la pantalla apagada el teléfono corta el micrófono: lo dicho se escribe
+  // en la caja, pero no se manda solo.
+  const alEsconder = () => { if (document.hidden && fase === "oyendo") acabar(false); };
+  vozViva = { cancelar };
+  fuera.addEventListener("click", cancelar);
+  document.addEventListener("visibilitychange", alEsconder);
+
+  // Los trozos salen de uno en uno y en orden. Si uno falla, se repite: el PC
+  // sabe que el mismo dos veces es uno.
+  let partes = 0;
+  let cola = Promise.resolve();
+  const mandarTrozo = (pcm) => {
+    const parte = partes++;
+    cola = cola.then(async () => {
+      for (let i = 0; viva; i++) {
+        try {
+          return await api("POST", "/api/voz", { accion: "trozo", id, parte, datos: aBase64(new Uint8Array(pcm)) }, 15000);
+        } catch (err) {
+          if (i >= 3) throw err;
+          await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+        }
+      }
+    });
+    cola.catch(() => {});
+  };
+  const fallar = (que, otra) => {
+    if (!viva) return;
+    soltar();
+    texto.placeholder = decia;
+    poner("fallo", que);
+    if (!otra) return;
+    const b = document.createElement("button");
+    b.className = "boton";
+    b.type = "button";
+    b.textContent = otra.rotulo;
+    b.addEventListener("click", () => { b.remove(); otra.hacer(); });
+    tira.append(b);
+  };
+  const escribir = async (manda) => {
+    poner("escribiendo", tr("Escribiéndolo…"));
+    try {
+      await cola;
+      const v = await api("POST", "/api/voz", { accion: "fin", id, parte: partes }, 180000);
+      if (!viva) return;
+      if (!v.texto) return fallar(tr("No he entendido nada: prueba otra vez."));
+      cerrar();
+      const habia = texto.value.trim();
+      texto.value = habia ? `${habia} ${v.texto}` : v.texto;
+      texto.dispatchEvent(new Event("input"));
+      if (manda) mandar();
+    } catch (err) {
+      fallar(tr("No se ha escrito: {e}", { e: err.message }), { rotulo: tr("Reintentar"), hacer: () => escribir(manda) });
+    }
+  };
+  const acabar = (manda) => {
+    if (fase !== "oyendo") return;
+    poner("escribiendo", tr("Escribiéndolo…"));
+    // El último trozo llega con el «fin» del hilo de audio; si no llega, se sigue.
+    const plazo = setTimeout(() => seguir(), 600);
+    const seguir = () => { clearTimeout(plazo); if (!nodo) return; nodo = null; soltar(); escribir(manda); };
+    nodo.alFin = seguir;
+    nodo.port.postMessage("fin");
+  };
+  enviarV.addEventListener("click", () => acabar(true));
+
+  try {
+    if (!navigator.mediaDevices) throw new Error("micro");
+    const [f, estado] = await Promise.all([
+      navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }),
+      api("GET", "/api/voz", null, 15000).catch(() => ({ lista: true })),
+      ctx.audioWorklet.addModule("/voz.js"),
+      ctx.resume(),
+    ]);
+    flujo = f;
+    if (!viva) return soltar();
+    if (!estado.lista) return faltaModelo(estado, fallar, cancelar);
+    nodo = new AudioWorkletNode(ctx, "voz", { numberOfOutputs: 1 });
+    nodo.port.onmessage = ({ data }) => {
+      if (!viva) return;
+      if (data.pcm) mandarTrozo(data.pcm);
+      if (data.fin) nodo?.alFin?.();
+      if (data.nivel === undefined || (fase !== "abriendo" && fase !== "oyendo")) return;
+      if (!desde) { desde = Date.now(); navigator.vibrate?.(15); }
+      const van = Date.now() - desde;
+      poner("oyendo", `${Math.floor(van / 60000)}:${String(Math.floor(van / 1000) % 60).padStart(2, "0")}`);
+      const db = 20 * Math.log10(Math.max(1e-5, data.nivel));
+      nivel.firstChild.style.transform = `scaleX(${Math.max(0, Math.min(1, (db + 55) / 45)).toFixed(2)})`;
+      if (van > TOPE_VOZ) acabar(false);
+    };
+    ctx.createMediaStreamSource(flujo).connect(nodo);
+    // Enchufado a la salida, que en algún iPhone es lo único que lo pone en
+    // marcha. No suena: el nodo no escribe nada.
+    nodo.connect(ctx.destination);
+    despierta = await navigator.wakeLock?.request("screen").catch(() => null);
+    if (!flujo) despierta?.release?.().catch(() => {});
+  } catch (err) {
+    fallar(porQueNoMicro(err));
+  }
+}
+
+/** En el PC no hay con qué escribir lo dicho: se dice cuánto pesa y se baja allí. */
+function faltaModelo(estado, fallar) {
+  const mb = (n) => Math.round(n / 1e6);
+  const mirar = async () => {
+    const v = await api("GET", "/api/voz").catch(() => null);
+    if (v?.lista) return fallar(tr("Listo: ya puedes hablar."));
+    if (v?.fallo) return fallar(tr("No se ha bajado: {e}", { e: v.fallo }));
+    if (v?.bajando) fallar(tr("Bajándolo en tu PC: {a} de {b} MB", { a: mb(v.bajando[0]), b: mb(v.bajando[1]) }));
+    if (vozViva) setTimeout(mirar, 2000);
+  };
+  if (estado.bajando) return void mirar();
+  fallar(tr("A tu PC le falta el modelo de voz ({n} MB, una vez).", { n: mb(estado.falta || 0) }), {
+    rotulo: tr("Bajarlo"),
+    hacer: () => void api("POST", "/api/voz", { accion: "bajar" }).then(mirar, (err) => fallar(err.message)),
+  });
+}
 
 /* El carril de pastillas de la caja solo se difumina por la derecha si no
    cabe. Se vuelve a mirar cuando cambia de ancho él o cualquiera de sus
@@ -3502,6 +3753,7 @@ document.addEventListener("click", (ev) => {
 function ir(cambio, atras = cambio.vista === "lista") {
   // Una imagen abierta en grande no se queda encima de otra pantalla (un aviso tocado con ella abierta).
   cerrarFotoDec();
+  vozViva?.cancelar();
   sinSondeo();
   cerrarCajon();
   e = { vista: cambio.vista, ...cambio };
@@ -3619,6 +3871,58 @@ function animoDeTodo(terminales, esperan) {
    «Tus terminales» y en «Decisiones» para saber si pasaba algo. */
 /** Adeo en la portada es grande: es quien te recibe y dice cómo va el PC de un vistazo. */
 const MASC_PORTADA = 72;
+/* El modo dormir del PC (Munir, 2026-12-23, desde la cama: «haz que en el móvil
+   pueda poner el modo dormir»). Va arriba del inicio, justo bajo el saludo, y fuera
+   de las secciones que se ordenan y se esconden: a oscuras no se busca. El
+   interruptor no se adelanta: cambia cuando el PC dice lo que ha pasado. En un PC
+   que no sabe hacerlo, la fila no sale. */
+let dormirPidiendo = null;
+let dormirNota = "";
+function pintarDormir(v) {
+  const caja = document.getElementById("dormir");
+  if (!caja) return;
+  caja.hidden = !v?.disponible;
+  if (caja.hidden) return;
+  const espera = dormirPidiendo !== null || v.cambiando;
+  const hora = v.desde ? new Date(v.desde * 1000).toLocaleTimeString(INGLES ? "en" : "es", { hour: "numeric", minute: "2-digit" }) : "";
+  const debajo = dormirPidiendo === true ? tr("Poniéndolo…")
+    : dormirPidiendo === false ? tr("Quitándolo…")
+    : dormirNota || (v.puesto
+      ? [v.pantallas ? plural(v.pantallas, tr("1 pantalla en negro"), tr("{n} pantallas en negro")) : tr("Pantallas en negro"), hora && tr("desde las {hora}", { hora })].filter(Boolean).join(" · ")
+      : tr("Pantallas en negro, el PC sigue"));
+  const casilla = document.getElementById("dormir-si");
+  // Mientras se espera, un estado a medias del PC no mueve el interruptor.
+  if (!espera) casilla.checked = v.puesto;
+  casilla.toggleAttribute("data-espera", espera);
+  casilla.setAttribute("aria-busy", String(espera));
+  const nota = document.getElementById("dormir-nota");
+  if (nota.textContent !== debajo) nota.textContent = debajo;
+  nota.toggleAttribute("data-mal", !!dormirNota && !espera);
+}
+async function mirarDormir() {
+  if (dormirPidiendo !== null) return;
+  const v = await api("GET", "/api/dormir");
+  if (dormirPidiendo === null) pintarDormir(v);
+}
+async function pedirDormir(si) {
+  if (dormirPidiendo !== null) return;
+  dormirPidiendo = si;
+  dormirNota = "";
+  let v = { disponible: true, puesto: !si };
+  pintarDormir(v);
+  try {
+    // El PC contesta cuando ya está hecho, y hablar con los monitores le lleva un par de segundos.
+    v = await api("POST", "/api/dormir", { puesto: si }, 60000);
+    if (v.brillo === false) dormirNota = tr("Quitado, pero una pantalla sigue a oscuras: súbele el brillo a mano.");
+  } catch (err) {
+    dormirNota = delPc(err.message);
+    // No se sabe en qué quedó: se le pregunta, y si tampoco contesta, como estaba.
+    v = await api("GET", "/api/dormir").catch(() => v);
+    if (v.puesto !== si) dormirNota += ` ${tr("Toca para probar otra vez.")}`;
+  }
+  dormirPidiendo = null;
+  pintarDormir(v);
+}
 async function pintarLista() {
   // Vuelve con el ánimo que tenía: si nace quieta y a los dos segundos se
   // entera de que te esperan, repetía el susto cada vez que volvías a la portada.
@@ -3635,23 +3939,38 @@ async function pintarLista() {
     reclaman: `<div id="reclaman"></div>`,
     marcha: `<div id="portada-term"></div>`,
     conversaciones: `<div id="filas" data-rotulo="${tr("Conversaciones")}"></div>`,
+    dormir: `<div class="grupo dormir" id="dormir" hidden><label class="fila fila-term">
+          <span class="avatar">${ICONO.luna}</span>
+          <span class="quien"><b>${tr("Modo dormir")}</b><small id="dormir-nota" role="status"></small></span>
+          <input type="checkbox" class="interruptor" role="switch" id="dormir-si" aria-describedby="dormir-nota">
+        </label></div>`,
   };
+  const conDormir = a.inicio[0] === "saludo" ? ["saludo", "dormir", ...a.inicio.slice(1)] : ["dormir", ...a.inicio];
   app.innerHTML = `
     <div class="vista portada">
       <header class="barra">${botonCajon()}<h1>Adeorq</h1></header>
       <main class="cuerpo">
-        ${a.inicio.map((s) => (a.ocultas.includes(s) ? trozos[s].replace("<div ", "<div hidden ") : trozos[s])).join("")}
+        ${conDormir.map((s) => (a.ocultas.includes(s) ? trozos[s].replace("<div ", "<div hidden ") : trozos[s])).join("")}
       </main>
       <footer class="caja"${a.caja ? "" : " hidden"}>
         <div class="fila-caja decir" id="nueva">
           <textarea id="decir" rows="1" placeholder="${tr("Dile a Adeo qué hay que hacer")}" aria-label="${tr("Mensaje nuevo a Adeo")}"></textarea>
-          <div class="mandos"><span class="hueco"></span><button class="enviar" id="decir-enviar" aria-label="${tr("Enviar a Adeo")}" disabled>${ICONO.subir}</button></div>
+          <div class="mandos"><span class="hueco"></span><button class="hablar" type="button" aria-label="${tr("Hablar en vez de escribir")}">${ICONO.micro}</button><button class="enviar" id="decir-enviar" aria-label="${tr("Enviar a Adeo")}" disabled>${ICONO.subir}</button></div>
         </div>
         ${avisoIA()}
       </footer>
     </div>`;
   montarBotonCajon();
   cargarVersion();
+  document.getElementById("dormir-si").addEventListener("change", (ev) => {
+    const quiere = ev.target.checked;
+    // Se queda como estaba hasta que el PC diga que ya está.
+    ev.target.checked = !quiere;
+    pedirDormir(quiere);
+  });
+  dormirNota = "";
+  if (dormirPidiendo !== null) pintarDormir({ disponible: true, puesto: !dormirPidiendo });
+  else mirarDormir().catch(() => {});
   /* Al conserje se le escribe desde aquí mismo: antes esto era un botón que
      abría la conversación, y había que tocar otra vez para empezar a escribir.
      Lo que mandas abre su conversación ya con tu mensaje saliendo. */
@@ -3666,6 +3985,7 @@ async function pintarLista() {
     const texto = decir.value.trim();
     if (texto) ir({ vista: "hilo", id: nuevoId(), alEntrar: texto });
   });
+  montarVoz(document.getElementById("nueva"), decir, () => decirB.click());
   // Lo que te reclama y cómo va cada terminal. Solo se repinta si cambió.
   let pintado = null;
   let animo = animoPortada;
@@ -3754,7 +4074,7 @@ async function pintarLista() {
   }
   // Cada seis segundos: es la bandeja de lo que te reclama, y son tres
   // respuestas pequeñas. La lista de conversaciones va en la misma vuelta.
-  sondear(6000, () => Promise.all([cargar(), mirar()]));
+  sondear(6000, () => Promise.all([cargar(), mirar(), mirarDormir()]));
 }
 
 // ─── Informar de un problema con Adeo ───────────────────────────────────────
@@ -3853,6 +4173,7 @@ function pintarHiloEntero() {
           <button class="pastilla" id="mejorar"></button>
           <button class="pastilla" type="button" id="adeo" aria-expanded="false" aria-controls="elegir-adeo" title="${tr("Con qué piensa Adeo y con qué programa abre las sesiones que reparte")}"></button>
         </div>
+          <button class="hablar" type="button" aria-label="${tr("Hablar en vez de escribir")}">${ICONO.micro}</button>
           <button class="enviar" id="enviar" aria-label="${tr("Enviar")}">${ICONO.subir}</button>
           </div>
         </div>
@@ -3878,6 +4199,8 @@ function pintarHiloEntero() {
   e.guardarBorrador = borrador(`c:${e.id}`, texto);
   crecer();
   e.adj = montarAdjuntos(document.getElementById("caja"), () => pintarCaja());
+  // Con Adeo pensando, el botón es «Parar»: lo dicho se queda escrito en la caja.
+  montarVoz(document.getElementById("caja"), texto, () => { if (!e.enCurso?.pensando) enviar(); });
   pintarHilo();
   pintarCaja();
   // Lo escrito en la portada sale nada más llegar: la conversación se abre con
@@ -7076,7 +7399,7 @@ function pintarTerminal() {
               <button class="pastilla" type="button" id="modelo" hidden aria-expanded="false" aria-controls="elegir" title="${tr("Con qué modelo trabaja esta terminal")}"></button>
               <button class="pastilla" data-tecla="shift+tab" id="modo" hidden title="${tr("Shift+Tab: pasa al siguiente modo de Claude Code")}">${tr("Modo")}</button>
             </div>
-            <button class="enviar" id="enviar" aria-label="${tr("Enviar")}" disabled>${ICONO.subir}</button>
+            <button class="hablar" type="button" aria-label="${tr("Hablar en vez de escribir")}">${ICONO.micro}</button><button class="enviar" id="enviar" aria-label="${tr("Enviar")}" disabled>${ICONO.subir}</button>
           </div>
         </div>
       </footer>
@@ -7455,7 +7778,7 @@ function pintarTerminal() {
     try {
       // Un número suelto con un menú del programa delante lo elige (sin marca ni
       // Intro); si no, es un mensaje, y el PC le pone la marca y su Intro.
-      const alMenu = menuDelPrograma && /^[1-9]$/.test(txt);
+      const alMenu = menuDelPrograma && !texto.dataset.hablado && /^[1-9]$/.test(txt);
       await api("POST", "/api/terminal/escribir", { panel: e.panel, arranque: e.arranque, texto: txt, ...(alMenu ? { menu: true } : {}) });
       texto.value = "";
       guardarBorrador();
@@ -7469,6 +7792,8 @@ function pintarTerminal() {
       listo();
     }
   });
+  // `hablado`: lo dicho nunca elige en un menú del programa, aunque sea un número.
+  montarVoz(document.getElementById("caja"), texto, () => { texto.dataset.hablado = "1"; enviarB.click(); delete texto.dataset.hablado; });
   // Pulsar una tecla no le quita el foco a la caja ni se lo da al botón: así no
   // cambia nada de sitio a mitad del toque, y si estabas escribiendo, el
   // teclado sigue fuera.

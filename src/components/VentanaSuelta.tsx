@@ -16,10 +16,11 @@
 // cosas más que costaría meses volver a tener. Munir lo pidió así de hecho: la
 // ventana lleva el marco de Windows arriba y la cabecera de Adeorq debajo.
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import TerminalPane from "./TerminalPane";
 import ResguardoPanel from "./ResguardoPanel";
-import { anotarRastro, datosPanel, devolverPanel, ptyHistorial } from "../lib/pty";
+import { anotarRastro, datosPanel, devolverPanel, ptyHistorial, type PaneStatus } from "../lib/pty";
+import { publicarSuelta } from "../lib/sueltas";
 import { NOTIFY_KEY, type NotifyMode } from "../lib/notify";
 import { useT } from "../lib/i18n";
 
@@ -44,6 +45,10 @@ export default function VentanaSuelta({ id, nombre }: Props) {
   const { t } = useT();
   const [datos, setDatos] = useState<{ cwd: string; command?: string[] } | null>(null);
   const [error, setError] = useState("");
+  const estadoRef = useRef<PaneStatus | null>(null);
+  const apuntar = useCallback((st: PaneStatus) => {
+    estadoRef.current = st;
+  }, []);
   const [historial, setHistorial] = useState<string | null>(null);
   /** Que el historial se escriba UNA vez. Un segundo render no puede volver a
       volcar cien mil caracteres en el xterm. */
@@ -86,6 +91,10 @@ export default function VentanaSuelta({ id, nombre }: Props) {
       vivo = false;
     };
   }, [id]);
+
+  // Lo que se ve aquí y su estado, para la ventana principal: es la que contesta a
+  // los agentes y la que les escribe los avisos de sus terminales (`lib/sueltas.ts`).
+  useEffect(() => publicarSuelta(id, () => estadoRef.current), [id]);
 
   // El título de la ventana de Windows. Lo pone el front y no Rust porque el
   // nombre puede cambiar mientras está fuera.
@@ -131,6 +140,7 @@ export default function VentanaSuelta({ id, nombre }: Props) {
            desde una ventana suelta sería la forma más fácil de perder una hora
            de trabajo sin querer: la X de Windows y este botón hacen lo mismo. */
         onClose={() => void devolverPanel(id)}
+        onStatus={apuntar}
         onFocusPane={() => {}}
         onSplit={() => {}}
         onToggleMax={() => {}}

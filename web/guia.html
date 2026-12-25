@@ -386,6 +386,12 @@
           proyecto para que puedas revisarlo antes de aceptarlo.
         </li>
       </ul>
+      <p data-i18n-html="guia.cabina.p4b">
+        Y un <b>micrófono</b>, para hablar en vez de escribir: lo pulsas, hablas, lo vuelves a
+        pulsar y lo dicho sale escrito en la caja de esa terminal, sin enviarse. Te entiende tu
+        propio PC, sin mandar el audio a nadie; si no tiene con qué, te ofrece bajarlo una vez
+        (425 MB).
+      </p>
 
       <div class="doc-caja doc-caja--ojo">
         <p data-i18n-html="guia.cabina.caja">
@@ -856,8 +862,8 @@
           la hora tapa la ventana con un botón, «15 minutos más», que pulsas las veces que quieras.
         </li>
         <li data-i18n-html="guia.ajustes.l4">
-          <b>Atajos</b>: la tabla editable de los 31 atajos del lienzo. Los demás atajos no se
-          cambian (mira <a href="#atajos">Atajos</a>).
+          <b>Atajos</b>: la tecla de dictarle a una terminal y la tabla editable de los 31
+          atajos del lienzo. Los demás atajos no se cambian (mira <a href="#atajos">Atajos</a>).
         </li>
         <li data-i18n-html="guia.ajustes.l5">
           <b>Modelo local</b>: si tienes Ollama, Adeorq lo usa para tareas pequeñas sin gastar cuota.
@@ -1092,7 +1098,9 @@
           <b>La caja de una terminal.</b> Admite texto, fotos y archivos, y lleva solo tres
           mandos: <b>Parar</b> (hace lo que Esc en el PC, mientras el agente trabaja), una
           pastilla de modelo y esfuerzo y <b>Modo</b> (lo que Mayús+Tab en Claude Code: cambia el
-          modo de permisos). Cada uno sale solo si ese programa lo entiende.
+          modo de permisos). Cada uno sale solo si ese programa lo entiende. Con el
+          <b>micrófono</b> hablas en vez de escribir: un toque graba, otro lo manda ya escrito y
+          la X lo tira.
         </li>
         <li data-i18n-html="guia.movil.l13">
           <b>Abrir sesiones del PC.</b> En el menú, <b>Nueva sesión aquí</b> en cada proyecto,
@@ -1391,6 +1399,7 @@
             <tr><td><kbd>Ctrl</kbd> + <kbd data-i18n="guia.tecla.mayus">Mayús</kbd> + <kbd>F</kbd></td><td data-i18n="guia.atajos.a12">Maximizar o restaurar la terminal activa</td></tr>
             <tr><td><kbd>Ctrl</kbd> + <kbd data-i18n="guia.tecla.mayus">Mayús</kbd> + <kbd>A</kbd></td><td data-i18n="guia.atajos.a1">Llamar a Adeo</td></tr>
             <tr><td><kbd>Ctrl</kbd> + <kbd data-i18n="guia.tecla.mayus">Mayús</kbd> + <kbd>M</kbd></td><td data-i18n="guia.atajos.a2">Llamar a Adeo y dictarle</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd data-i18n="guia.tecla.mayus">Mayús</kbd> + <kbd>H</kbd></td><td data-i18n="guia.atajos.a17">Dictarle a la terminal que tienes delante: sale escrito en su caja, sin enviarse</td></tr>
             <tr><td><kbd>Ctrl</kbd> + <kbd data-i18n="guia.tecla.mayus">Mayús</kbd> + <kbd>E</kbd></td><td data-i18n="guia.atajos.a3">Modo emisión</td></tr>
             <tr><td><kbd>Ctrl</kbd> + <kbd data-i18n="guia.tecla.mayus">Mayús</kbd> + <kbd>P</kbd></td><td data-i18n="guia.atajos.a4">Tapar la pantalla entera</td></tr>
             <tr><td><kbd>Alt</kbd> <span data-i18n="guia.atajos.mantener">(mantener)</span></td><td data-i18n="guia.atajos.a5">Mirar debajo del modo emisión</td></tr>
@@ -1403,8 +1412,8 @@
         </table>
       </div>
       <p data-i18n-html="guia.atajos.p">
-        Estos <b>no se pueden cambiar</b>. Los del lienzo, sí, en <b>Ajustes → Atajos</b>: son 31
-        acciones (por ejemplo <kbd>Alt</kbd> + <kbd>C</kbd> abre un Claude, <kbd>Alt</kbd> +
+        Estos <b>no se pueden cambiar</b>, salvo el de dictarle a la terminal. Ese y los del
+        lienzo se cambian en <b>Ajustes → Atajos</b>. Los del lienzo son 31 acciones (por ejemplo <kbd>Alt</kbd> + <kbd>C</kbd> abre un Claude, <kbd>Alt</kbd> +
         <kbd>T</kbd> una terminal, y <kbd>V</kbd>, <kbd>P</kbd>, <kbd>F</kbd>… son las
         herramientas de dibujo). Solo actúan con el lienzo delante y con el foco fuera de una
         terminal y de un cuadro de texto, y <b>Volver a los de fábrica</b> lo deja todo como

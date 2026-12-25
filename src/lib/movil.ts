@@ -276,6 +276,7 @@ async function atenderTerminal(p: PedidoMovil, exec: ConserjeExec): Promise<Reco
     // la opción marcada, sea cual sea (el «2» que salió «1» del 2026-10-08).
     // El móvil lo ve con unos segundos de retraso; esto mira la pantalla de ahora.
     const menu = p.menu !== true ? parseAsk((filasDePantalla(panel) ?? []).join("\n")) : null;
+    if (menu && !menu.options.length) return { error: "La terminal te está preguntando con un menú que hay que contestar en el PC." };
     if (menu) return { error: "La terminal te está preguntando con un menú: elige una de sus opciones." };
     // El número de una opción, con flechas e Intro mirando la pantalla: con la
     // opción del cursor abierta para enmendar, el número se escribía dentro

@@ -72,11 +72,15 @@ fn llano(t: &str) -> String {
 
 /// Lo que dice Claude Code cuando la cuenta no puede trabajar, en minúsculas,
 /// y cómo se le cuenta a quien la abrió.
-const AVISOS: [(&str, &str); 6] = [
+const AVISOS: [(&str, &str); 8] = [
     ("can't use your claude subscription", "Claude Code no puede usar su suscripción (normalmente, un pago pendiente)"),
     ("payment is past due", "tiene un pago pendiente"),
     ("oauth token has expired", "su sesión ha caducado (hay que volver a iniciar sesión con /login)"),
     ("session has expired", "su sesión ha caducado (hay que volver a iniciar sesión con /login)"),
+    // «Login expired · Sign in again to continue» y la pantalla de entrar: así
+    // nacieron las del 21 y el 22-dic-2026 en la «2da MAIN», y nadie lo vio.
+    ("login expired", "su sesión ha caducado (hay que volver a iniciar sesión con /login)"),
+    ("select login method", "no tiene la sesión iniciada (hay que entrar con /login)"),
     ("invalid api key", "su clave no vale (hay que volver a iniciar sesión con /login)"),
     ("please run /login", "pide volver a iniciar sesión (/login)"),
 ];
@@ -149,6 +153,15 @@ mod tests {
     fn ve_la_sesion_caducada() {
         assert!(motivo(&p(&["API Error: 401 OAuth token has expired. Please run /login"])).unwrap().contains("caducado"));
         assert!(motivo(&p(&["Invalid API key · Please run /login"])).is_some());
+    }
+
+    #[test]
+    fn ve_el_login_expired_del_21_de_diciembre() {
+        assert!(motivo(&p(&["Login expired · Sign in again to continue"])).unwrap().contains("caducado"));
+        assert!(motivo(&p(&["Select login method:", "❯ 1. Claude account with subscription"])).unwrap().contains("/login"));
+        // Citado en el encargo no cuenta.
+        let mut v = Vigia::new("arregla lo de «Login expired»");
+        assert_eq!(v.mirar(&p(&["> arregla lo de «Login expired»"]), Instant::now()), Veredicto::Sigue);
     }
 
     #[test]

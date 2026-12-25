@@ -26,6 +26,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
 import { useT, type Lang } from "../lib/i18n";
+import { useCabina } from "../lib/cabina";
 import { propsDeVelo } from "../lib/velo";
 import { DONDE_SE_CREA as DONDE, fechaDeClave } from "../lib/clavesCaducan";
 import Velo from "./Velo";
@@ -35,6 +36,8 @@ interface Pedido {
   motivo: string;
   /** La pide algo de fuera de una terminal de Adeorq. */
   deFuera?: boolean;
+  /** La terminal de Adeorq que la pide, para decir cuál es por su nombre. */
+  panel?: number | null;
   /** Ya está guardada: solo queda dársela o no. */
   guardada?: boolean;
   /** Ya había una con este nombre: la que se pegue la sustituye. */
@@ -63,6 +66,7 @@ export default function PedirSecreto() {
   const [valor, setValor] = useState("");
   const [guardar, setGuardar] = useState(true);
   const [donde, setDonde] = useState("");
+  const quien = useCabina((s) => (pedido?.panel == null ? "" : `«${s.estados[pedido.panel]?.name || pedido.panel}»`));
   const [avisos, setAvisos] = useState<Caduca[]>([]);
   const caja = useRef<HTMLInputElement>(null);
   /* El texto del aviso, en el idioma de ahora: el oyente nace una vez. */
@@ -100,12 +104,12 @@ export default function PedirSecreto() {
     if (pedido) caja.current?.focus();
   }, [pedido]);
 
-  const responder = (v: string | null) => {
+  const responder = (v: string | null, noSabe = false) => {
     const nombre = pedido?.nombre;
     setPedido(null);
     setValor("");
     if (!nombre) return;
-    void invoke("secreto_responder", { nombre, valor: v, guardar: v ? guardar : false }).catch(
+    void invoke("secreto_responder", { nombre, valor: v, guardar: v ? guardar : false, noSabe }).catch(
       () => {},
     );
   };
@@ -201,6 +205,12 @@ export default function PedirSecreto() {
                 : t("Un agente necesita una clave")}
         </h3>
         <p className="modal-text">
+          {quien && (
+            <>
+              {t("La pide la terminal")} <b>{quien}</b>
+              {". "}
+            </>
+          )}
           {t("La pide con el nombre")} <code className="secreto-nombre">{pedido.nombre}</code>
           {pedido.motivo ? `: ${pedido.motivo}` : "."}
         </p>
@@ -259,6 +269,10 @@ export default function PedirSecreto() {
           </span>
         </label>
         <div className="modal-actions">
+          {/* Cancela, y al agente le dice que lo explique antes de volver a pedirla. */}
+          <button className="mini modal-cancel secreto-nose" onClick={() => responder(null, true)}>
+            {t("No sé qué es esto")}
+          </button>
           <button className="mini modal-cancel" onClick={() => responder(null)}>
             {t("Cancelar")}
           </button>

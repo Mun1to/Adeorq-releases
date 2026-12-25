@@ -143,6 +143,10 @@ window.ADEORQ_I18N_EXTRA = {
     'guia.cabina.l3': '<b>Deployed agents</b>, if that session has handed work out to subagents.',
     'guia.cabina.l4': '<b>Mirror mode</b>, which isolates whatever the agent writes into a separate copy of the ' +
                       'project so you can review it before accepting it.',
+    'guia.cabina.p4b': 'And a <b>microphone</b>, to talk instead of typing: press it, talk, press it again and ' +
+                       'what you said is typed in that terminal’s box, without being sent. Your own PC ' +
+                       'understands you and the audio goes to nobody; if it has nothing to do it with, it offers ' +
+                       'to download it once (425 MB).',
     'guia.cabina.caja': '<span class="doc-caja__titulo">The expensive-session warning.</span> ' +
                         'Past a certain size, every message pays for the whole context again, and compacting ' +
                         'pays for everything accumulated in one go. Adeorq warns you when a conversation gets ' +
@@ -396,8 +400,8 @@ window.ADEORQ_I18N_EXTRA = {
                        'and close (only when they sit at their empty input box, never on top of a question), ' +
                        'and at that time covers the window with one button, “15 more minutes”, which you can ' +
                        'press as often as you like.',
-    'guia.ajustes.l4': '<b>Shortcuts</b>: the editable table of the 31 canvas shortcuts. The other shortcuts ' +
-                       'cannot be changed (see <a href="#atajos">Shortcuts</a>).',
+    'guia.ajustes.l4': '<b>Shortcuts</b>: the key to dictate to a terminal and the editable table of the 31 canvas ' +
+                       'shortcuts. The other shortcuts cannot be changed (see <a href="#atajos">Shortcuts</a>).',
     'guia.ajustes.l5': '<b>Local model</b>: if you have Ollama, Adeorq uses it for small tasks without ' +
                        'spending your quota.',
     'guia.ajustes.l6': '<b>Discord</b>: so your Discord status says what you are working on.',
@@ -536,7 +540,9 @@ window.ADEORQ_I18N_EXTRA = {
     'guia.movil.l5': '<b>The box of a terminal.</b> It takes text, photos and files, and carries just three ' +
                      'controls: <b>Stop</b> (what Esc does on the PC, while the agent is working), a model and ' +
                      'effort pill and <b>Mode</b> (what Shift+Tab does in Claude Code: it switches the permission ' +
-                     'mode). Each one shows only if that program understands it.',
+                     'mode). Each one shows only if that program understands it. With the ' +
+                     '<b>microphone</b> you talk instead of typing: one tap records, another sends it already ' +
+                     'typed, and the X drops it.',
     'guia.movil.l13': '<b>Opening sessions on the PC.</b> In the menu, <b>New session here</b> under each project, ' +
                       '<b>Another project…</b> and picking up an earlier session. Only in folders that are your ' +
                       'own projects and with known programs.',
@@ -701,6 +707,7 @@ window.ADEORQ_I18N_EXTRA = {
     'guia.atajos.th2': 'What it does',
     'guia.atajos.a1': 'Call Adeo',
     'guia.atajos.a2': 'Call Adeo and dictate to it',
+    'guia.atajos.a17': 'Dictate to the terminal in front of you: it is typed in its box, without being sent',
     'guia.atajos.a3': 'Streaming mode',
     'guia.atajos.a4': 'Cover the whole screen',
     'guia.atajos.a5': 'Peek under streaming mode',
@@ -720,8 +727,8 @@ window.ADEORQ_I18N_EXTRA = {
     'guia.atajos.mantener': '(hold)',
     /* La tecla de la tabla de atajos: en inglés el teclado dice Shift. */
     'guia.tecla.mayus': 'Shift',
-    'guia.atajos.p': 'These <b>cannot be changed</b>. The canvas ones can, in <b>Settings → Shortcuts</b>: there ' +
-                     'are 31 actions (for example <kbd>Alt</kbd> + <kbd>C</kbd> opens a Claude, <kbd>Alt</kbd> + ' +
+    'guia.atajos.p': 'These <b>cannot be changed</b>, except the one to dictate to the terminal. That one and the ' +
+                     'canvas ones are changed in <b>Settings → Shortcuts</b>. The canvas has 31 actions (for example <kbd>Alt</kbd> + <kbd>C</kbd> opens a Claude, <kbd>Alt</kbd> + ' +
                      '<kbd>T</kbd> a terminal, and <kbd>V</kbd>, <kbd>P</kbd>, <kbd>F</kbd>… are the drawing ' +
                      'tools). They only act with the canvas in front of you and the focus outside a terminal and ' +
                      'a text box, and <b>Back to the factory ones</b> puts everything back as it came.',

@@ -23,17 +23,19 @@ import { elegirEnPanel } from "./elegirEnPanel";
 import { raiz } from "./perfil";
 import { apuntarCopia, copiaDe, copiaPorCarpeta, dondeNace, notaDeCopia, parteDeCopia, porQueNoSeCierra, proyectoDe } from "./copiaAparte";
 import { pantallaDe } from "./terminales";
-import { conLasPrincipales, fotoRapida, leidaEn, mundoEnCache, parteDelEquipo } from "./mundo";
+import { conLasPrincipales, conReloj, fotoRapida, leidaEn, mundoEnCache, parteDelEquipo, reglasDeLaMemoria } from "./mundo";
+import { lecturasRecientes } from "./ritmoCuota";
 import { comandoDe } from "./lanzar";
 import { soltarAlSalir } from "./arranque";
 import { apuntarTecleado } from "./claudeTecleado";
 import { cuentaDeArranque, cuentaPedida, cuentasDe } from "./frenoCuota";
 import { cuantasPesan, elegirCuenta, modeloParaSuPlan, type CuentaViva } from "./router";
 import { abrirElRelevo, apuntarMuerta, conLasAgotadas, elegirParaRelevo, type ManosDelRelevo } from "./relevoCuota";
-import { isModelAlias } from "./models";
+import { cerebroPorDefecto, isModelAlias } from "./models";
 import { proveedorDe, sabe } from "./providers";
 import { esEstadoEntrega } from "./vueltaArriba";
-import { alCerrarPorMcp, alEntregar, apuntarHija } from "./vueltaArribaVivo";
+import { estadosDeSueltas, pedirTraspaso } from "./sueltas";
+import { alCerrarPorMcp, alEntregar, apuntarHija, pendientesDe, quietaDesde } from "./vueltaArribaVivo";
 import {
   ARRANCAN_CON_ENCARGO,
   COLA_DE_ENTREGA,
@@ -235,13 +237,20 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
         // los números vuelven a empezar al abrir Adeorq y el nombre es lo que
         // deja a un agente reconocer su terminal otro día.
         if (p.clase === "paneles") {
-          const datos = panelesRef.current().map((s) => ({
+          // Y las que están en su propia ventana, que del tablero se han ido.
+          const aqui = panelesRef.current();
+          const lejos = estadosDeSueltas().filter((s) => !aqui.some((p) => p.id === s.id));
+          const datos = [...aqui, ...lejos].map((s) => ({
             id: s.id,
             name: s.name,
             model: s.model ?? "",
             state: s.state,
             porque: s.porque,
             sessionId: s.sessionId ?? "",
+            // Lo de sus terminales que aún no le ha podido llegar, y por qué.
+            avisos: pendientesDe(s.id),
+            // Acabó hace rato y sigue abierta: a quien la abrió se le recuerda.
+            quieta: quietaDesde(s.id),
           }));
           responder({ datos });
           return;
@@ -256,7 +265,7 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
             hecho: false,
             deAgente: true,
           };
-          window.dispatchEvent(new CustomEvent("adeorq:traspaso", { detail }));
+          Object.assign(detail, await pedirTraspaso(detail));
           responder(detail.hecho ? { parte: detail.fase ?? "nada" } : { error: `No tengo pintada la terminal ${p.paneId}.` });
           return;
         }
@@ -270,7 +279,7 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
             hecho: false,
             propia: { mensaje: String(p.mensaje ?? ""), seguir: typeof p.seguir === "string" ? p.seguir : null },
           };
-          window.dispatchEvent(new CustomEvent("adeorq:traspaso", { detail }));
+          Object.assign(detail, await pedirTraspaso(detail));
           responder(detail.hecho ? { parte: detail.parte ?? "aceptado" } : { error: `No tengo pintada la terminal ${p.paneId}.` });
           return;
         }
@@ -284,7 +293,7 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
             responder({ error: "entrega sin panel, sin madre o con un estado que no conozco" });
             return;
           }
-          responder({ parte: alEntregar({ hija, madre, estado: p.estado, resumen: String(p.resumen ?? "") }) });
+          responder({ parte: alEntregar({ hija, madre, estado: p.estado, resumen: String(p.resumen ?? ""), ms: typeof p.ms === "number" ? p.ms : undefined }) });
           return;
         }
         // La terminal que abrió `open_pane` dijo que su cuenta no puede trabajar
@@ -304,7 +313,9 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
           // cada cuenta: su última línea dice a cuál va la siguiente terminal, y
           // tiene que ser a la que irá de verdad.
           const vivas = conSusAbiertas(await fotoRapida(conLasPrincipales(accountsRef.current.list), 8000));
-          responder({ parte: parteDelEquipo(vivas, Date.now(), typeof p.caben === "number" ? p.caben : undefined) });
+          // Después de la foto, que si ha releído ya está apuntado. Es un archivo de Rust.
+          const lecturas = (await conReloj(lecturasRecientes(), 3000)) ?? [];
+          responder({ parte: parteDelEquipo(vivas, Date.now(), typeof p.caben === "number" ? p.caben : undefined, lecturas) });
           return;
         }
         // Lo que enseña la ventana de abrir desde fuera antes de abrir nada: la
@@ -374,6 +385,20 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
         // una terminal con un error dentro.
         const conEncargo = !!brief && ARRANCAN_CON_ENCARGO.has(cli);
         let modelo = typeof p.model === "string" && isModelAlias(p.model) ? p.model : undefined;
+        // Sin pedirlo lo decide el router leyendo el encargo, y la respuesta lo
+        // dice (`lib/encargo.ts`). Antes era siempre Opus. Va delante de la
+        // cuenta, que se elige sabiendo el modelo. Solo un agente con encargo:
+        // un encargo programado sin modelo sigue en el de su cuenta. Se carga
+        // aquí y no arriba: sus tablas de palabras no tienen que ir en el
+        // arranque (`pnpm arranque`).
+        const delEncargo = p.decidir === true && !modelo
+          ? (await import("./encargo")).modeloDelEncargo(
+              { nombre: p.name, brief, archivo: p.encargoLeido, proyecto: donde.cwd.split(/[\\/]/).pop() },
+              { cuentas: mundoEnCache(cuentasDe(cli, accountsRef.current.list)), reglas: await reglasDeLaMemoria() },
+              cerebroPorDefecto(),
+            )
+          : undefined;
+        modelo ??= delEncargo?.modelo;
         let plan: string | undefined;
         // La cuenta. Pedida (un encargo programado, o un agente con `account`),
         // esa o un error, nunca otra en silencio. Sin pedir, la que más cuota
@@ -435,7 +460,7 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
         const encargo = !conEncargo
           ? brief
           : brief + (enCopia ? notaDeCopia(enCopia) : "") + (!otraCasa && !conSuModo ? COLA_DE_ENTREGA : "");
-        const { esfuerzo, aviso: sinEsfuerzo } = esfuerzoPedido(cli, p.effort);
+        const { esfuerzo, aviso: sinEsfuerzo } = esfuerzoPedido(cli, p.effort ?? delEncargo?.esfuerzo);
         const command = comandoDe({ cli, encargo, modelo, esfuerzo, agyExe: agyExe.current, desatendida: !conSuModo });
 
         /* Antes de abrirla, que pueda arrancar. Una terminal de Claude en una
@@ -520,6 +545,7 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
               flecha,
               escribe: p.escribe,
             }),
+            delEncargo?.porque,
             deCuenta,
             porTecho,
             sinEsfuerzo,

@@ -56,6 +56,7 @@ const escrito = new Map();
 const enCurso = new Map();
 // Lo que pidió el chat a `/api/sesion` con `si`: «entera» o «igual», para el banco.
 const pedidasSesion = [];
+const dormir = { disponible: true, puesto: false, pantallas: 3, desde: 0, cambiando: false, tarda: 1200, falla: "", brillo: true, pedidos: [] };
 const abiertas = new Map(); // clave -> momento en que se abrió
 let yaFallo = false;
 
@@ -153,8 +154,8 @@ function pngDegradado(ancho, alto) {
 // Los últimos de cada familia, como `ULTIMOS` en `lib/models.ts`.
 const ULTIMOS = {
   fable: "Fable 5.2",
-  opus: "Opus 5.5",
-  sonnet: "Sonnet 5.5",
+  opus: "Opus 5.6",
+  sonnet: "Sonnet 5.6",
   haiku: "Haiku 5.5",
 };
 
@@ -604,6 +605,24 @@ http
       if (fichas.has(llave)) fichas.get(llave).visto = ahora();
       const id = url.searchParams.get("id") || v.id;
       switch (url.pathname) {
+        // El modo dormir: tarda como un PC de verdad con tres monitores. `/api/sembrar-dormir`
+        // cambia lo que contesta (`{ disponible, puesto, pantallas, tarda, falla, brillo }`).
+        case "/api/dormir": {
+          const como = () => ({ disponible: dormir.disponible, puesto: dormir.puesto, pantallas: dormir.puesto ? dormir.pantallas : null, desde: dormir.puesto ? dormir.desde : null, cambiando: dormir.cambiando });
+          if (req.method === "GET") return json(res, 200, como());
+          if (typeof v.puesto !== "boolean") return json(res, 400, { error: "Falta si se pone o se quita." });
+          dormir.pedidos.push(v.puesto);
+          dormir.cambiando = true;
+          return setTimeout(() => {
+            dormir.cambiando = false;
+            if (dormir.falla) return json(res, 502, { error: dormir.falla });
+            Object.assign(dormir, { puesto: v.puesto, desde: ahora() });
+            json(res, 200, { ...como(), brillo: v.puesto ? null : dormir.brillo });
+          }, dormir.tarda);
+        }
+        case "/api/sembrar-dormir":
+          Object.assign(dormir, v);
+          return json(res, 200, dormir);
         case "/api/aparatos":
           if (req.method !== "GET") return json(res, 405, { error: "Así no." });
           return json(res, 200, { aparatos: aparatosPara(llave) });

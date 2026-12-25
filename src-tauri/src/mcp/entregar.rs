@@ -76,6 +76,12 @@ pub struct Entrega {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
     pub ms: u64,
+    /// La madre todavía no la ha recibido. Se guarda para que una entrega que no
+    /// pudo teclearse (la ventana parada, Adeorq reiniciado) se teclee después:
+    /// la cola de la ventana vive en su memoria. Las de antes no lo llevan, y no
+    /// se vuelven a contar.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub por_avisar: bool,
 }
 
 /// Lo que se sabe de quien llama y de su terminal.
@@ -185,7 +191,7 @@ pub fn leer(args: &Value, ms: u64) -> Result<Entrega, String> {
         }
         _ => return Err("`commit` tiene que ser el hash de un commit, como texto.".into()),
     };
-    Ok(Entrega { estado, resumen, archivos, commit, ms })
+    Ok(Entrega { estado, resumen, archivos, commit, ms, por_avisar: false })
 }
 
 /// A quién se le entrega, según lo que se sabe de su madre.
@@ -195,6 +201,9 @@ pub enum Destino<'a> {
     /// Su terminal está abierta, pero la ventana no lo aceptó (los avisos están
     /// apagados en Ajustes, o no contestó).
     SinAviso { panel: u32, porque: String },
+    /// La ventana no contestó, pero la entrega está guardada y ella la recoge sola
+    /// en cuanto vuelva (`madres_de_delegadas`).
+    MasTarde { panel: u32 },
     /// Tiene panel apuntado y ya no está abierto.
     Cerrada { panel: u32 },
     /// Un agente sin terminal (el Capataz, un encargo programado, un bot) o una
@@ -216,6 +225,9 @@ pub fn respuesta(e: &Entrega, destino: &Destino) -> String {
         Destino::SinAviso { panel, porque } => format!(
             "Guardado, pero no se lo escribo al panel {panel} ({porque}): lo verá en get_active_panes."
         ),
+        Destino::MasTarde { panel } => format!(
+            "Guardado. La ventana de Adeorq no contesta ahora mismo: se lo escribo al panel {panel} en cuanto vuelva."
+        ),
         Destino::Cerrada { panel } => {
             format!("Guardado. El panel {panel}, que te abrió, ya no está abierto: tu entrega queda en el libro de delegadas.")
         }
@@ -229,6 +241,27 @@ pub fn respuesta(e: &Entrega, destino: &Destino) -> String {
     }
     t.push_str(" Sigue si te queda algo; si no, para.");
     t
+}
+
+/// Lo que se añade a la línea de una terminal que tiene avisos de las suyas sin
+/// recibir, con el porqué: la noche del 2026-12-23 cinco entregas esperaron hora y
+/// media y desde fuera no se veía ni que esperaban ni a qué. `datos` es lo que
+/// cuenta la ventana (`pendientesDe`, `lib/vueltaArribaVivo.ts`).
+pub fn avisos_esperando(datos: &Value, ahora_ms: u64) -> Option<String> {
+    let n = datos["n"].as_u64().filter(|n| *n > 0)?;
+    let min = ahora_ms.saturating_sub(datos["desde"].as_u64().unwrap_or(ahora_ms)) / 60_000;
+    let porque = datos["porque"].as_str().unwrap_or("no se sabe");
+    let cuantos = if n == 1 { "1 aviso de sus terminales".to_string() } else { format!("{n} avisos de sus terminales") };
+    Some(format!(", Sin recibir: {cuantos} desde hace {min} min (por qué: {porque})"))
+}
+
+/// Una delegada que acabó hace rato y sigue abierta (`quietaDesde`,
+/// `lib/vueltaArribaVivo.ts`, que solo lo dice pasados veinte minutos).
+pub fn quieta_en_la_lista(desde: Option<u64>, ahora_ms: u64, es_suya: bool) -> Option<String> {
+    let min = ahora_ms.saturating_sub(desde?) / 60_000;
+    let hace = if min < 120 { format!("{min} min") } else { format!("{} h", min / 60) };
+    let que_hacer = if es_suya { ": ciérrala, o dale trabajo" } else { "" };
+    Some(format!(", SIN HACER NADA desde hace {hace}{que_hacer}"))
 }
 
 /// Lo que se añade a la línea de la delegada en `get_active_panes`.
@@ -269,6 +302,14 @@ mod tests {
         assert!(sin_clave.contains("sin contraseña"));
         assert!(sin_clave.contains("read_pane_screen") && sin_clave.contains("últimas líneas"), "{sin_clave}");
         assert!(por_que_no(&Quien { delegada: false, ..quien() }).unwrap().contains("Munir"));
+    }
+
+    #[test]
+    fn la_que_acabo_y_sigue_abierta_se_dice() {
+        let ahora = 10 * 3_600_000;
+        assert_eq!(quieta_en_la_lista(None, ahora, true), None);
+        assert_eq!(quieta_en_la_lista(Some(ahora - 40 * 60_000), ahora, true).unwrap(), ", SIN HACER NADA desde hace 40 min: ciérrala, o dale trabajo");
+        assert_eq!(quieta_en_la_lista(Some(ahora - 5 * 3_600_000), ahora, false).unwrap(), ", SIN HACER NADA desde hace 5 h");
     }
 
     #[test]
@@ -337,11 +378,31 @@ mod tests {
         assert!(t.starts_with("Entregado al panel 3:"), "{t}");
         let t = respuesta(&e, &Destino::SinAviso { panel: 3, porque: "los avisos están apagados".into() });
         assert!(t.contains("no se lo escribo al panel 3 (los avisos están apagados)"), "{t}");
+        let t = respuesta(&e, &Destino::MasTarde { panel: 3 });
+        assert!(t.contains("se lo escribo al panel 3 en cuanto vuelva"), "{t}");
         assert!(respuesta(&e, &Destino::Cerrada { panel: 3 }).contains("ya no está abierto"));
         let t = respuesta(&e, &Destino::SinPanel { nombre: Some("el encargo programado «Informe»") });
         assert!(t.contains("(el encargo programado «Informe») no tiene terminal"), "{t}");
         let m = leer(&json!({ "estado": "necesito_a_munir", "resumen": RESUMEN }), 1).unwrap();
         assert!(respuesta(&m, &Destino::SinPanel { nombre: None }).contains("ask_decision"));
+    }
+
+    #[test]
+    fn una_entrega_de_antes_no_se_vuelve_a_avisar() {
+        let vieja: Entrega = serde_json::from_value(json!({ "estado": "hecho", "resumen": RESUMEN, "ms": 5 })).unwrap();
+        assert!(!vieja.por_avisar);
+        assert!(!serde_json::to_string(&vieja).unwrap().contains("por_avisar"), "y no engorda el libro");
+        let nueva = Entrega { por_avisar: true, ..vieja };
+        assert!(serde_json::from_str::<Entrega>(&serde_json::to_string(&nueva).unwrap()).unwrap().por_avisar);
+    }
+
+    #[test]
+    fn los_avisos_que_esperan_se_ven_con_su_porque() {
+        let l = avisos_esperando(&json!({ "n": 5, "desde": 0, "porque": "su turno no consta como acabado" }), 90 * 60_000).unwrap();
+        assert_eq!(l, ", Sin recibir: 5 avisos de sus terminales desde hace 90 min (por qué: su turno no consta como acabado)");
+        assert!(avisos_esperando(&json!({ "n": 1, "desde": 0, "porque": "x" }), 0).unwrap().contains("1 aviso de sus terminales"));
+        assert!(avisos_esperando(&Value::Null, 1).is_none());
+        assert!(avisos_esperando(&json!({ "n": 0 }), 1).is_none());
     }
 
     #[test]

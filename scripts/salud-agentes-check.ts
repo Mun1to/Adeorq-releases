@@ -52,9 +52,6 @@ function mundo(terms: Record<number, TerminalSalud | null>, o: { salud?: Salud; 
     pospuesto: null as Pospuesto | null,
     terms,
     tecleado: [] as [number, string][],
-    /** Las que tienen la línea escrita en su caja, sin enviar. */
-    atascadas: new Set<number>(),
-    intros: [] as number[],
   };
   const aviso = crearSaludAgentes({
     ahora: () => w.ahora,
@@ -63,8 +60,6 @@ function mundo(terms: Record<number, TerminalSalud | null>, o: { salud?: Salud; 
     paneles: () => Object.keys(w.terms).map(Number),
     terminal: (id) => w.terms[id] ?? null,
     teclear: (id, linea) => void w.tecleado.push([id, linea]),
-    atascada: (id, linea) => w.atascadas.has(id) && w.tecleado.some(([i, l]) => i === id && l === linea),
-    intro: (id) => void w.intros.push(id),
     t: () => makeT(o.lang ?? "es"),
   });
   /** Una mirada a esa hora: a quién le tecleó. */
@@ -207,39 +202,6 @@ es(
 {
   const m = mundo({ 2: gemini({ estado: estado("", { porque: PROCESO_TERMINADO }) }) });
   es("Gemini cuyo proceso ya terminó: nunca", [m.a(24, 0, 45), m.a(24, 0, 46), m.a(24, 0, 47)], [[], [], []]);
-}
-
-// --- la línea que se queda escrita sin enviar ------------------------------------------------
-// Medido con un Codex y un Gemini de verdad: el Intro caía dentro del pegado.
-{
-  const m = mundo({ 1: parada() });
-  m.a(24, 0, 45);
-  m.w.atascadas.add(1);
-  m.w.terms[1] = parada({ enSuCaja: false });
-  m.a(24, 0, 46);
-  es("se quedó escrita en su caja: se pulsa Intro otra vez", m.w.intros, [1]);
-  m.a(24, 0, 47);
-  m.a(24, 0, 48);
-  m.a(24, 0, 49);
-  m.a(24, 0, 50);
-  es("como mucho tres veces", m.w.intros, [1, 1, 1]);
-  es("y no se teclea la línea otra vez", m.w.tecleado.length, 1);
-}
-{
-  const m = mundo({ 1: parada() });
-  m.a(24, 0, 45);
-  m.a(24, 0, 46);
-  m.w.atascadas.add(1);
-  m.a(24, 0, 47);
-  es("si se envió, no se pulsa nada, ni aunque luego la recuperes con ↑", m.w.intros, []);
-}
-{
-  const m = mundo({ 1: parada() });
-  m.a(24, 0, 45);
-  m.w.atascadas.add(1);
-  m.w.pospuesto = posponer(t(24, 0, 45), fija, null);
-  m.a(24, 0, 46);
-  es("se reintenta aunque la mirada siguiente caiga fuera del aviso", m.w.intros, [1]);
 }
 
 // --- posponer y cambiar la hora ----------------------------------------------------------------

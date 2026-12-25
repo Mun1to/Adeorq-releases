@@ -6,7 +6,7 @@
 //
 //   pnpm bancos campana
 
-import { alCambiar, animoDe, SALTO_MS, sinLeer, TOPE, trasEntrar, trasQuitar, trasVerla, type Aviso } from "../src/lib/campana";
+import { alCambiar, animoDe, conCaducidad, SALTO_MS, sinLeer, TOPE, trasEntrar, trasQuitar, trasVerla, type Aviso } from "../src/lib/campana";
 import type { PaneStatus, WorkState } from "../src/lib/pty";
 
 let fallos = 0;
@@ -165,6 +165,22 @@ es("con música y nadie trabajando, baila", animoDe([], mapa(panel(1, "lista")),
 es("también sin ninguna terminal abierta", animoDe([], {}, { suena: true }), "baila");
 es("pero si hay agentes trabajando, teclea aunque suene música", animoDe([], trabajan, { suena: true }), "trabaja");
 es("sin señales, lo de siempre", animoDe([], mapa(panel(1, "lista")), { decisiones: 0, cortados: 0, suena: false }), "quieta");
+
+// --- la caché de una terminal parada va a caducar -----------------------------------------
+{
+  const cad = { hasta: 9_000, texto: "antes de las 14:10" };
+  const uno = { id: 1, nombre: "p1", cwd: "C:\\x" };
+  const visto = hecho.map((x) => ({ ...x, leido: true }));
+  const con = conCaducidad(visto, uno, cad, 5000);
+  es("su «terminó» vuelve a contar como nuevo, y es el mismo", [resumen(con), con[0].caduca?.texto, con[0].cuando], [["1:hecho"], "antes de las 14:10", visto[0].cuando]);
+  es("caducada, se queda el «terminó» de antes", conCaducidad(con, uno, null, 6000).map((x) => [x.tipo, x.caduca ?? null]), [["hecho", null]]);
+  const nuevo = conCaducidad([], uno, cad, 5000);
+  es("si ya lo habías visto nace uno, y al caducar se va", [resumen(nuevo), conCaducidad(nuevo, uno, null, 6000)], [["1:hecho"], []]);
+  es("una que te espera sigue esperándote", resumen(conCaducidad(esperan, uno, cad, 5000)), ["2:hecho", "1:espera"]);
+  es("al ponerse a trabajar se va, como cualquier otro", alCambiar(nuevo, mapa(panel(1, "lista")), mapa(panel(1, "a_medias")), 7000), []);
+  const nada: Aviso[] = [];
+  ok("quitar donde no hay nada no cambia la lista", conCaducidad(nada, uno, null, 1) === nada && conCaducidad(visto, uno, null, 1) === visto);
+}
 
 console.log(fallos ? `\n${fallos} FALLOS: ${rojos.join("; ")}` : "\nTODO BIEN");
 process.exit(fallos ? 1 : 0);

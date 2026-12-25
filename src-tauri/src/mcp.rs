@@ -14,6 +14,7 @@ mod campos_open_pane;
 mod compactarme;
 mod cuenta_muerta;
 mod delegadas;
+mod encargo_leido;
 mod entregar;
 pub(crate) mod preguntar;
 mod quien_conecta;
@@ -85,6 +86,39 @@ pub struct Puente {
     /// a los dos segundos de arrancar y la ventana escucha a los seis: lo que se
     /// emitía en ese hueco no lo oía nadie (la prueba del Mac de la 0.9.256).
     oyente: AtomicBool,
+    /// Cuándo le mandó algo un agente a cada panel por última vez (`send_command`):
+    /// la que ya entregó y recibe otra cosa vuelve a deber una entrega.
+    encargos: Mutex<HashMap<u32, u64>>,
+    /// Lo último que dijo la ventana de sus paneles y cuándo, para cuando no conteste.
+    etiquetas: Mutex<Option<(Instant, Vec<Value>)>>,
+}
+
+/// Lo que la ventana sabe de sus paneles (nombre, modelo, estado) y, si no ha
+/// contestado y es lo de otra vez, cuántos segundos tiene. Con algo guardado no se
+/// le espera más de `PACIENCIA`: el 2026-12-17 la página estuvo 566 s parada y la
+/// lista tardaba más de cuatro segundos en salir sin nombres ni estados.
+fn paneles_de_la_ventana(app: &tauri::AppHandle, espera: Duration) -> (Vec<Value>, Option<u64>) {
+    const PACIENCIA: Duration = Duration::from_millis(900);
+    let puente = app.state::<Puente>();
+    let hay = puente.etiquetas.lock().unwrap().is_some();
+    let espera = if hay { espera.min(PACIENCIA) } else { espera };
+    let frescas = pedir_a_la_ventana_con(app, "paneles", json!({}), espera)
+        .ok()
+        .and_then(|r| r.datos)
+        .and_then(|d| d.as_array().cloned());
+    let mut guardadas = puente.etiquetas.lock().unwrap();
+    con_lo_guardado(&mut guardadas, frescas, Instant::now())
+}
+
+fn con_lo_guardado(guardadas: &mut Option<(Instant, Vec<Value>)>, frescas: Option<Vec<Value>>, ahora: Instant) -> (Vec<Value>, Option<u64>) {
+    match (frescas, guardadas.as_ref()) {
+        (Some(f), _) => {
+            *guardadas = Some((ahora, f.clone()));
+            (f, None)
+        }
+        (None, Some((cuando, viejas))) => (viejas.clone(), Some(ahora.saturating_duration_since(*cuando).as_secs())),
+        (None, None) => (Vec::new(), None),
+    }
 }
 
 /// Quién abrió una terminal por `open_pane`.
@@ -435,11 +469,40 @@ fn panel_de_la_sesion(app: &tauri::AppHandle, sesion: &str) -> Option<u32> {
 
 /// Una delegada viva con el panel de ahora de quien la abrió.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct HijaViva {
     hija: u32,
     madre: u32,
     /// Entregó alguna vez (`entregar`): tras reiniciar, una parada no es «sin entregar».
     entrego: bool,
+    /// Cómo acabó su última entrega y cuándo.
+    ultima: Option<UltimaEntrega>,
+    /// Cuándo le mandó algo un agente por última vez.
+    encargada_ms: Option<u64>,
+    /// La entrega que su madre no ha recibido todavía.
+    pendiente: Option<UltimaEntrega>,
+}
+
+#[derive(Serialize)]
+pub struct UltimaEntrega {
+    estado: &'static str,
+    resumen: String,
+    ms: u64,
+}
+
+/// La ventana ya le tecleó a la madre la entrega que hizo `hija` en `ms`.
+#[tauri::command(async)]
+pub fn entrega_avisada(app: tauri::AppHandle, hija: u32, ms: u64) {
+    let clave = app.state::<Puente>().claves.lock().unwrap().get(&hija).cloned();
+    let (Some(ruta), Some(clave)) = (libro_de_delegadas(), clave) else { return };
+    let hecho = delegadas::cambiar(&ruta, ahora_ms(), |l| {
+        if let Some(e) = l.get_mut(&clave).and_then(|d| d.entrega.as_mut()).filter(|e| e.ms == ms) {
+            e.por_avisar = false;
+        }
+    });
+    if let Err(e) = hecho {
+        crate::anotar(&format!("delegadas: no pude apuntar que la entrega de la terminal {hija} ya se avisó: {e}"));
+    }
 }
 
 /// Para la ventana (`sincronizar` en `lib/vueltaArribaVivo.ts`): quién es hija de
@@ -451,6 +514,7 @@ pub fn madres_de_delegadas(app: tauri::AppHandle) -> Vec<HijaViva> {
     let puente = app.state::<Puente>();
     let delegadas = puente.delegadas.lock().unwrap().clone();
     let claves = puente.claves.lock().unwrap().clone();
+    let encargos = puente.encargos.lock().unwrap().clone();
     let libro = libro_de_delegadas().map(|r| delegadas::leer(&r)).unwrap_or_default();
     let fichas = fichas_abiertas(&app);
     let de_sesion: HashMap<String, u32> = fichas
@@ -465,8 +529,16 @@ pub fn madres_de_delegadas(app: tauri::AppHandle) -> Vec<HijaViva> {
             if madre == *id || !fichas.iter().any(|f| f.id == madre) {
                 return None;
             }
-            let entrego = claves.get(id).and_then(|k| libro.get(k)).is_some_and(|d| d.entrega.is_some());
-            Some(HijaViva { hija: *id, madre, entrego })
+            let entrega = claves.get(id).and_then(|k| libro.get(k)).and_then(|d| d.entrega.as_ref());
+            let de = |e: &entregar::Entrega| UltimaEntrega { estado: e.estado.clave(), resumen: e.resumen.clone(), ms: e.ms };
+            Some(HijaViva {
+                hija: *id,
+                madre,
+                entrego: entrega.is_some(),
+                ultima: entrega.map(de),
+                encargada_ms: encargos.get(id).copied(),
+                pendiente: entrega.filter(|e| e.por_avisar).map(de),
+            })
         })
         .collect();
     vivas.sort_unstable_by_key(|h| h.hija);
@@ -492,7 +564,15 @@ fn delegadas_en_panel(app: &tauri::AppHandle, fichas: &[crate::pty::Ficha]) -> H
 /// arranque. La Suprema recibió un «Pane 3 not found» a secas y no tenía cómo
 /// saber si la cerró Munir, si se murió el proceso o si se perdió.
 fn por_que_no_esta(app: &tauri::AppHandle, id: u32) -> String {
-    let Some(clave) = app.state::<Puente>().claves.lock().unwrap().get(&id).cloned() else { return String::new() };
+    let Some(clave) = app.state::<Puente>().claves.lock().unwrap().get(&id).cloned() else {
+        let libro = libro_de_delegadas().map(|r| delegadas::leer(&r)).unwrap_or_default();
+        let ahora = delegadas::de_otro_arranque(&libro, id, crate::conserje::arranque())
+            .and_then(|(k, d)| Some((&d.nombre, *delegadas_en_panel(app, &fichas_abiertas(app)).get(k)?)));
+        return match ahora {
+            Some((nombre, panel)) => format!(" Adeorq se ha reiniciado y los números han cambiado: la que se abrió como {id} era «{nombre}», y ahora es el panel {panel}."),
+            None => " Si Adeorq se ha reiniciado desde que lo apuntaste, los números han cambiado: búscala por su nombre en get_active_panes.".into(),
+        };
+    };
     if let Some(otro) = delegadas_en_panel(app, &fichas_abiertas(app)).get(&clave) {
         return format!(" Su conversación sigue abierta en el panel {otro}.");
     }
@@ -656,6 +736,12 @@ pub fn tecla(nombre: &str) -> Option<Vec<u8>> {
     let n = nombre.trim().to_ascii_lowercase();
     let n = n.replace('-', "+").replace(' ', "");
     if let Some(letra) = n.strip_prefix("ctrl+").or_else(|| n.strip_prefix("control+")) {
+        // Las que pide Claude Code para recorrer un permiso largo y volver al menú.
+        match letra {
+            "end" => return Some(b"\x1b[1;5F".to_vec()),
+            "home" => return Some(b"\x1b[1;5H".to_vec()),
+            _ => {}
+        }
         let mut c = letra.chars();
         let (Some(l), None) = (c.next(), c.next()) else { return None };
         return l.is_ascii_alphabetic().then(|| vec![(l.to_ascii_lowercase() as u8) & 0x1f]);
@@ -729,6 +815,60 @@ fn texto_de_pantalla(pane_id: u32, filas: &[String]) -> String {
     }
     filas.join("\n")
 }
+
+/// Lo escrito en la caja de Claude Code: `Some("")` si está vacía, y `None` si no se ve
+/// (un menú la tapa, o la pantalla aún no la ha pintado).
+fn borrador(pantalla: &[String]) -> Option<String> {
+    if se_quedo_en_la_caja(pantalla) {
+        return Some(pantalla.iter().rev().find_map(|l| fila_de_caja(l)).unwrap_or("algo").to_string());
+    }
+    let pie = pantalla.iter().rev().filter(|l| !l.trim().is_empty()).take(4).cloned().collect::<Vec<_>>().join(" ");
+    if pie.contains("Esc to c") {
+        return None;
+    }
+    pantalla.iter().rev().find_map(|l| fila_de_caja(l).map(|d| (l, d))).filter(|(l, _)| !l.starts_with(' ')).map(|_| String::new())
+}
+
+/// Qué pasa con la caja antes de escribir en ella.
+#[derive(Debug, PartialEq)]
+enum Caja {
+    Libre,
+    /// Ha pasado el rato y sigue sin verse: se escribe, y se dice.
+    SinVer,
+    /// La persona tiene algo a medias: no se escribe encima.
+    Ocupada(String),
+}
+
+/// Espera a que la caja esté a la vista y vacía. El 2026-12-19 pasaron las dos cosas: un
+/// mensaje se pegó en mitad de la frase que Munir estaba escribiendo y se envió todo junto,
+/// y otro, mandado justo tras contestar «No» a un permiso, cayó antes de que volviera la
+/// caja y se perdió. `mirar` da la pantalla y `esperar` deja pasar `CADA_MIRADA`.
+fn esperar_su_caja(mirar: impl Fn() -> Option<Vec<String>>, mut esperar: impl FnMut()) -> Caja {
+    const SIN_VERLA: usize = 12;
+    const CON_BORRADOR: usize = 40;
+    let (mut sin_ver, mut con) = (0, 0);
+    loop {
+        // Sin pantalla que mirar no se puede saber: como siempre.
+        let Some(p) = mirar() else { return Caja::Libre };
+        match borrador(&p) {
+            Some(t) if t.is_empty() => return Caja::Libre,
+            Some(t) => {
+                con += 1;
+                if con >= CON_BORRADOR {
+                    return Caja::Ocupada(t);
+                }
+            }
+            None => {
+                sin_ver += 1;
+                if sin_ver >= SIN_VERLA {
+                    return Caja::SinVer;
+                }
+            }
+        }
+        esperar();
+    }
+}
+const CADA_MIRADA: Duration = Duration::from_millis(300);
 
 /// Si Claude Code se quedó con el texto en la caja.
 ///
@@ -900,21 +1040,21 @@ pub fn confiar_carpeta(cwd: String, config_dir: Option<String>) -> Result<bool, 
     Ok(true)
 }
 
-/// Con qué modelo nace un Claude que abre un AGENTE. Opus si no dice nada, y
-/// Fable nunca: Munir, 2026-10-18, al ver que las sesiones que le abrían salían
+/// El modelo que pide un AGENTE para la terminal que abre. Se respeta el que diga; sin
+/// decir nada, un Claude lo decide su encargo (`decidir`, más abajo), que es Opus como
+/// mucho. Y Fable nunca: Munir, 2026-10-18, al ver que las sesiones que le abrían salían
 /// en Fable por ser su modelo de fábrica, «no abras Fable, gasta mucho; como
 /// mucho Opus». Un equipo de agentes en el modelo más caro vacía el plan en una
 /// tarde, así que Fable lo abre una persona, no un agente. Los demás CLI llevan
 /// el alias solo si lo piden: la ventana lo traduce a su modelo con su tabla.
-fn modelo_para_agente(cli: &str, pedido: &str) -> Result<Option<&'static str>, String> {
+fn modelo_para_agente(pedido: &str) -> Result<Option<&'static str>, String> {
     let pedido = pedido.trim().to_lowercase();
     match pedido.as_str() {
-        "" if cli == "claude" => Ok(Some("opus")),
         "" => Ok(None),
         "opus" => Ok(Some("opus")),
         "sonnet" => Ok(Some("sonnet")),
         "haiku" => Ok(Some("haiku")),
-        "fable" => Err("Fable no se abre desde un agente: gasta demasiado para un equipo. Pide `opus` (o nada, que es lo mismo).".into()),
+        "fable" => Err("Fable no se abre desde un agente: gasta demasiado para un equipo. Pide `opus`, o nada y Adeorq elige según el encargo.".into()),
         otro => Err(format!("No conozco el modelo «{}»: pide haiku, sonnet u opus.", otro)),
     }
 }
@@ -1434,6 +1574,13 @@ fn panel_creible(de_la_terminal: Option<Option<&crate::pty::ClaveDePanel>>, pres
     }
 }
 
+/// Si esa terminal la abrió el panel `mi_panel` en ESTE arranque: su número no puede ser
+/// de ayer, aunque su puente se haya reenganchado con otra conexión (9-dic-2026). Las que
+/// vuelven de otro arranque llevan `conexion` 0 y no valen.
+fn abierta_ahora(madre: Option<&Madre>, mi_panel: Option<u32>) -> bool {
+    madre.is_some_and(|m| m.conexion != 0 && m.panel.is_some() && m.panel == mi_panel)
+}
+
 /// Si una orden señala por su número a una terminal que este agente no puede
 /// saber cuál es: devuelve por qué no se hace.
 ///
@@ -1446,7 +1593,14 @@ fn panel_creible(de_la_terminal: Option<Option<&crate::pty::ClaveDePanel>>, pres
 /// (`open_pane`). La suya propia sí vale: su puente la presenta con el
 /// `ADEORQ_PANE_ID` de este arranque. Los puentes de casa (Capataz, conserje)
 /// nacen con la lista de ahora en el prompt y no pasan por aquí.
-fn numero_dudoso(herramienta: &str, args: &Value, mi_panel: Option<u32>, conoce_numeros: bool, de_casa: bool) -> Option<String> {
+fn numero_dudoso(
+    herramienta: &str,
+    args: &Value,
+    mi_panel: Option<u32>,
+    conoce_numeros: bool,
+    de_casa: bool,
+    la_abrio_ahora: impl Fn(u32) -> bool,
+) -> Option<String> {
     if de_casa || conoce_numeros {
         return None;
     }
@@ -1460,7 +1614,7 @@ fn numero_dudoso(herramienta: &str, args: &Value, mi_panel: Option<u32>, conoce_
     let ajeno = claves
         .iter()
         .filter_map(|k| args[*k].as_u64().and_then(|n| u32::try_from(n).ok()))
-        .find(|n| Some(*n) != mi_panel)?;
+        .find(|n| Some(*n) != mi_panel && !la_abrio_ahora(*n))?;
     Some(format!(
         "Los números de terminal vuelven a empezar cada vez que se abre Adeorq, y en esta conexión todavía \
          no has mirado la lista: la {ajeno} puede ser ahora otra terminal. Llama primero a get_active_panes \
@@ -1911,7 +2065,11 @@ fn handle_mcp_client(stream: TcpStream, app: tauri::AppHandle) -> Result<(), Box
                 let terminal = args["paneId"].as_u64().or(args["to"].as_u64()).and_then(|n| u32::try_from(n).ok());
                 let result = match escalon_que_falta(&programa, de_casa, name)
                     .or_else(|| parte_apagada(name))
-                    .or_else(|| numero_dudoso(name, &args, mi_panel, conoce_numeros, de_casa))
+                    .or_else(|| {
+                        let puente = app.state::<Puente>();
+                        let abiertas = puente.delegadas.lock().unwrap();
+                        numero_dudoso(name, &args, mi_panel, conoce_numeros, de_casa, |n| abierta_ahora(abiertas.get(&n), mi_panel))
+                    })
                     .or_else(|| ajena_para_su_escalon(&programa, de_casa, name, &args, &app, mi_panel, conexion))
                     .or_else(|| hijo_por_su_madre(name, &app, puntas))
                 {
@@ -2261,7 +2419,7 @@ pub fn lista_de_herramientas() -> Vec<Value> {
                                         },
                                         "model": {
                                             "type": "string",
-                                            "description": "haiku, sonnet or opus. A Claude pane opens on opus when you say nothing, whatever the person's own default is. Fable is refused here: a team of agents on the priciest model drains the plan, so only a person opens it."
+                                            "description": "Leave it out: Adeorq reads the brief (and the .md file it points to) and opens a Claude pane on sonnet when the job is carrying out something already decided, or on opus when it has to think, design or review, and the reply says which and why. Pass haiku, sonnet or opus only when you know better, and it is respected: opus costs twice as much as sonnet for the same tokens. Fable is refused here: only a person opens it."
                                         },
                                         "effort": {
                                             "type": "string",
@@ -2822,11 +2980,7 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
         "get_active_panes" => {
             // Lo que solo sabe la ventana (nombre, modelo, estado) se le pide
             // ANTES de coger el candado del PTY, y si no contesta se lista igual.
-            let etiquetas = pedir_a_la_ventana_con(app, "paneles", json!({}), Duration::from_secs(4))
-                .ok()
-                .and_then(|r| r.datos)
-                .and_then(|d| d.as_array().cloned())
-                .unwrap_or_default();
+            let (etiquetas, de_hace) = paneles_de_la_ventana(app, Duration::from_secs(4));
             let etiqueta_de = |id: u32| {
                 etiquetas.iter().find(|p| p["id"].as_u64() == Some(id as u64)).map(|p| {
                     let campo = |k: &str| p[k].as_str().unwrap_or("").trim().to_string();
@@ -2851,6 +3005,20 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                 "Arranque de Adeorq: {} (los IDs vuelven a empezar en 1 en cada arranque: si apuntaste uno de otro arranque, no vale).\n",
                 crate::conserje::arranque()
             );
+            // Para decidir si cabe otra sin mirar los procesos por su cuenta.
+            if let Some(c) = crate::cabida::medir(app) {
+                text.push_str(&format!(
+                    "Memoria del equipo: {:.1} GB libres de {:.0}; caben {} terminales más.\n",
+                    c.libre_mb as f64 / 1024.0,
+                    c.total_mb as f64 / 1024.0,
+                    c.caben
+                ));
+            }
+            if let Some(s) = de_hace {
+                text.push_str(&format!("La ventana de Adeorq no contesta: los nombres, modelos y estados son de hace {s} s.\n"));
+            } else if etiquetas.is_empty() && !fichas.is_empty() {
+                text.push_str("La ventana de Adeorq no contesta y aún no había dicho nada: faltan los nombres, modelos y estados.\n");
+            }
             // Quien no manda ve la lista, no lo que hay dentro: el comando de una terminal
             // lleva su encargo entero, y lo que lee un bot se va a su proveedor.
             if let Some(d) = de_fuera.filter(|d| d.lista_sin_comandos()) {
@@ -2891,6 +3059,13 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                         cabeza.push_str(&format!(" (por qué: {})", porque));
                     }
                 }
+                if let Some(l) = etiquetas
+                    .iter()
+                    .find(|p| p["id"].as_u64() == Some(id as u64))
+                    .and_then(|p| entregar::avisos_esperando(&p["avisos"], ahora_ms()))
+                {
+                    cabeza.push_str(&l);
+                }
                 // Quién la abrió, y a quien la abrió se le recuerda que cerrarla
                 // es cosa suya (Munir, 2026-10-15: la limpia quien la abrió, al
                 // leerla y ver su tarea hecha, y deja su rastro).
@@ -2910,6 +3085,11 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                     // Y cómo dijo ella que acabó (`entregar`).
                     if let Some(e) = claves.get(&id).and_then(|k| libro.get(k)).and_then(|d| d.entrega.as_ref()) {
                         cabeza.push_str(&entregar::en_la_lista(e, ahora_ms()));
+                    }
+                    let quieta = etiquetas.iter().find(|p| p["id"].as_u64() == Some(id as u64)).and_then(|p| p["quieta"].as_u64());
+                    let suya = es_suya(Some(madre), quien, mi_sesion.as_deref(), conexion);
+                    if let Some(l) = entregar::quieta_en_la_lista(quieta, ahora_ms(), suya) {
+                        cabeza.push_str(&l);
                     }
                 }
                 let cmd_str = f.command.as_deref()
@@ -3034,13 +3214,50 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                     _ => {}
                 }
             }
+            let es_tecla = ficha.pegado && crate::pty::es_tecla_de_menu(&texto);
+            // El Intro suelto es justo para enviar lo que ya está escrito.
+            let caja = if es_claude && !texto.is_empty() && lanza.is_none() {
+                match pantalla_de(app, pane_id).as_deref().map(borrador) {
+                    // El número de un menú: la caja no se ve, y es lo suyo.
+                    Some(None) if es_tecla => Caja::Libre,
+                    _ => esperar_su_caja(|| pantalla_de(app, pane_id), || thread::sleep(CADA_MIRADA)),
+                }
+            } else {
+                Caja::Libre
+            };
+            if let Caja::Ocupada(t) = &caja {
+                return Ok(json!({
+                    "isError": true,
+                    "content": [{ "type": "text", "text": format!(
+                        "Panel {pane_id}: no he escrito nada. En su caja hay algo a medio escribir («{}») y puede ser de la persona: pegarlo detrás lo enviaría todo junto. Espera a que lo envíe o lo borre y repite; si lo escribiste tú, envíalo con send_keys([\"enter\"]).",
+                        t.chars().take(80).collect::<String>()
+                    ) }]
+                }));
+            }
             let mandado = mandar_texto(app, pane_id, &texto, enviar)?;
             if mandado == crate::pty::Mandado::Tecla {
+                // Sin menú, el número se queda en la caja y se cuela en lo siguiente (9-dic-2026).
+                if es_claude {
+                    thread::sleep(ESPERA_TRAS_INTRO);
+                    if pantalla_de(app, pane_id).as_deref().and_then(borrador).as_deref() == Some(texto.trim()) {
+                        escribir_en_panel(app, pane_id, b"\x7f".to_vec())?;
+                        return Ok(json!({
+                            "isError": true,
+                            "content": [{ "type": "text", "text": format!(
+                                "Panel {pane_id}: no había ningún menú esperando y el «{}» se quedó escrito en su caja; lo he borrado. Mira su pantalla con read_pane_screen.",
+                                texto.trim()
+                            ) }]
+                        }));
+                    }
+                }
                 return Ok(json!({ "content": [{ "type": "text", "text": format!(
                     "Panel {}: «{}» tecleado como respuesta a un menú, sin Intro: en un menú de Claude Code el número ya elige, y un Intro detrás contestaría la pregunta siguiente. Si era un mensaje y no un menú, se ha quedado en la caja: send_keys([\"enter\"]).",
                     pane_id,
                     texto.trim()
                 ) }] }));
+            }
+            if enviar && !texto.is_empty() {
+                app.state::<Puente>().encargos.lock().unwrap().insert(pane_id, ahora_ms());
             }
             let pegado = mandado == crate::pty::Mandado::Pegado;
             let mut hecho = Vec::new();
@@ -3093,7 +3310,11 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                     parte.push_str(if quedo_en_cola(&pantalla) {
                         " Está en mitad de un turno: el mensaje quedó en su cola y lo leerá al acabarlo. No lo mandes otra vez."
                     } else {
-                        " Ya no está en la caja."
+                        if caja == Caja::SinVer {
+                            " Ojo: al escribir no se veía su caja (¿un menú abierto?), así que puede haberse perdido: compruébalo con read_pane_screen."
+                        } else {
+                            " Ya no está en la caja."
+                        }
                     });
                 }
             }
@@ -3120,7 +3341,7 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
             let mut bytes = Vec::new();
             for n in &nombres {
                 bytes.push(tecla(n).ok_or_else(|| format!(
-                    "No conozco la tecla «{}». Valen: enter, escape, tab, backspace, delete, up, down, left, right, home, end, pageup, pagedown, space y ctrl+<letra>.",
+                    "No conozco la tecla «{}». Valen: enter, escape, tab, backspace, delete, up, down, left, right, home, end, pageup, pagedown, space, ctrl+home, ctrl+end y ctrl+<letra>.",
                     n
                 ))?);
             }
@@ -3323,7 +3544,12 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
             if let Some(porque) = carpeta_mala(&cwd, de_fuera.is_some()) {
                 return Err(porque);
             }
-            let modelo = modelo_para_agente(&cli, args["model"].as_str().unwrap_or_default())?;
+            let modelo = modelo_para_agente(args["model"].as_str().unwrap_or_default())?;
+            // Un Claude sin `model`: lo decide la ventana por el encargo
+            // (`lib/encargo.ts`). Si el encargo solo dice dónde está, se lee; lo de
+            // fuera de Adeorq no, que la respuesta diría algo de un archivo suyo.
+            let decidir = modelo.is_none() && cli == "claude";
+            let encargo_leido = if decidir && de_fuera.is_none() { encargo_leido::leido(&brief, &cwd) } else { String::new() };
             let esfuerzo = esfuerzo_para_agente(args["effort"].as_str().unwrap_or_default())?;
             // La cuenta la resuelve la ventana, que es quien las conoce: con
             // `account`, esa o un error; sin él, la que más cuota perdería
@@ -3375,6 +3601,8 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                     "account": account,
                     "elegir": account.is_empty(),
                     "model": modelo,
+                    "decidir": decidir,
+                    "encargoLeido": encargo_leido,
                     "effort": esfuerzo,
                     "name": args["name"].as_str().unwrap_or_default(),
                     "from": flecha_al_abrir(&args, de_fuera),
@@ -3423,7 +3651,9 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
             // Solo un Claude con encargo: es al contestarlo cuando sale el aviso.
             if cli == "claude" && !brief.is_empty() && intentos <= 3 {
                 if let Some((cuenta, porque)) = cuenta_que_no_vale(app, pane_id, r.datos.as_ref(), &brief) {
-                    let _ = pedir_a_la_ventana(app, "close_pane", json!({ "paneId": pane_id }));
+                    // Con `quien`: a quien la abrió se le cuenta aquí, no con un «se cerró» aparte
+                    // (15-dic-2026).
+                    let _ = pedir_a_la_ventana(app, "close_pane", json!({ "paneId": pane_id, "quien": quien }));
                     let apartada = r.datos.as_ref().and_then(|d| d["cuenta"]["dir"].as_str()).is_some_and(|dir| {
                         pedir_a_la_ventana(app, "cuenta_muerta", json!({ "dir": dir, "porque": porque })).is_ok()
                     });
@@ -3683,7 +3913,7 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
             let ahora = ahora_ms();
             let c = crate::compartidos::preparar(&pedido, ahora, &crate::compartidos::raices_de_verdad(), crate::compartidos::id_nuevo()?)?;
             if let Some(p) = c.puerto.filter(|p| !crate::compartidos::alguien_escucha(*p)) {
-                return Err(format!("No hay nada escuchando en 127.0.0.1:{p}: arranca la web antes de compartirla."));
+                return Err(format!("No hay nada escuchando en el puerto {p} de este PC (he mirado en 127.0.0.1 y en ::1): arranca la web antes de compartirla."));
             }
             let c = crate::compartidos::guardar(&crate::compartidos::dir_de_verdad()?, c, ahora)?;
             let avisados = crate::movil::movil_avisar(
@@ -3926,7 +4156,7 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
             let entrega = entregar::leer(&args, ahora_ms())?;
             let clave = app.state::<Puente>().claves.lock().unwrap().get(&pane_id).cloned();
             if let (Some(ruta), Some(clave)) = (libro_de_delegadas(), clave) {
-                let guardada = entrega.clone();
+                let guardada = entregar::Entrega { por_avisar: true, ..entrega.clone() };
                 if let Err(e) = delegadas::cambiar(&ruta, entrega.ms, |l| {
                     if let Some(d) = l.get_mut(&clave) {
                         d.entrega = Some(guardada);
@@ -3949,6 +4179,7 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                         "resumen": entrega.resumen,
                         "archivos": entrega.archivos,
                         "commit": entrega.commit,
+                        "ms": entrega.ms,
                     });
                     match pedir_a_la_ventana_con(app, "entrega", pedido, Duration::from_secs(4)) {
                         Ok(r) if r.parte.as_deref() == Some("apagado") => {
@@ -3959,7 +4190,10 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                             porque: "en esa terminal corre un CLI del que Adeorq no sabe ver si está parado con la caja vacía, y a ciegas no le escribe".into(),
                         },
                         Ok(_) => entregar::Destino::Avisada { panel: m, nombre: madre.nombre.as_deref() },
-                        Err(e) => entregar::Destino::SinAviso { panel: m, porque: format!("la ventana no contestó: {e}") },
+                        Err(e) => {
+                            crate::anotar(&format!("la entrega de la terminal {pane_id} a la {m} espera: {e}"));
+                            entregar::Destino::MasTarde { panel: m }
+                        }
                     }
                 }
             };
@@ -3974,6 +4208,40 @@ mod tests {
     use super::*;
     use std::fs;
     use std::path::PathBuf;
+
+    #[test]
+    fn no_se_escribe_encima_de_lo_que_la_persona_tiene_a_medias() {
+        let raya = "─".repeat(40);
+        let con = |t: &str| vec!["● Hecho.".to_string(), raya.clone(), format!("❯ {t}").trim_end().to_string(), raya.clone(), "  ⏵⏵ auto mode on".into()];
+        let menu: Vec<String> = [" Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " Esc to cancel · Tab to amend"].map(String::from).to_vec();
+        assert_eq!(borrador(&con("")).as_deref(), Some(""));
+        assert_eq!(borrador(&con("se me ha ocurrido que")).as_deref(), Some("se me ha ocurrido que"));
+        assert_eq!(borrador(&menu), None);
+
+        let corre = |pantallas: Vec<Vec<String>>| {
+            let n = std::cell::Cell::new(0usize);
+            let r = esperar_su_caja(|| Some(pantallas[n.get().min(pantallas.len() - 1)].clone()), || n.set(n.get() + 1));
+            (r, n.get())
+        };
+        assert_eq!(corre(vec![con("")]), (Caja::Libre, 0), "vacía, sin esperar");
+        assert_eq!(corre(vec![con("se me ha"), con("se me ha ocurrido"), con("")]), (Caja::Libre, 2), "espera a que la envíe");
+        assert!(matches!(corre(vec![con("se me ha ocurrido")]).0, Caja::Ocupada(t) if t == "se me ha ocurrido"));
+        assert_eq!(corre(vec![menu.clone(), menu.clone(), con("")]), (Caja::Libre, 2), "tras un «No», a que vuelva la caja");
+        assert_eq!(corre(vec![menu]).0, Caja::SinVer);
+        assert_eq!(esperar_su_caja(|| None, || ()), Caja::Libre);
+    }
+
+    #[test]
+    fn si_la_ventana_no_contesta_valen_los_nombres_de_antes() {
+        let t0 = Instant::now();
+        let mut guardadas = None;
+        assert_eq!(con_lo_guardado(&mut guardadas, None, t0), (vec![], None));
+        let uno = vec![json!({ "id": 1, "name": "Orquio General" })];
+        assert_eq!(con_lo_guardado(&mut guardadas, Some(uno.clone()), t0), (uno.clone(), None));
+        assert_eq!(con_lo_guardado(&mut guardadas, None, t0 + Duration::from_secs(566)), (uno.clone(), Some(566)));
+        let dos = vec![json!({ "id": 2, "name": "Otra" })];
+        assert_eq!(con_lo_guardado(&mut guardadas, Some(dos.clone()), t0), (dos, None), "y en cuanto contesta, lo suyo");
+    }
 
     #[test]
     fn sin_pantalla_ofrece_leer_su_salida_sin_ventana() {
@@ -4017,18 +4285,16 @@ mod tests {
     }
 
     #[test]
-    fn un_agente_abre_claude_en_opus_y_nunca_en_fable() {
-        // Sin decir nada, Opus: el modelo de fábrica de la persona no cuenta.
-        assert_eq!(modelo_para_agente("claude", ""), Ok(Some("opus")));
-        assert_eq!(modelo_para_agente("claude", " Sonnet "), Ok(Some("sonnet")));
-        assert_eq!(modelo_para_agente("claude", "haiku"), Ok(Some("haiku")));
-        assert!(modelo_para_agente("claude", "fable").unwrap_err().contains("Fable"));
-        assert!(modelo_para_agente("claude", "FABLE").is_err());
-        assert!(modelo_para_agente("claude", "gpt-5").is_err());
-        // Otro CLI sin modelo pedido nace con el suyo; con alias, se le pasa.
-        assert_eq!(modelo_para_agente("codex", ""), Ok(None));
-        assert_eq!(modelo_para_agente("codex", "opus"), Ok(Some("opus")));
-        assert!(modelo_para_agente("codex", "fable").is_err());
+    fn el_modelo_que_pide_un_agente_se_respeta_y_fable_nunca() {
+        // Sin decir nada no se elige aquí: un Claude lo decide su encargo en la
+        // ventana (`lib/encargo.ts`, banco `encargo-check`), y otro CLI nace con el suyo.
+        assert_eq!(modelo_para_agente(""), Ok(None));
+        assert_eq!(modelo_para_agente(" Sonnet "), Ok(Some("sonnet")));
+        assert_eq!(modelo_para_agente("haiku"), Ok(Some("haiku")));
+        assert_eq!(modelo_para_agente("opus"), Ok(Some("opus")));
+        assert!(modelo_para_agente("fable").unwrap_err().contains("Fable"));
+        assert!(modelo_para_agente("FABLE").is_err());
+        assert!(modelo_para_agente("gpt-5").is_err());
     }
 
     /// Una consola con un `claude` tecleado cuenta como Claude, con su conversación;
@@ -4801,22 +5067,29 @@ mod tests {
     #[test]
     fn un_numero_de_otro_arranque_no_cierra_ni_escribe_nada() {
         let cerrar4 = json!({ "paneId": 4 });
-        let msg = numero_dudoso("close_pane", &cerrar4, Some(1), false, false).expect("tiene que frenarlo");
+        let msg = numero_dudoso("close_pane", &cerrar4, Some(1), false, false, |_| false).expect("tiene que frenarlo");
         assert!(msg.contains("get_active_panes") && msg.contains("4"), "{msg}");
-        assert!(numero_dudoso("send_command", &json!({ "paneId": 4, "command": "x" }), None, false, false).is_some());
-        assert!(numero_dudoso("send_keys", &json!({ "paneId": 4, "keys": ["enter"] }), Some(2), false, false).is_some());
-        assert!(numero_dudoso("link_panes", &json!({ "from": 1, "to": 4 }), Some(1), false, false).is_some(), "el destino es ajeno");
+        assert!(numero_dudoso("send_command", &json!({ "paneId": 4, "command": "x" }), None, false, false, |_| false).is_some());
+        assert!(numero_dudoso("send_keys", &json!({ "paneId": 4, "keys": ["enter"] }), Some(2), false, false, |_| false).is_some());
+        assert!(numero_dudoso("link_panes", &json!({ "from": 1, "to": 4 }), Some(1), false, false, |_| false).is_some(), "el destino es ajeno");
         // Su propia terminal, la que presenta el puente con ADEORQ_PANE_ID.
-        assert!(numero_dudoso("ask_decision", &json!({ "paneId": 1, "title": "x" }), Some(1), false, false).is_none());
-        assert!(numero_dudoso("open_pane", &json!({ "from": 1 }), Some(1), false, false).is_none());
+        assert!(numero_dudoso("ask_decision", &json!({ "paneId": 1, "title": "x" }), Some(1), false, false, |_| false).is_none());
+        assert!(numero_dudoso("open_pane", &json!({ "from": 1 }), Some(1), false, false, |_| false).is_none());
         // Sin número no hay nada que dudar.
-        assert!(numero_dudoso("ask_decision", &json!({ "title": "x" }), None, false, false).is_none());
-        assert!(numero_dudoso("open_pane", &json!({ "cwd": "C:\\x" }), None, false, false).is_none());
+        assert!(numero_dudoso("ask_decision", &json!({ "title": "x" }), None, false, false, |_| false).is_none());
+        assert!(numero_dudoso("open_pane", &json!({ "cwd": "C:\\x" }), None, false, false, |_| false).is_none());
         // Ya miró la lista en esta conexión, o es de casa: pasa.
-        assert!(numero_dudoso("close_pane", &cerrar4, Some(1), true, false).is_none());
-        assert!(numero_dudoso("close_pane", &cerrar4, None, false, true).is_none());
+        assert!(numero_dudoso("close_pane", &cerrar4, Some(1), true, false, |_| false).is_none());
+        assert!(numero_dudoso("close_pane", &cerrar4, None, false, true, |_| false).is_none());
         // Lo que no señala terminales no se toca.
-        assert!(numero_dudoso("get_projects", &json!({}), None, false, false).is_none());
+        assert!(numero_dudoso("get_projects", &json!({}), None, false, false, |_| false).is_none());
+        // La que abrió este panel en este arranque, con el puente ya en otra conexión.
+        let madre = |panel, conexion| Madre { panel, conexion, sesion: Some("s".into()), nombre: None, bot: None };
+        let es = |m: Madre, yo| numero_dudoso("send_command", &json!({ "paneId": 4 }), yo, false, false, |n| n == 4 && abierta_ahora(Some(&m), yo)).is_none();
+        assert!(es(madre(Some(1), 9), Some(1)));
+        assert!(!es(madre(Some(2), 9), Some(1)), "la abrió otra");
+        assert!(!es(madre(Some(1), 0), Some(1)), "volvió de otro arranque");
+        assert!(!es(madre(None, 9), None), "un cliente sin panel mira la lista");
     }
 
     /// Mil conexiones cerradas en el mismo minuto dejan una línea en el rastro,
@@ -5018,6 +5291,8 @@ mod tests {
         assert_eq!(tecla("ctrl+d"), Some(vec![4]));
         assert_eq!(tecla("up"), Some(b"\x1b[A".to_vec()));
         assert_eq!(tecla("shift+tab"), Some(b"\x1b[Z".to_vec()), "cambia de modo en Claude Code");
+        assert_eq!(tecla("ctrl+end"), Some(b"\x1b[1;5F".to_vec()));
+        assert_eq!(tecla("ctrl-home"), Some(b"\x1b[1;5H".to_vec()));
         assert_eq!(tecla("ctrl+"), None);
         assert_eq!(tecla("ctrl+1"), None, "un control de un número no es una tecla");
         assert_eq!(tecla("supr"), None);

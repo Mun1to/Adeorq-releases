@@ -1,10 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { estiloLiso, FONDO_EVENTO } from "../lib/aspecto";
 import { comoFuente, esVideo } from "../lib/fondo";
 import { estiloDe, type Encuadre } from "../lib/encuadre";
+import { useFondoLigero } from "../lib/fondoLigero";
 import { modoRendimiento } from "../lib/rendimiento";
 import { TEMA_TERM_EVENTO } from "../lib/temasTerm";
-import { useFuenteDeVideo } from "../lib/videoEnLinux";
+import { useFuenteDeVideo, VIDEO_SOLO_POR_BLOB } from "../lib/videoEnLinux";
 
 // La capa del fondo. Va debajo de todo y no recibe un solo clic.
 //
@@ -55,9 +56,20 @@ export default function Fondo({ path, sello, opacidad, desenfoque, encuadre }: P
    *   · en un estilo liso (Terminal, Consola, Liso), que esconde la capa entera
    *     (`42-aspectos.css`): ahí el vídeo andaba sin que nadie lo viera.
    *
-   * Con la ventana delante y sin ahorro, se mueve: eso es una decisión suya. */
-  const src = path ? comoFuente(path, sello) : "";
-  const deVideo = useFuenteDeVideo(path && esVideo(path) ? src : "");
+   * Con la ventana delante y sin ahorro, se mueve: eso es una decisión suya. Y
+   * para que moverse no trabe la app, lo que se enseña no es su archivo sino una
+   * copia de 1080 a 30 imágenes (`lib/fondoLigero.ts`, 2026-12-22). */
+  const ruta = useFondoLigero(path, sello);
+  const src = ruta ? comoFuente(ruta, sello) : "";
+  /* Lo que se está viendo. Cuando la copia acaba con el original en pantalla se
+     monta escondida, se pone por donde va el otro y solo entonces lo releva: de
+     cambiarle la dirección a uno, el fondo se iría a negro y volvería a empezar.
+     En lo demás (otro fondo, o el primero) no hay nada que relevar, y en Linux el
+     vídeo va por un `blob:` que hay que bajar antes: allí se cambia sin más. */
+  const [vista, setVista] = useState({ path, sello, src });
+  const releva = !VIDEO_SOLO_POR_BLOB && vista.path === path && vista.sello === sello && vista.src !== "" && src !== "" && vista.src !== src;
+  if (!releva && vista.src !== src) setVista({ path, sello, src });
+  const deVideo = useFuenteDeVideo(ruta && esVideo(ruta) ? src : "");
   useEffect(() => {
     const decidir = () => {
       const v = video.current;
@@ -78,9 +90,9 @@ export default function Fondo({ path, sello, opacidad, desenfoque, encuadre }: P
     };
     // `deVideo` entra porque en Linux llega después (`lib/videoEnLinux.ts`), y un `play()`
     // sin fuente no se recuerda al cargarla.
-  }, [path, sello, deVideo]);
+  }, [path, sello, deVideo, vista.src]);
 
-  if (!path) return null;
+  if (!ruta) return null;
   // El encaje, la posición y la escala salen de la MISMA función que usa la
   // miniatura del editor. Es lo único que garantiza que la vista previa no
   // mienta: si se escribieran dos veces, se separarían a la primera.
@@ -91,7 +103,28 @@ export default function Fondo({ path, sello, opacidad, desenfoque, encuadre }: P
   return (
     <div className="fondo" aria-hidden="true">
       {esVideo(path) ? (
-        <video ref={video} key={src} className="fondo-medio" src={deVideo} autoPlay loop muted playsInline style={style} />
+        (releva ? [vista.src, src] : [src]).map((s) => {
+          const espera = releva && s === src;
+          return (
+            <video
+              ref={espera ? undefined : video}
+              key={s}
+              className="fondo-medio"
+              src={s === src ? deVideo : s}
+              autoPlay
+              loop
+              muted
+              playsInline
+              style={espera ? { ...style, position: "absolute", inset: 0, opacity: 0 } : style}
+              onLoadedMetadata={(e) => {
+                if (espera) e.currentTarget.currentTime = video.current?.currentTime ?? 0;
+              }}
+              onCanPlay={() => {
+                if (espera) setVista({ path, sello, src });
+              }}
+            />
+          );
+        })
       ) : (
         <img key={src} className="fondo-medio" src={src} alt="" style={style} />
       )}

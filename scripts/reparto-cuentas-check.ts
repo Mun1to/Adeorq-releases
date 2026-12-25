@@ -81,6 +81,18 @@ e = elegirCuenta([parada], AHORA);
 comprueba("con una sola, parada, se dice que está parada", !!e?.sinSitio && /única/.test(e.porque) && /tope de 5 horas/.test(e.porque), e?.porque);
 comprueba("sin cuentas, nada", elegirCuenta([], AHORA) === undefined, null);
 
+// 3b. La que calla su gasto no se elige sola mientras otra pueda trabajar (21 y
+// 22-dic-2026): con las terminales abiertas, la principal pasaba del 92 % PREVISTO y
+// la terminal nacía en la «2da MAIN», con la sesión caducada, pidiendo entrar.
+const rota = viva("2da MAIN", { plan: "pro" });
+const cargada = viva("Principal", { gastado: 60, renueva: AHORA + 5 * DIA, plan: "max", abiertas: 4 });
+e = elegirCuenta([cargada, rota], AHORA);
+comprueba("la principal pasada solo por la previsión gana a la que no dice su gasto", e?.viva.cuenta.label === "Principal", e);
+comprueba("y el porqué nombra a la otra y por qué no", !!e && /2da MAIN.*no dice su gasto/.test(e.porque), e?.porque);
+comprueba("también con el 95 % gastado de verdad: aún puede trabajar", quien([viva("Principal", { gastado: 95, renueva: AHORA + 5 * DIA }), rota]) === "Principal", null);
+comprueba("agotada del todo, la que calla es lo que queda", quien([viva("Principal", { gastado: 100, renueva: AHORA + 5 * DIA }), rota]) === "2da MAIN", null);
+comprueba("y si está parada por sus 5 horas, también", quien([parada, rota]) === "2da MAIN", null);
+
 // 4. El techo del plan: una sin suscripción no se lleva un opus si hay otra.
 const gratis = viva("Gratis", { gastado: 0, renueva: AHORA + DIA, plan: "free" });
 const max = viva("Max", { gastado: 50, renueva: AHORA + 6 * DIA, plan: "max" });
@@ -285,7 +297,11 @@ comprueba("en Codex, nada (no comparte esa casa)", loQueNoVe("codex", lista[1], 
   const e = elegirCuenta([llenandose, muda], AHORA);
   comprueba("pero va la que da su gasto", e?.viva.cuenta.label === "Principal", e?.viva.cuenta.label);
   comprueba("y el porqué dice por qué la otra no", !!e?.porque.includes("«2da MAIN» no dice su gasto"), e?.porque);
-  comprueba("si es la única con sitio, va ella", quien([viva("Llena", { gastado: 95, renueva: AHORA + 3 * DIA }), muda]) === "2da MAIN", quien([viva("Llena", { gastado: 95, renueva: AHORA + 3 * DIA }), muda]));
+  // Hasta el 23-dic-2026 iba ella con la otra al 95 %. En tres noches (15, 21 y 22-dic)
+  // eso abrió terminales que no podían trabajar: ahora solo si las demás no pueden.
+  const casi = elegirCuenta([viva("Llena", { gastado: 95, renueva: AHORA + 3 * DIA }), muda], AHORA);
+  comprueba("con la otra al 95 % tampoco va ella, y se dice que no hay sitio", casi?.viva.cuenta.label === "Llena" && casi.sinSitio, casi);
+  comprueba("solo cuando la otra está al 100 %", quien([viva("Llena", { gastado: 100, renueva: AHORA + 3 * DIA }), muda]) === "2da MAIN", null);
   comprueba("y con una sola cuenta, también", quien([muda]) === "2da MAIN", quien([muda]));
   const sinPublicar = [viva("Uno", {}, "gemini"), viva("Dos", {}, "gemini")];
   comprueba("un CLI que no publica su gasto no cambia: se trata como disponible", quien(sinPublicar) !== undefined && !elegirCuenta(sinPublicar, AHORA)?.porque.includes("no dice su gasto"), elegirCuenta(sinPublicar, AHORA)?.porque);

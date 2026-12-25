@@ -89,6 +89,18 @@ export function enCache(cuenta: Cuenta): Lectura | null {
 }
 
 /**
+ * Una lectura de antes de que esa cuenta se renovara ya no dice nada, tenga los
+ * minutos que tenga: el 23-dic-2026 la semana se renovó a las 8:00 y a las 8:07
+ * `get_usage` seguía dando el 98 % de la anterior. Vale igual para el tope de 5
+ * horas, que tiene paradas a las cuentas que están en él. Leída ya después de esa
+ * hora, vale lo de siempre aunque el cliente siga dando la fecha vieja: si no, se
+ * preguntaría sin parar.
+ */
+export function leidaAntesDeRenovarse(p: Partes, at: number, ahora: number): boolean {
+  return [p.renueva, p.sesionRenueva].some((r) => r != null && at < r && r <= ahora);
+}
+
+/**
  * La cuota de una cuenta.
  *
  * - `vida`: cuánto se acepta una lectura guardada. Con `0` se pregunta seguro.
@@ -103,7 +115,8 @@ export function enCache(cuenta: Cuenta): Lectura | null {
 export function limitesDe(cuenta: Cuenta, vida = VIDA_MS): Promise<Limits> {
   const clave = claveDe(cuenta);
   const guardado = memoria.get(clave);
-  if (guardado && Date.now() - guardado.at < vida) {
+  const ahora = Date.now();
+  if (guardado && ahora - guardado.at < vida && !leidaAntesDeRenovarse(partesDe(guardado.limits, guardado.at), guardado.at, ahora)) {
     return Promise.resolve(guardado.limits);
   }
   const yendo = enVuelo.get(clave);

@@ -57,8 +57,10 @@ export function conReloj<T>(promesa: Promise<T>, ms: number): Promise<T | null> 
     );
   });
 }
-import { enCache, limitesDe, partesDe, type Partes } from "./cuota";
-import { PROVIDERS, providerOf, sabe } from "./providers";
+import { claveDe, enCache, leidaAntesDeRenovarse, limitesDe, partesDe, type Partes } from "./cuota";
+import type { LecturaCuota } from "./enQueSeVa";
+import { PROVIDERS, providerOf, sabe, type Provider } from "./providers";
+import { ritmoDe, seAcaba } from "./ritmoCuota";
 import { elegirCuenta, enCuanto, parada, topeDe, type CuentaViva } from "./router";
 
 /** Los CLIs del equipo cambian cuando instalas uno, o sea casi nunca. */
@@ -88,6 +90,12 @@ const VIDA_PLAN = 30 * 60 * 1000;
 
 function fresco<T>(s: Sello<T> | null | undefined, vida: number): s is Sello<T> {
   return !!s && Date.now() - s.cuando < vida;
+}
+
+/** La cuota de esa cuenta se leyó hace poco, y después de su última renovación. */
+function cuotaFresca(id: string): boolean {
+  const s = cuotas.get(id);
+  return fresco(s, VIDA_CUOTA) && !leidaAntesDeRenovarse(s.valor, s.cuando, Date.now());
 }
 
 /**
@@ -239,7 +247,7 @@ async function mirarMundoSinReloj(cuentas: Account[]): Promise<CuentaViva[]> {
     const conectada = conectadas.get(cuenta.id)?.valor ?? false;
 
     let cuota = cuotas.get(cuenta.id)?.valor;
-    if (instalado && conectada && p.usage && !fresco(cuotas.get(cuenta.id), VIDA_CUOTA)) {
+    if (instalado && conectada && p.usage && !cuotaFresca(cuenta.id)) {
       // Por el portero, que puede tener la respuesta ya leída por el aviso de
       // cuota o por el panel de uso. Antes cada uno lanzaba su propio proceso
       // `claude` de cinco segundos para enterarse de lo mismo.
@@ -286,6 +294,9 @@ function cabenEnPalabras(caben: number | undefined): string {
   return `y ahora caben ${caben} terminal${caben === 1 ? "" : "es"} más: ábrelas en ella`;
 }
 
+/** Cómo llama ese CLI a cada escalón de la casa (`modelos`), o el de la casa si no tiene tabla. */
+const suModelo = (p: Provider, a: "haiku" | "sonnet" | "opus") => p.modelos?.[a] ?? a[0].toUpperCase() + a.slice(1);
+
 /**
  * El parte del equipo, escrito para que lo lea el Capataz.
  *
@@ -308,7 +319,7 @@ function cabenEnPalabras(caben: number | undefined): string {
  * es tener poca cuota: es gastar la buena en trabajo que no la necesita, y
  * dejar sin usar cuentas que ya están pagadas.
  */
-export function parteDelEquipo(vivas: CuentaViva[], ahora = Date.now(), caben?: number): string {
+export function parteDelEquipo(vivas: CuentaViva[], ahora = Date.now(), caben?: number, lecturas: readonly LecturaCuota[] = []): string {
   const l: string[] = [];
   const listas = vivas.filter((v) => v.instalado && v.conectada);
   const dormidas = vivas.filter((v) => v.instalado && !v.conectada);
@@ -332,6 +343,8 @@ export function parteDelEquipo(vivas: CuentaViva[], ahora = Date.now(), caben?: 
       // 95 % frenó a Orquio General y se perdió casi una hora de cuota (9-dic-2026).
       if (v.renueva && v.renueva - ahora < USALA_YA_MS && v.gastado < tope && sePierde >= 1 && !v.muerta && !parada(v, ahora)) {
         trozos.push(`ÚSALA YA: el ${sePierde} % se pierde a las ${horaEnPunto(v.renueva)}, ${cabenEnPalabras(caben)}`);
+      } else if (v.renueva && v.gastado >= tope && v.gastado < topeDe(v, ahora, "sonnet")) {
+        trozos.push(`⚠ en ${suModelo(p, "opus")} ya no: hasta el ${topeDe(v, ahora, "sonnet")} % ábrela solo con ${suModelo(p, "sonnet")} o ${suModelo(p, "haiku")}, que el ${sePierde} % que queda se pierde ${cuandoEnPalabras(v.renueva, ahora)}`);
       } else if (v.gastado >= tope) trozos.push("⚠ AGOTADA: no le mandes nada que pueda esperar");
       // Cerca de renovarse el tope sube (`topeDe`): lo que no gaste se pierde.
       else if (v.gastado >= 92) trozos.push(`se renueva pronto, así que su tope sube al ${tope} %: gástala, que lo que no gaste se pierde`);
@@ -348,6 +361,8 @@ export function parteDelEquipo(vivas: CuentaViva[], ahora = Date.now(), caben?: 
           : "no dice cuándo se renueva (se cuenta como 7 días)",
       );
     }
+    const ritmo = renovada ? "" : aEsteRitmo(v, lecturas, ahora);
+    if (ritmo) trozos.push(ritmo);
     // El tope de 5 horas va APARTE: no se pierde nada por no usarlo, solo dice
     // si ahora mismo la cuenta puede trabajar.
     if (v.muerta) {
@@ -377,8 +392,13 @@ export function parteDelEquipo(vivas: CuentaViva[], ahora = Date.now(), caben?: 
     l.push("");
     l.push("## A qué cuenta va la siguiente terminal (open_pane sin `account`)");
     for (const cli of clis) {
-      const e = elegirCuenta(listas.filter((v) => v.cuenta.provider === cli), ahora);
-      if (e) l.push(`- ${providerOf(cli).label} → «${e.viva.cuenta.label}». ${e.porque}`);
+      const suyas = listas.filter((v) => v.cuenta.provider === cli);
+      const p = providerOf(cli);
+      const e = elegirCuenta(suyas, ahora);
+      if (e) l.push(`- ${p.label} → «${e.viva.cuenta.label}». ${e.porque}`);
+      // Con uno barato puede ir a otra: la que ya no abre en Opus (`topeDe`).
+      const barata = elegirCuenta(suyas, ahora, "sonnet");
+      if (e && barata && barata.viva !== e.viva) l.push(`- ${p.label} con ${suModelo(p, "sonnet")} o ${suModelo(p, "haiku")} → «${barata.viva.cuenta.label}». ${barata.porque}`);
     }
   }
 
@@ -389,6 +409,29 @@ export function parteDelEquipo(vivas: CuentaViva[], ahora = Date.now(), caben?: 
   l.push("- Que una tarea sea LARGA no la hace difícil. Lo que sube el cerebro es la consecuencia de equivocarse, no el tamaño.");
   l.push("- Lo que una cuenta no gasta antes de renovarse se pierde: manda la que más perdería, (100 − % gastado) / días hasta renovarse. open_pane sin `account` ya la elige sola; pasa `account` solo si tienes un motivo.");
   return l.join("\n");
+}
+
+/** A qué hora se acaba si se sigue gastando como en las últimas 24 horas, o con
+    cuánto llega a renovarse. Vacío si no hay lecturas para decirlo. */
+function aEsteRitmo(v: CuentaViva, lecturas: readonly LecturaCuota[], ahora: number): string {
+  if (v.gastado === undefined || v.gastado >= 100) return "";
+  const r = ritmoDe(lecturas, claveDe({ provider: v.cuenta.provider, dir: v.cuenta.dir }), ahora);
+  if (!r) return "";
+  const horas = Math.round(r.horas);
+  if (r.gastado < 1) return `en las últimas ${horas} h no se ha movido`;
+  const fin = seAcaba(r, v.gastado, ahora)!;
+  const como = `al ritmo de las últimas ${horas} h (${Math.round(r.gastado)} %)`;
+  if (v.renueva && fin >= v.renueva) {
+    const llega = Math.min(99, Math.round(v.gastado + (r.gastado / r.horas) * ((v.renueva - ahora) / 3_600_000)));
+    return `${como} llega a renovarse con el ${llega} % gastado: ${llega < 78 ? `puedes darle más trabajo, que el ${100 - llega} % se perdería` : "va justa y no se acaba"}`;
+  }
+  return `⚠ ${como} se acaba ${cuandoEnPalabras(fin, ahora)}${v.renueva ? `, ${antes(v.renueva - fin)} antes de renovarse` : ""}`;
+}
+
+/** «5 h», «2 días»: cuánto tiempo se quedaría sin cuota. */
+function antes(ms: number): string {
+  const h = Math.round(ms / 3_600_000);
+  return h < 1 ? "menos de una hora" : h < 48 ? `${h} h` : `${Math.round(h / 24)} días`;
 }
 
 const DIAS_SEMANA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];

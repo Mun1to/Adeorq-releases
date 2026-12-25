@@ -118,6 +118,8 @@ const ICONO: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 
 /// El service worker de la página: recibe el aviso cifrado (el navegador ya lo
 /// descifró con su clave) y lo enseña aunque la página esté cerrada; un toque
 /// abre el conserje. Solo `showNotification` y `openWindow`: nada más.
+/// El micrófono de la página (`voz/voz.js`): corre en el hilo de audio del móvil.
+const VOZ: &str = include_str!("voz/voz.js");
 const SERVICE_WORKER: &str = r##"self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
@@ -996,6 +998,13 @@ pub trait Casa {
     /// Un aparato salió de la lista sin pasar por Ajustes del PC (otro lo quitó
     /// desde su página): la línea va al rastro y Ajustes > Móvil se pone al día.
     fn aparatos_cambian(&self, _linea: &str) {}
+    /// El modo dormir de este PC (`dormir.rs`): cómo está, y ponerlo o quitarlo.
+    fn dormir(&self) -> crate::dormir::Estado {
+        crate::dormir::Estado::default()
+    }
+    fn dormir_poner(&self, _si: bool) -> Result<crate::dormir::Hecho, String> {
+        Err("El modo dormir es solo de Windows por ahora.".into())
+    }
     /// La foto (o el vídeo) que el PC lleva detrás de las terminales.
     fn fondo(&self) -> Option<PathBuf> {
         None
@@ -1020,6 +1029,16 @@ pub trait Casa {
     /// El historial de una sesión en orden, para la Pantalla (`historia.rs`).
     fn historia(&self, _cwd: &str, _sesion: &str) -> Result<Value, String> {
         Err("Aquí no hay historial.".into())
+    }
+    /// Con qué se entiende lo que se dice (`voz.rs`), bajar el modelo, irlo
+    /// cargando mientras se habla, y pasar un dictado a texto.
+    fn voz(&self) -> Value {
+        json!({ "lista": false })
+    }
+    fn voz_bajar(&self) {}
+    fn voz_despierta(&self) {}
+    fn voz_a_texto(&self, _muestras: &[i16]) -> Result<String, String> {
+        Err("Se ha perdido un trozo del audio: vuelve a grabarlo.".into())
     }
     /// La carpeta madre de los proyectos: el móvil agrupa por lo que cuelga de ella.
     fn raiz(&self) -> Option<PathBuf> {
@@ -1084,6 +1103,7 @@ pub fn atender(
         ("GET", "/manifest.webmanifest") => return Respuesta::texto("application/manifest+json", MANIFIESTO),
         ("GET", "/icono.svg") => return Respuesta::texto("image/svg+xml", ICONO),
         ("GET", "/icono-180.png") => return Respuesta { estado: 200, tipo: "image/png", cuerpo: ICONO_APP.to_vec(), rango: None },
+        ("GET", "/voz.js") => return Respuesta::texto("application/javascript; charset=utf-8", VOZ),
         ("GET", "/sw.js") => return Respuesta::texto("application/javascript; charset=utf-8", SERVICE_WORKER),
         // Un vídeo de «Para ver», a trozos: lo pide el `<video>` con su pase, no con la clave.
         ("GET", "/api/compartido/video") => return video_compartido(p, guardia, casa, reloj),
@@ -1207,6 +1227,17 @@ pub fn atender(
             let aparatos = guardia.lock().unwrap().visibles(Some(clave));
             Respuesta::json(200, json!({ "aparatos": aparatos }))
         }
+        // El modo dormir (Munir, 2026-12-23: «que en Adeorq en móvil pueda poner el modo
+        // dormir»). Encender o apagar y nada más: lo único que se lee es un sí o un no, y
+        // lo que se contesta es lo que ha pasado en el PC, no lo que se pidió.
+        ("GET", "/api/dormir") => Respuesta::json(200, json!(casa.dormir())),
+        ("POST", "/api/dormir") => match cuerpo["puesto"].as_bool() {
+            None => Respuesta::error(400, "Falta si se pone o se quita."),
+            Some(si) => match casa.dormir_poner(si) {
+                Ok(h) => Respuesta::json(200, json!(h)),
+                Err(e) => Respuesta::error(502, &e),
+            },
+        },
         // El aspecto del PC, para que el móvil arranque igual: el acento del
         // tema y cómo se ve su foto (eso lo sabe la ventana), y si hay foto.
         ("GET", "/api/apariencia") => {
@@ -1655,6 +1686,40 @@ pub fn atender(
                 Err(e) => Respuesta::error(400, &e),
             }
         }
+        // Hablar en vez de escribir (`voz/movil.rs`). Solo pasa a texto: mandarlo
+        // es otra petición, la de siempre (`escribir` o `enviar`), con su marca
+        // y sin poder contestar a un menú ni al PIN.
+        ("GET", "/api/voz") => Respuesta::json(200, casa.voz()),
+        ("POST", "/api/voz") => {
+            use crate::voz::movil;
+            let id = cuerpo["id"].as_str().unwrap_or("");
+            let parte = cuerpo["parte"].as_u64().and_then(|n| u32::try_from(n).ok());
+            let accion = cuerpo["accion"].as_str().unwrap_or("");
+            if accion == "bajar" {
+                casa.voz_bajar();
+                return Respuesta::json(202, casa.voz());
+            }
+            if !id_valido(id) {
+                return Respuesta::error(400, "Ese dictado no tiene forma.");
+            }
+            let hecho = match (accion, parte) {
+                ("trozo", Some(parte)) => {
+                    let datos = base64::engine::general_purpose::STANDARD.decode(cuerpo["datos"].as_str().unwrap_or("")).unwrap_or_default();
+                    casa.voz_despierta();
+                    movil::trozo(id, parte, &datos, reloj.0).map(|()| json!({ "ok": true }))
+                }
+                ("fin", Some(partes)) => movil::fin(id, partes, |m| casa.voz_a_texto(m)).map(|t| json!({ "texto": t })),
+                ("cancelar", _) => {
+                    movil::cancelar(id);
+                    Ok(json!({ "ok": true }))
+                }
+                _ => return Respuesta::error(400, "Ese dictado no tiene forma."),
+            };
+            match hecho {
+                Ok(v) => Respuesta::json(200, v),
+                Err(e) => Respuesta::error(409, &e),
+            }
+        }
         // Las decisiones que piden los agentes (`decisiones.rs`): la lista, una
         // entera, contestarla y descartarla. La respuesta se teclea en la
         // terminal que preguntó solo si es del mismo arranque de Adeorq: en
@@ -1853,12 +1918,12 @@ pub fn atender(
                 Err(e) => Respuesta::error(409, &e),
             }
         }
-        (_, "/api/escudo/no" | "/api/yo" | "/api/lista" | "/api/conversacion" | "/api/enviar" | "/api/mejorar" | "/api/router" | "/api/olvidar" | "/api/programados" | "/api/uso"
+        (_, "/api/dormir" | "/api/escudo/no" | "/api/yo" | "/api/lista" | "/api/conversacion" | "/api/enviar" | "/api/mejorar" | "/api/router" | "/api/olvidar" | "/api/programados" | "/api/uso"
             | "/api/compartidos" | "/api/compartido" | "/api/compartido/visto" | "/api/compartidos/quitar" | "/api/compartidos/vaciar" | "/api/vivo/pase"
             | "/api/compartido/video" | "/api/cerebro" | "/api/fijo" | "/api/programas" | "/api/pensador" | "/api/programa"
             | "/api/parar" | "/api/sesion" | "/api/push/clave" | "/api/push/suscribir"
             | "/api/push/olvidar" | "/api/terminales" | "/api/terminal" | "/api/terminal/escribir"
-            | "/api/terminal/tecla" | "/api/adjuntar" | "/api/decisiones" | "/api/decision"
+            | "/api/terminal/tecla" | "/api/adjuntar" | "/api/voz" | "/api/decisiones" | "/api/decision"
             | "/api/decision/responder" | "/api/decision/descartar" | "/api/decision/imagen" | "/api/avisos" | "/api/olvidarme"
             | "/api/apariencia" | "/api/fondo" | "/api/terminal/modelo" | "/api/terminal/traspaso" | "/api/historia"
             | "/api/logo" | "/api/proyectos" | "/api/abrir" | "/api/sesiones" | "/api/seguir"
@@ -1931,6 +1996,19 @@ struct CasaDeVerdad {
 }
 
 impl Casa for CasaDeVerdad {
+    fn voz(&self) -> Value {
+        json!(crate::voz::estado())
+    }
+    fn voz_bajar(&self) {
+        crate::voz::bajar_de_fondo(&self.app);
+    }
+    fn voz_despierta(&self) {
+        crate::voz::despertar();
+    }
+    fn voz_a_texto(&self, muestras: &[i16]) -> Result<String, String> {
+        let ingles = self.app.state::<Movil>().guardia.lock().unwrap().ajustes.ingles;
+        crate::voz::a_texto(muestras, if ingles { "en" } else { "es" })
+    }
     fn lista(&self) -> Value {
         json!(crate::conserje::conserje_lista())
     }
@@ -2004,6 +2082,12 @@ impl Casa for CasaDeVerdad {
     fn aparatos_cambian(&self, linea: &str) {
         crate::anotar(linea);
         let _ = self.app.emit("movil:aparatos", ());
+    }
+    fn dormir(&self) -> crate::dormir::Estado {
+        crate::dormir::estado()
+    }
+    fn dormir_poner(&self, si: bool) -> Result<crate::dormir::Hecho, String> {
+        crate::dormir::poner(si)
     }
     fn fondo(&self) -> Option<PathBuf> {
         crate::manage::fondo_actual()
@@ -2826,13 +2910,30 @@ mod tests {
         pedidos: RefCell<Vec<String>>,
         /// Lo que llega al rastro cuando un aparato sale de la lista sin el PC.
         cambios: RefCell<Vec<String>>,
+        /// Lo que se le ha pedido al modo dormir, y cómo está.
+        dormir: RefCell<Vec<bool>>,
+        dormido: std::cell::Cell<bool>,
     }
     impl Casa for CasaDeMentira {
+        fn voz_a_texto(&self, muestras: &[i16]) -> Result<String, String> {
+            Ok(format!("/dicho {}", muestras.len()))
+        }
         fn codigo_pedido(&self, por: &str) {
             self.pedidos.borrow_mut().push(por.to_string());
         }
         fn aparatos_cambian(&self, linea: &str) {
             self.cambios.borrow_mut().push(linea.to_string());
+        }
+        fn dormir(&self) -> crate::dormir::Estado {
+            crate::dormir::Estado { disponible: true, puesto: self.dormido.get(), ..Default::default() }
+        }
+        fn dormir_poner(&self, si: bool) -> Result<crate::dormir::Hecho, String> {
+            self.dormir.borrow_mut().push(si);
+            if self.sitio == "dormir-falla" {
+                return Err("No he podido poner las pantallas en negro.".into());
+            }
+            self.dormido.set(si);
+            Ok(crate::dormir::Hecho { estado: self.dormir(), brillo: (!si).then_some(true) })
         }
         fn lista(&self) -> Value {
             json!([{ "id": "abc", "titulo": "Una" }])
@@ -2956,6 +3057,49 @@ mod tests {
         assert!(serde_json::to_vec(&segunda).unwrap().len() < 64, "lo que viaja cuando nada cambia");
         // Una firma vieja trae los turnos otra vez.
         assert!(leer("/api/sesion?cwd=C:%5Cp&id=s1&si=0000000000000000")["turnos"].is_array());
+    }
+
+    /// El modo dormir pasa por la misma puerta que lo demás, y solo entiende un sí o un no.
+    #[test]
+    fn el_modo_dormir_solo_lo_toca_un_movil_emparejado_y_con_un_si_o_un_no() {
+        let (g, clave) = emparejada();
+        let casa = CasaDeMentira::default();
+        let nada = |_: &Ajustes| {};
+        let ir = |metodo: &str, c: Option<&str>, cuerpo: &str| {
+            atender(&pedir(metodo, "/api/dormir", c, cuerpo), &g, &casa, &nada, (Instant::now(), 10))
+        };
+        let (c, si) = (Some(clave.as_str()), r#"{"puesto":true}"#);
+        for fuera in [None, Some(""), Some("inventada")] {
+            assert_eq!(ir("GET", fuera, "").estado, 401);
+            assert_eq!(ir("POST", fuera, si).estado, 401);
+        }
+        // Otra web abierta en el PC, u otro dominio apuntado aquí, tampoco: ni con la clave.
+        for (cabecera, valor, estado) in [("origin", "https://otra.web", 403), ("host", "otra.web", 421)] {
+            let mut p = pedir("POST", "/api/dormir", c, si);
+            p.cabeceras.insert(cabecera.into(), valor.into());
+            assert_eq!(atender(&p, &g, &casa, &nada, (Instant::now(), 10)).estado, estado);
+        }
+        // Una petición rara no hace nada.
+        for raro in ["", "{}", "puesto", "[true]", r#"{"puesto":"true"}"#, r#"{"puesto":1}"#, r#"{"puesto":null}"#, r#"{"orden":"shutdown"}"#] {
+            assert_eq!(ir("POST", c, raro).estado, 400, "{raro}");
+        }
+        for metodo in ["PUT", "DELETE"] {
+            assert_eq!(ir(metodo, c, si).estado, 405);
+        }
+        assert!(casa.dormir.borrow().is_empty(), "nada de lo anterior ha llegado al PC");
+
+        assert_eq!(cuerpo_de(&ir("GET", c, ""))["puesto"], false);
+        // Lo que venga de más no viaja: llega el sí, y nada más.
+        assert_eq!(cuerpo_de(&ir("POST", c, r#"{"puesto":true,"orden":"calc.exe","ruta":"C:\\x"}"#))["puesto"], true);
+        assert_eq!(cuerpo_de(&ir("GET", c, ""))["puesto"], true);
+        let quitado = cuerpo_de(&ir("POST", c, r#"{"puesto":false}"#));
+        assert_eq!((quitado["puesto"].clone(), quitado["brillo"].clone()), (json!(false), json!(true)));
+        assert_eq!(*casa.dormir.borrow(), [true, false]);
+
+        let falla = CasaDeMentira { sitio: "dormir-falla", ..Default::default() };
+        let r = atender(&pedir("POST", "/api/dormir", c, si), &g, &falla, &nada, (Instant::now(), 10));
+        assert_eq!(r.estado, 502, "si el PC no pudo, se dice");
+        assert_eq!(cuerpo_de(&r)["error"], "No he podido poner las pantallas en negro.");
     }
 
     #[test]
@@ -3391,6 +3535,35 @@ mod tests {
         assert_eq!(atender(&pedir("GET", "/api/adjuntar", c, ""), &g, &casa, &nada, reloj).estado, 405);
         // Y el JSON de un trozo cabe en el tope del cuerpo.
         assert!(trozo(0, "f5").len() < TOPE_CUERPO);
+    }
+
+    /// Un dictado llega a trozos, solo de un móvil emparejado, y lo que sale es
+    /// texto: no teclea nada en ninguna terminal por su cuenta.
+    #[test]
+    fn un_dictado_solo_da_texto_y_solo_emparejado() {
+        use base64::Engine;
+        let _sola = crate::voz::movil::DE_UNA_EN_UNA.lock().unwrap_or_else(|e| e.into_inner());
+        let (g, clave) = emparejada();
+        let casa = CasaDeMentira::default();
+        let nada = |_: &Ajustes| {};
+        let reloj = (Instant::now(), 10);
+        let c = Some(clave.as_str());
+        let ir = |clave: Option<&str>, v: Value| atender(&pedir("POST", "/api/voz", clave, &v.to_string()), &g, &casa, &nada, reloj);
+        let lleno = base64::engine::general_purpose::STANDARD.encode(vec![1u8; crate::voz::movil::TROZO]);
+        let trozo = |id: &str, n: u32| json!({ "accion": "trozo", "id": id, "parte": n, "datos": lleno });
+        assert!(trozo("v1", 0).to_string().len() < TOPE_CUERPO, "un trozo cabe en una petición normal");
+        assert_eq!(ir(None, trozo("v1", 0)).estado, 401);
+        assert_eq!(atender(&pedir("GET", "/api/voz", None, ""), &g, &casa, &nada, reloj).estado, 401);
+        assert_eq!(ir(c, trozo("../v1", 0)).estado, 400);
+        assert_eq!(ir(c, trozo("v1", 0)).estado, 200);
+        assert_eq!(ir(c, trozo("v1", 1)).estado, 200);
+        assert_eq!(ir(c, json!({ "accion": "fin", "id": "v1", "parte": 3 })).estado, 409);
+        let r = ir(c, json!({ "accion": "fin", "id": "v1", "parte": 2 }));
+        assert_eq!((r.estado, cuerpo_de(&r)["texto"].clone()), (200, json!("/dicho 40000")));
+        assert!(casa.enviados.borrow().is_empty(), "hablar no manda nada por sí solo");
+        assert_eq!(ir(c, json!({ "accion": "cancelar", "id": "v1" })).estado, 200);
+        assert_eq!(ir(c, json!({ "accion": "fin", "id": "v1", "parte": 2 })).estado, 409);
+        assert!(PAGINA.contains("addModule(\"/voz.js\")"));
     }
 
     /// La página y el servidor dicen lo mismo: el tamaño del trozo, y la única

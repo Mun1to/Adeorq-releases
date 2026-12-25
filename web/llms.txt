@@ -54,6 +54,7 @@ keep the licence they were released under: the PolyForm Shield License 1.0.0 fro
 - [Claude Code en Windows](https://adeorq.com/claude-code-windows): cómo instalarlo sin WSL y tener varias sesiones a la vez en una ventana; también [en inglés](https://adeorq.com/en/claude-code-windows).
 - [Claude Code, Codex y Gemini CLI en el mismo panel](https://adeorq.com/claude-code-codex-gemini): cómo se abren juntos y qué hace Adeorq con cada cliente; también [en inglés](https://adeorq.com/en/claude-code-codex-gemini).
 - [Comparativa](https://adeorq.com/comparativa): Adeorq frente a Warp, Vibe Kanban y Claude Squad, con datos de sus fuentes oficiales; también [en inglés](https://adeorq.com/en/comparison).
+- [App de escritorio o terminal](https://adeorq.com/app-de-escritorio-o-terminal): qué cambia entre usar Claude Code o Codex desde su app de escritorio y desde la terminal, con lo bueno y lo malo de cada forma; también [en inglés](https://adeorq.com/en/desktop-app-or-terminal).
 - [Novedades](https://adeorq.com/novedades): qué trae cada versión, con su fecha y su enlace; también [en inglés](https://adeorq.com/en/changelog).
 
 ## Descargas y código

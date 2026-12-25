@@ -596,6 +596,8 @@ const EN: Record<string, string> = {
     "Claude is still busy: whatever you type now queues up and is sent when it finishes.",
   "Claude te pide permiso antes de ejecutar esto. Elige:":
     "Claude is asking permission before running this. Choose:",
+  "Copilot te pregunta: contesta en la terminal, con las flechas e Intro.": "Copilot is asking you: answer in the terminal, with the arrows and Enter.",
+  "Copilot te pide permiso. Elige:": "Copilot asks for permission. Pick one:",
   "Codex te pide permiso antes de ejecutar este comando. Elige:":
     "Codex is asking permission before running this command. Choose:",
   "Codex te pide permiso antes de editar estos archivos. Elige:":
@@ -1184,6 +1186,39 @@ const EN: Record<string, string> = {
   "Abrirla en tu navegador": "Open it in your browser",
 
   // El dictado, ahora por atajo y con su REC
+  // Hablar en vez de escribir (`dictado.ts`, `AjusteDictado.tsx`, `voz.rs`).
+  "Acabar y escribirlo": "Finish and type it",
+  "Hablar en vez de escribir": "Talk instead of typing",
+  "Abriendo el micrófono…": "Opening the microphone…",
+  "Te escucho": "Listening",
+  "Escribiéndolo…": "Typing it…",
+  "Dictarle a la terminal": "Dictate to the terminal",
+  "No he entendido nada: prueba otra vez.": "I did not catch anything: try again.",
+  "Esa ya hace otra cosa.": "That one already does something else.",
+  "Tiene que llevar Ctrl y además Mayús o Alt, o ser una tecla F.": "It needs Ctrl plus Shift or Alt, or to be an F key.",
+  "Usa el modelo de VoCript, que ya está en este PC. No ocupa nada más.": "It uses VoCript's model, already on this PC. It takes no extra space.",
+  "Usa Parakeet, bajado por Adeorq.": "It uses Parakeet, downloaded by Adeorq.",
+  "Usa el whisper que ya tenías. Vale, pero se equivoca más.": "It uses the whisper you already had. It works, but makes more mistakes.",
+  "Todavía no hay con qué entenderte: hace falta bajar el modelo una vez.": "There is nothing to understand you with yet: the model has to be downloaded once.",
+  "Pulsa, habla y vuelve a pulsar: lo dicho sale escrito en la terminal, sin enviarse. El audio no sale de tu PC.": "Press, talk and press again: what you said is typed in the terminal, not sent. The audio never leaves your PC.",
+  "Listo: ya puedes hablar.": "Ready: you can talk now.",
+  "Bajándolo: {a} de {b} MB": "Downloading: {a} of {b} MB",
+  "falta whisper.cpp: instálalo y vuelve a intentarlo": "whisper.cpp is missing: install it and try again",
+  "Falta el modelo de voz.": "The voice model is missing.",
+  "Volver a {a}": "Back to {a}",
+  "Bajando el modelo de voz": "Downloading the voice model",
+  "{a} de {b} MB": "{a} of {b} MB",
+  "Bajar uno mejor ({n} MB, una vez)": "Get a better one ({n} MB, once)",
+  "Bajarlo ({n} MB, una vez)": "Download it ({n} MB, once)",
+  "Borrarlo (libera 425 MB)": "Delete it (frees 425 MB)",
+  "falta bajar el modelo de voz: Ajustes › Atajos": "the voice model has not been downloaded: Settings › Shortcuts",
+  "no se ha oído nada: mira que el micrófono no esté silenciado": "nothing was heard: check that the microphone is not muted",
+  "no encuentro ningún micrófono conectado": "no microphone is connected",
+  "Windows tiene el micrófono bloqueado: Configuración › Privacidad › Micrófono": "Windows is blocking the microphone: Settings › Privacy › Microphone",
+  "el micrófono lo está usando otro programa": "another program is using the microphone",
+  "el micrófono se ha desconectado": "the microphone was disconnected",
+  "lo que ha llegado no es el modelo de verdad (su huella no coincide) y lo he borrado": "what arrived is not the real model (its fingerprint does not match), so I deleted it",
+  "la bajada se cortó a medias: vuelve a intentarlo": "the download was cut short: try again",
   "REC · grabando, Ctrl+Mayús+M para parar": "REC · recording, Ctrl+Shift+M to stop",
   "Transcribiendo…": "Transcribing…",
   "Enter planea · Ctrl+Mayús+M dicta · Esc cierra · nada se ejecuta sin tu OK":
@@ -2356,8 +2391,13 @@ const EN: Record<string, string> = {
   "Compactar solo, sin commits": "Compact on its own, without commits",
   "Compactar solo, con el /fin entero": "Compact on its own, with the full /fin",
   "Sugerir compactar al acabar una tarea grande, desde los 200.000 tokens": "Suggest compacting after a big task, from 200,000 tokens",
-  "Compactar sola una terminal que lleve 55 minutos quieta, desde los 100.000 tokens, antes de que caduque su caché":
-    "Compact a terminal on its own after 55 idle minutes, from 100,000 tokens, before its cache expires",
+  "Una terminal parada casi una hora, desde los 100.000 tokens": "A terminal idle for almost an hour, from 100,000 tokens",
+  "Avisar antes de que salga más cara": "Tell me before it gets more expensive",
+  "Compactarla sola, sin /fin": "Compact it on its own, without /fin",
+  "Escríbele o compáctala antes de las {hora}: después, volver paga otra vez {k} tokens.":
+    "Write to it or compact it before {hora}: after that, going back pays for its {k} tokens all over again.",
+  "va a salir más cara": "about to cost more",
+  Nada: "Nothing",
   "Contarle a la terminal que abrió otras cuándo acaban, se bloquean o preguntan":
     "Tell the terminal that opened others when they finish, get blocked or ask",
   Compactar: "Compact",
@@ -2729,6 +2769,8 @@ const EN: Record<string, string> = {
   "Suave": "Smooth",
   "Muy suave": "Very smooth",
   "Un agente necesita una clave": "An agent needs a key",
+  "No sé qué es esto": "I don't know what this is",
+  "La pide la terminal": "It is asked by the terminal",
   "La pide con el nombre": "It asks for it under the name",
   "Pégala aquí y entra directa en su comando. No se escribe en la terminal, así que el agente no la lee ni se queda en su historial.":
     "Paste it here and it goes straight into its command. It is never typed into the terminal, so the agent cannot read it and it does not stay in its history.",

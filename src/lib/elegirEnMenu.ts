@@ -83,12 +83,21 @@ export function menuEnPantalla(filas: string[] | null): MenuEnPantalla | null {
   return { opciones, enmienda, casillas: opciones.some((o) => CASILLA.test(o.texto)) };
 }
 
+const PIDE_APARTAR = /clear your message to answer\b.{0,20}ctrl\+s to stash/i;
+
 /** Elige la opción `n` del menú de la pantalla. «no-es-menu»: no se ve un menú
     que se pueda llevar así, y quien llama teclea el número como antes.
     «atascada»: el cursor no llegó a ella, y no se ha pulsado ningún Intro. */
 export async function elegirEnMenu(io: EntradaSelector, n: string, t = TIEMPOS_MENU): Promise<Eleccion> {
   if (!/^[1-9]$/.test(n)) return "no-es-menu";
   const meta = Number(n);
+  // Con algo escrito en la caja, Claude Code no deja contestar: «Send or clear your message
+  // to answer · ctrl+s to stash». El número iba detrás de lo escrito (Munir, 14-dic-2026,
+  // tres veces «1» desde el móvil). Se aparta con su Ctrl+S, que lo guarda sin perderlo.
+  if (PIDE_APARTAR.test((io.pantalla() ?? []).join(" ").replace(/\s+/g, " "))) {
+    await io.escribir("\x13");
+    for (let e = 0; e < t.cursor && !menuEnPantalla(io.pantalla()); e += t.cada) await io.esperar(t.cada);
+  }
   const menu = menuEnPantalla(io.pantalla());
   const objetivo = menu?.opciones.find((o) => o.n === meta);
   if (!menu || menu.casillas || !objetivo) return "no-es-menu";

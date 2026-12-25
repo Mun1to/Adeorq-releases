@@ -1796,6 +1796,14 @@ html[data-ligero] .haz__grano { opacity: .05; }
   font-size: clamp(.98rem, .95rem + .28vw, 1.08rem);
   line-height: 1.66;
 }
+/* Un enlace en una respuesta se ve como enlace, igual que el de los pasos. */
+.pregunta p a {
+  color: var(--p-texto);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--p-linea2);
+}
+.pregunta p a:hover { text-decoration-color: currentColor; }
 
 /* ----------------------------------- PIE --------------------------------- */
 

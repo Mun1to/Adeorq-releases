@@ -14,6 +14,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { escudoAlMovil, listaAlMovil } from "../lib/escudoMovil";
 import { useEscudo } from "../lib/escudoVivo";
 import { perezoso } from "../lib/perezoso";
 import { sonar } from "../lib/sonidos";
@@ -40,8 +41,22 @@ export default function EscudoVentana({ panes, stream = false }: { panes: Pane[]
       abierto.current = e.payload.id;
       setAbierta((v) => ({ pedido: e.payload, vez: (v?.vez ?? 0) + 1 }));
       setDetras(e.payload.detras ?? 0);
+      // Y al móvil si no estás. La que abres tú de la lista, no: estás aquí.
+      const { id, tarde } = e.payload;
+      aguardan.delete(id);
+      if (!tarde) escudoAlMovil(e.payload, () => abierto.current === id);
+    });
+    // La que aguarda detrás de otra también te espera: su ventana puede tardar cinco minutos.
+    const aguardan = new Set<number>();
+    const espera = listen<{ id: number; panel: number | null; titulo: string }>("escudo-espera", ({ payload: p }) => {
+      aguardan.add(p.id);
+      escudoAlMovil(p, () => aguardan.has(p.id) || abierto.current === p.id);
+    });
+    const lista = useEscudo.subscribe((s, antes) => {
+      if (s.pendientes !== antes.pendientes) listaAlMovil(s.pendientes);
     });
     const cierra = listen<{ id: number }>("escudo-cerrado", (e) => {
+      aguardan.delete(e.payload.id);
       if (abierto.current === e.payload.id) {
         abierto.current = null;
         setAbierta(null);
@@ -49,7 +64,9 @@ export default function EscudoVentana({ panes, stream = false }: { panes: Pane[]
     });
     const cola = listen<{ n: number }>("escudo-cola", (e) => setDetras(e.payload.n));
     return () => {
+      lista();
       void cola.then((f) => f());
+      void espera.then((f) => f());
       void llega.then((f) => f());
       void cierra.then((f) => f());
     };

@@ -26,6 +26,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const EXE = "C:\\ct\\debug\\adeorq.exe";
+/** De dónde carga la ventana de desarrollo. `LAB_WEB=127.0.0.1:1496`, con un binario
+ *  compilado con ese `devUrl`, deja correr un laboratorio sin tocar el 1420 de otra sesión. */
+const WEB = process.env.LAB_WEB ?? "localhost:1420";
 export const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function hasta(fn, ms, cada = 300) {
@@ -86,7 +89,7 @@ async function ventana(depurar) {
   const destino = await hasta(async () => {
     const lista = await (await fetch(`http://127.0.0.1:${depurar}/json/list`)).json();
     // La de desarrollo carga de :1420; la empaquetada (`csp-ventana.mjs`), de tauri.localhost.
-    return lista.find((t) => t.type === "page" && /localhost:1420|\/\/tauri\.localhost\//.test(t.url));
+    return lista.find((t) => t.type === "page" && (t.url.includes(`//${WEB}`) || t.url.includes("//tauri.localhost/")));
   }, 30_000);
   if (!destino) throw new Error("la ventana no abrió su puerto de depuración");
   const ws = new WebSocket(destino.webSocketDebuggerUrl);
@@ -242,8 +245,9 @@ export async function abrirAislada({ nombre, puertoMcp, depurar, fotos = tmpdir(
   /** Un agente: el puente `--mcp` de verdad, presentándose como el panel `yo`
    *  (o sin panel, con `null`) y con la contraseña `clave` si se le da. Sin
    *  ella, desde la 0.9.239 no se le cree el número: va como «fuera de
-   *  Adeorq». Para hablar DESDE una terminal, `puenteDe`. */
-  const puente = (yo, clave) => {
+   *  Adeorq». Para hablar DESDE una terminal, `puenteDe`. `espera`, lo que se
+   *  aguanta una respuesta: `open_pane` puede tardar más de 15 s con el PC cargado. */
+  const puente = (yo, clave, espera = 15_000) => {
     const suyo = { ...env };
     delete suyo.ADEORQ_PANE_CLAVE;
     if (yo != null) suyo.ADEORQ_PANE_ID = String(yo);
@@ -270,11 +274,11 @@ export async function abrirAislada({ nombre, puertoMcp, depurar, fotos = tmpdir(
         const id = ++n;
         pend.set(id, ok);
         p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-        setTimeout(() => ok({ timeout: true }), 15000);
+        setTimeout(() => ok({ timeout: true }), espera);
       });
     const llamar = async (name, args) => {
       const r = await pedir("tools/call", { name, arguments: args });
-      if (r.timeout) return { error: "sin respuesta en 15 s" };
+      if (r.timeout) return { error: `sin respuesta en ${espera / 1000} s` };
       return r.error ? { error: r.error.message } : { texto: r.result?.content?.[0]?.text ?? JSON.stringify(r) };
     };
     return { pedir, llamar, cerrar: () => p.kill() };

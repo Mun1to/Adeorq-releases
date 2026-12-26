@@ -842,6 +842,8 @@ pub async fn pty_spawn(
     // de que existieran, y esa no se puede dar por buena en una nueva.
     let clave = ClaveDePanel::nueva().ok_or("no se pudo crear la contraseña de esta terminal")?;
     let env = entorno_al_nacer(command.is_some(), env);
+    // En la copia de un modelo gratis, con OpenCode cerrado, la abra quien la abra.
+    let env = crate::gratis::cerrar(&cwd, env);
     let alta = Alta { id, cwd, cols, rows, command, env, clave: Some(clave) };
     // caja: con `ADEORQ_CAJA` en su entorno nace dentro de un contenedor
     // (`caja.rs`, `docs/contexto/cajas.md`). Lo que tarda prepararla se cuenta en

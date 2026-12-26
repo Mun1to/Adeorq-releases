@@ -1343,29 +1343,15 @@ export default function TerminalPane({
 
     let disposed = false, mudada = false; // `mudada`: sacada a otra ventana, que adopta su PTY: el arranque sigue
     term.open(el);
-    // El pintor de WebGL llega TARDE, y a propósito: son 249 kB, el trozo de
-    // librería más gordo que quedaba en el arranque, y hasta que llega xterm
-    // pinta con su renderizador normal. Eso no es un apaño: es exactamente lo
-    // que ya pasaba cuando el sistema le quitaba el contexto (ver abajo), así
-    // que el camino de repuesto lleva probado desde siempre. Lo que se gana es
-    // que la ventana se vea antes, porque son 249 kB menos de JavaScript que
-    // compilar para poder pintar nada.
-    void import("@xterm/addon-webgl")
-      .then(({ WebglAddon }) => {
-        // Si la terminal se ha ido mientras llegaba, no hay a quién cargárselo.
-        if (disposed) return;
-        const webgl = new WebglAddon();
-        // El navegador solo aguanta unos cuantos lienzos WebGL a la vez, y cada
-        // panel abre el suyo: al abrir uno de más, el sistema le quita el
-        // contexto a otro. Sin esto, ese panel se queda con lo último pintado y
-        // parpadea; soltando el addon vuelve al pintado normal, que va algo más
-        // lento pero se ve.
-        webgl.onContextLoss(() => webgl.dispose());
-        term.loadAddon(webgl);
+    // El pintor de WebGL, y que sus letras vuelvan si la gráfica se cae. Llega TARDE a
+    // propósito (son 249 kB) y sin él pinta el normal de xterm: `lib/pintorWebgl.ts`.
+    let soltarPintor = () => {};
+    void import("../lib/pintorWebgl")
+      .then(({ ponerPintor }) => {
+        // Si la terminal se ha ido mientras llegaba, no hay a quién ponérselo.
+        if (!disposed) soltarPintor = ponerPintor(term);
       })
-      .catch(() => {
-        // WebGL unavailable: xterm falls back to the DOM renderer on its own
-      });
+      .catch(() => {});
     refitRef.current();
 
     // Ctrl+V y Ctrl+Mayús+V pegan (cada camino y por qué, en `lib/pegado.ts`), y
@@ -1576,25 +1562,25 @@ export default function TerminalPane({
       setAsk((before) => {
         if (question && !before) {
           const n = notifyRef.current;
-          const isFocused = n.focused && document.hasFocus();
-          if (!isFocused) {
-            /* Con espera: una pregunta que se contesta sola en tres segundos
-               (el propio CLI la retira, o llega un `--yes` de una automatización)
-               no llega a sonar. Ver `avisar` en lib/notify. */
-            avisar({
-              sonido: "ask",
-              mode: n.mode,
-              tag: `${id}:ask`,
-              title: `${n.project || "Adeorq"} · espera tu OK`,
-              body: question.options.map((o) => `${o.n}. ${o.label}`).join("  ·  ").slice(0, 120),
-              looking: n.focused,
-              // En el móvil, tocar el aviso abre la pantalla de ESTA terminal,
-              // con su caja para contestar (decisión E3).
-              url: `/#terminal=${id}`,
-              bot: { terminal: n.name, proyecto: n.project },
-              sigueIgual: () => askRef.current !== null,
-            });
-          }
+          /* Con espera: una pregunta que se contesta sola en tres segundos
+             (el propio CLI la retira, o llega un `--yes` de una automatización)
+             no llega a sonar. Ver `avisar` en lib/notify. */
+          avisar({
+            sonido: "ask",
+            mode: n.mode,
+            tag: `${id}:ask`,
+            title: `${n.project || "Adeorq"} · espera tu OK`,
+            body: question.options.map((o) => `${o.n}. ${o.label}`).join("  ·  ").slice(0, 120),
+            // «1. Yes · 2. No» no dice nada desde la calle: quién pregunta y qué.
+            enElMovil: `${n.name}: ${question.hint.replace(/(\.\s*Elige)?:$/, ".")}`,
+            looking: n.focused,
+            aLaVista: n.focused && document.hasFocus(),
+            // En el móvil, tocar el aviso abre la pantalla de ESTA terminal,
+            // con su caja para contestar (decisión E3).
+            url: `/#terminal=${id}`,
+            bot: { terminal: n.name, proyecto: n.project },
+            sigueIgual: () => askRef.current !== null,
+          });
         }
         return question;
       });
@@ -1775,24 +1761,22 @@ export default function TerminalPane({
         refreshShadowStatus();
       }
       const n = notifyRef.current;
-      const isFocused = n.focused && document.hasFocus();
-      if (!isFocused) {
-        /* El caso que esto se lleva por delante: el CLI toca la campana al
-           acabar un turno INTERMEDIO y arranca el siguiente un segundo
-           después. Sonaba igual que uno que ha terminado de verdad, y con
-           nueve terminales eso son nueve pitidos por nada. */
-        avisar({
-          sonido: "done",
-          mode: n.mode,
-          tag: `${id}:done`,
-          title: `${n.project || "Adeorq"} · terminó`,
-          body: n.name,
-          looking: n.focused,
-          url: `/#terminal=${id}`,
-          bot: { terminal: n.name, proyecto: n.project },
-          sigueIgual: () => doneRef.current,
-        });
-      }
+      /* El caso que esto se lleva por delante: el CLI toca la campana al
+         acabar un turno INTERMEDIO y arranca el siguiente un segundo
+         después. Sonaba igual que uno que ha terminado de verdad, y con
+         nueve terminales eso son nueve pitidos por nada. */
+      avisar({
+        sonido: "done",
+        mode: n.mode,
+        tag: `${id}:done`,
+        title: `${n.project || "Adeorq"} · terminó`,
+        body: n.name,
+        looking: n.focused,
+        aLaVista: n.focused && document.hasFocus(),
+        url: `/#terminal=${id}`,
+        bot: { terminal: n.name, proyecto: n.project },
+        sigueIgual: () => doneRef.current,
+      });
     };
     unsubs.push(engancharFinDeTurno(term, {
       esClaude: () => esClaudeRef.current,
@@ -2082,6 +2066,7 @@ export default function TerminalPane({
         soltarCopia(id);
       }
       olvidarTerminal(id, term);
+      soltarPintor();
       term.dispose();
       termRef.current = null;
       fitRef.current = null;

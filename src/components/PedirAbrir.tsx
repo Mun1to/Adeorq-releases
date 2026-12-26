@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { olvidarDelMovil, ventanaAlMovil } from "../lib/avisoMovil";
 import { useT } from "../lib/i18n";
 import { propsDeVelo } from "../lib/velo";
 import Velo from "./Velo";
@@ -53,6 +54,14 @@ export default function PedirAbrir() {
       clearTimeout(id);
       if (antes instanceof HTMLElement) antes.focus();
     };
+  }, [pedido]);
+
+  // Y al móvil, si no estás delante: se queda esperando tu clic.
+  useEffect(() => {
+    if (!pedido) return;
+    const tag = `abrir:${pedido.peticion}`;
+    ventanaAlMovil({ tag, titulo: `${pedido.bot ? pedido.quien : "Un programa de fuera"} quiere abrir una terminal en tu PC`, cuerpo: pedido.carpeta });
+    return () => olvidarDelMovil(tag);
   }, [pedido]);
 
   if (!pedido) return null;

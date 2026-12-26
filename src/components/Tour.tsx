@@ -228,8 +228,11 @@ export default function Tour({
     let el: Element | null = null;
     let vivo = true;
     const desde = performance.now();
+    /** Dónde estaba la parada la última vez que se midió. */
+    let arriba = 0;
     const medir = () => {
       if (!el || !vivo) return;
+      arriba = el.getBoundingClientRect().top;
       const encendidos = [huecoDe(el)];
       // Dónde estás: la pestaña de la cabecera y el grupo de Ajustes.
       const pestana = parada.vista ? document.querySelector(`[data-tab="${pestanaDe(parada.vista as View)}"]`) : null;
@@ -256,10 +259,18 @@ export default function Tour({
       setParadas((ps) => (ps ? ps.filter((p) => p !== parada) : ps));
     };
     intentar();
+    // Las filas de Ajustes que preguntan al sistema llegan tarde, por encima de la parada,
+    // y la empujan sin que nadie mueva la hoja: el foco se quedaba sobre la fila de al lado.
+    const asentar = window.setInterval(() => {
+      if (!el || Math.abs(el.getBoundingClientRect().top - arriba) < 1) return;
+      el.scrollIntoView({ block: "nearest" });
+      medir();
+    }, 150);
     window.addEventListener("resize", medir);
     window.addEventListener("scroll", medir, true);
     return () => {
       vivo = false;
+      window.clearInterval(asentar);
       window.clearTimeout(reloj);
       window.removeEventListener("resize", medir);
       window.removeEventListener("scroll", medir, true);

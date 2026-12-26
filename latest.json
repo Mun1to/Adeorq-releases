@@ -1,11 +1,11 @@
 {
-  "version": "0.9.285",
-  "notes": "Talk instead of typing on the PC and the phone, video backgrounds stop stuttering, and terminals opened by an agent cost less quota",
-  "pub_date": "2026-12-24T21:21:08Z",
+  "version": "0.9.286",
+  "notes": "Saving mode for Claude Pro, terminal text comes back by itself after a graphics crash, and your phone tells you when an agent is waiting and you are away",
+  "pub_date": "2026-12-26T00:53:37Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzl5Q3cyVDhUL1dHcFRtOXB2RzRUUGYxcE9tVzVQQ3BWV2VQZmt1S3pEdldOQXJ2MFhQdGR4ZXVzSVVkZXFhSENmRlJvR0cyaFpERllPclJ1cnNxWXc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTQ3MjYxCWZpbGU6QWRlb3JxXzAuOS4yODVfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODUKTEg0alR0WmxKSjR3M2xXdlkwNmFvSHNpdmJYNkwzVmdlRmp6RGp3T1JwZnpCMVV1dHYydlRhUWZPZTBOQ1VvWTZGMWtXOFZKc3h5UnlnZS82NXkzQmc9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.285/Adeorq_0.9.285_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzBSTXl3eG9xdGxKSU1DVGZwMU5KMkl2MHhScHM3WkdPMVJYQWRqYm5pZWdvdFI1ODNhMmJjdHVpdGRkYTdsSUpDWUpHMkxOQUVZRVZZaXBDY1BiMkFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjQ2MjQ1CWZpbGU6QWRlb3JxXzAuOS4yODZfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODYKZzlXaFVLbmk4NEpVK1paS3JURGRRdXJiV05tQmhqK0pDc3RrTzRDV3pEWXA1c0NGLzQ4ekJqWGtxYXdVWWRSaHczYWtHZk83T2tTN1puRzM1bVNCQXc9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.286/Adeorq_0.9.286_x64-setup.exe"
     }
   }
 }

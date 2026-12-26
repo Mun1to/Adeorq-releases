@@ -1394,6 +1394,16 @@ export function shadowDisponible(projectPath: string): Promise<string> {
   return invoke("shadow_disponible", { projectPath });
 }
 
+/** Una copia recién bajada de GitHub, sin claves, para un modelo gratis; o por qué no (`gratis.rs`). */
+export function gratisCopia(cwd: string): Promise<{ dir: string; repo: string; modelo: string }> {
+  return invoke("gratis_copia", { cwd });
+}
+
+/** Si OpenCode tiene una cuenta suya, que no sea la de su propio servicio. */
+export function opencodeConCuenta(): Promise<boolean> {
+  return invoke("opencode_con_cuenta");
+}
+
 /** Lo que un espejo tiene sin aceptar: ficheros sueltos y commits de su rama. */
 export function shadowPendiente(worktreePath: string, baseBranch: string): Promise<{ sueltos: number; commits: number }> {
   return invoke("shadow_pendiente", { worktreePath, baseBranch });

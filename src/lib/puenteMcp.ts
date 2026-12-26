@@ -18,10 +18,11 @@
 import { useEffect } from "react";
 import { marcarDelegada, type DetalleTraspaso, type FaseTraspaso } from "./contexto";
 import { apuntarDelegada, olvidarDelegada } from "./delegadas";
+import type { ModeloDelEncargo } from "./encargo";
 import { confiarCarpeta, listProjects, mainAccount, mcpReply, onPedidoMcp, shadowDisponible, shadowPendiente, type Account, type PaneStatus } from "./pty";
 import { elegirEnPanel } from "./elegirEnPanel";
 import { raiz } from "./perfil";
-import { apuntarCopia, copiaDe, copiaPorCarpeta, dondeNace, notaDeCopia, parteDeCopia, porQueNoSeCierra, proyectoDe } from "./copiaAparte";
+import { apuntarCopia, copiaDe, copiaPorCarpeta, dondeNace, notaDeCopia, parteDeCopia, porQueNoSeCierra, proyectoDe, type Nace } from "./copiaAparte";
 import { pantallaDe } from "./terminales";
 import { conLasPrincipales, conReloj, fotoRapida, leidaEn, mundoEnCache, parteDelEquipo, reglasDeLaMemoria } from "./mundo";
 import { lecturasRecientes } from "./ritmoCuota";
@@ -123,6 +124,7 @@ export function loQueNoVe(cli: string, cuenta: Account, cwd: string): string | u
 interface Apertura {
   panel: number | null;
   cuenta: string;
+  cli: string;
   at: number;
 }
 const aperturas: Apertura[] = [];
@@ -351,18 +353,29 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
 
         const elegido = cliPedido(p.cli);
         if ("error" in elegido) return responder({ error: elegido.error });
-        const { cli } = elegido;
+        let { cli } = elegido;
 
         const proyectos = await listProjects().catch(() => []);
         const donde = carpetaDe(p, proyectos);
         if ("error" in donde) return responder({ error: donde.error });
+        let brief = (p.brief ?? "").trim();
+        // Con un plan Pro, los recados a Haiku o a un modelo gratis en una copia pública
+        // (`lib/ahorro.ts`). Se carga aquí por lo mismo que el router, más abajo.
+        const { abrirAhorrando, noCabeOtra } = await import("./abrirAhorrando");
+        const ahorro = await abrirAhorrando(p, cli, donde.cwd, brief, accountsRef.current.list);
+        if (ahorro?.error) return responder({ error: ahorro.error });
+        const gratis = ahorro?.gratis;
+        if (gratis) {
+          cli = gratis.cli;
+          brief = gratis.brief;
+        }
         // En una copia aparte (el Modo Espejo) lo que trabaja solo: un encargo
         // programado, y lo que abra una terminal que ya vive en una copia, dentro
         // de esa misma copia (`lib/copiaAparte.ts`). Solo en un repo de git: si
         // no, nace donde pidió y se dice.
         const q = typeof p.quien === "number" ? p.quien : undefined;
         const deLaMadre = q === undefined ? undefined : copiaDe(q) ?? copiaPorCarpeta(panelesRef.current().find((s) => s.id === q)?.cwd);
-        const nace = dondeNace(donde.cwd, p.espejo === true, deLaMadre);
+        const nace: Nace = gratis ? { cwd: gratis.cwd, copia: null, espejo: false } : dondeNace(donde.cwd, p.espejo === true, deLaMadre);
         const cwd = nace.cwd;
         let espejo = false;
         let deCopia: string | undefined;
@@ -375,7 +388,6 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
         }
         const enCopia = espejo ? proyectoDe(cwd, raiz()) : nace.copia?.proyecto;
 
-        const brief = (p.brief ?? "").trim();
         // Por la carpeta que pidió: la del árbol de una copia se llama «5-mv8cm5kg».
         const label = nombreDe(p, donde.cwd, cli);
         // Solo los que la tabla marca con `encargoEnLinea` (`ARRANCAN_CON_ENCARGO`,
@@ -384,14 +396,16 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
         // él: meterle texto suelto a un CLI que espera un subcomando es abrirle
         // una terminal con un error dentro.
         const conEncargo = !!brief && ARRANCAN_CON_ENCARGO.has(cli);
-        let modelo = typeof p.model === "string" && isModelAlias(p.model) ? p.model : undefined;
+        let modelo = typeof p.model === "string" && isModelAlias(p.model) && !gratis ? p.model : undefined;
         // Sin pedirlo lo decide el router leyendo el encargo, y la respuesta lo
         // dice (`lib/encargo.ts`). Antes era siempre Opus. Va delante de la
         // cuenta, que se elige sabiendo el modelo. Solo un agente con encargo:
         // un encargo programado sin modelo sigue en el de su cuenta. Se carga
         // aquí y no arriba: sus tablas de palabras no tienen que ir en el
         // arranque (`pnpm arranque`).
-        const delEncargo = p.decidir === true && !modelo
+        const delEncargo: Partial<ModeloDelEncargo> | undefined = ahorro?.porque
+          ? { modelo: ahorro.modelo, porque: ahorro.porque }
+          : p.decidir === true && !modelo
           ? (await import("./encargo")).modeloDelEncargo(
               { nombre: p.name, brief, archivo: p.encargoLeido, proyecto: donde.cwd.split(/[\\/]/).pop() },
               { cuentas: mundoEnCache(cuentasDe(cli, accountsRef.current.list)), reglas: await reglasDeLaMemoria() },
@@ -412,6 +426,8 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
           cuenta = pedida;
           plan = mundoEnCache([pedida])[0]?.plan;
           deCuenta = `Con la cuenta «${pedida.label}», la que pediste.`;
+        } else if (gratis) {
+          cuenta = mainAccount(cli);
         } else if (p.elegir === true && cli !== "shell") {
           // Solo cuando lo pide el `open_pane` de un agente (`mcp.rs`). Un
           // encargo programado sin cuenta sigue en la predeterminada, que es
@@ -433,8 +449,12 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
         // Apuntada ya, antes del siguiente `await`: otra apertura que esté
         // decidiendo a la vez tiene que verla, aunque esta aún no haya nacido.
         if (cuenta) {
-          apertura = { panel: null, cuenta: cuenta.id, at: Date.now() };
+          apertura = { panel: null, cuenta: cuenta.id, cli, at: Date.now() };
           aperturas.push(apertura);
+          // Las de antes que esta: dos a la vez no se quitan el sitio la una a la otra.
+          const antes = aperturas.slice(0, -1).filter((a) => a.cli === cli);
+          const llena = noCabeOtra(cuantasPesan(antes, 0, new Set(panelesRef.current().map((s) => s.id))), ahorro?.tope);
+          if (llena) return responder({ error: llena });
         }
         const otraCasa = cuenta ? loQueNoVe(cli, cuenta, cwd) : undefined;
         // Y dentro del techo de su plan: si ninguna cuenta daba el modelo,
@@ -523,7 +543,8 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
         // La flecha de paso, si la pidió: así el árbol le queda hecho sin una
         // segunda llamada. Solo cuela en el lienzo, y se dice cuando no.
         let flecha: "hecha" | "sin-lienzo" | undefined;
-        if (typeof p.from === "number" && p.from > 0) {
+        // A la de un modelo gratis no: le llegaría lo que conteste la otra.
+        if (typeof p.from === "number" && p.from > 0 && !gratis) {
           const ok =
             abierto.donde === "lienzo" &&
             !!enlazarRef.current?.(p.from, abierto.id, false);
@@ -534,10 +555,12 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
           pane_id: abierto.id,
           donde: abierto.donde,
           // Lo que Rust guarda por su conversación (`mcp/delegadas.rs`).
-          // Y en qué cuenta nació, por si su pantalla dice que no puede trabajar.
-          datos: { name: label, cwd, command: command ?? [], abiertaPor: abiertaPor ?? null, cuenta: cuenta ? { label: cuenta.label, dir: cuenta.dir } : null },
+          // Con qué nació, que puede no ser lo que pidió (`lib/ahorro.ts`).
+          // Y en qué cuenta, por si su pantalla dice que no puede trabajar.
+          datos: { name: label, cwd, cli, command: command ?? [], abiertaPor: abiertaPor ?? null, cuenta: cuenta ? { label: cuenta.label, dir: cuenta.dir } : null },
           parte: [
             parteDeApertura({
+              gratis: !!gratis,
               paneId: abierto.id,
               cli,
               donde: abierto.donde,
@@ -546,6 +569,7 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
               escribe: p.escribe,
             }),
             delEncargo?.porque,
+            gratis && p.from ? "Va sin la flecha que pediste: a un modelo gratis no le llega lo de otra terminal." : undefined,
             deCuenta,
             porTecho,
             sinEsfuerzo,

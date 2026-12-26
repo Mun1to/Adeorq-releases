@@ -128,13 +128,19 @@ ok("en inglés, el inglés", textoDe(doble, "en").titulo === "Hi");
 // --- el fichero de verdad -------------------------------------------------------------
 const crudo = readFileSync(join(process.cwd(), "src", "novedades.json"), "utf8");
 const fichero = JSON.parse(crudo.charCodeAt(0) === 0xfeff ? crudo.slice(1) : crudo) as Novedades;
-// Los títulos de las tarjetas de Ajustes (`<h2>{t("…")}</h2>`), leídos del código: una
-// novedad que apunta a una tarjeta que no existe enseñaba su texto sin nada debajo.
+// Los títulos de las tarjetas de Ajustes, leídos del código: una novedad que apunta a una
+// tarjeta que no existe enseñaba su texto sin nada debajo. Y tiene que ser hijo directo de
+// la tarjeta, como lo busca `Tour.tsx`: «Adeo en el móvil» lleva el título dentro de una
+// cabecera, existía, y la parada se saltaba igual (0.9.286, antes de salir).
 const componentes = join(process.cwd(), "src", "components");
+const titulosDe = (codigo: string) =>
+  [...codigo.matchAll(/<section\b[^>]*\bpanel-card\b[^>]*>\s*<h2>\{t\("([^"]+)"\)\}<\/h2>/g)].map((m) => m[1]);
+ok("un título suelto en su tarjeta cuenta", j(titulosDe('<section className="panel-card">\n <h2>{t("A")}</h2>')) === j(["A"]));
+ok("uno metido en una cabecera, no", titulosDe('<section className="panel-card"><div><h2>{t("A")}</h2></div>').length === 0);
 const tarjetas = new Set(
   readdirSync(componentes)
     .filter((f) => f.endsWith(".tsx"))
-    .flatMap((f) => [...readFileSync(join(componentes, f), "utf8").matchAll(/<h2>\{t\("([^"]+)"\)\}<\/h2>/g)].map((m) => m[1])),
+    .flatMap((f) => titulosDe(readFileSync(join(componentes, f), "utf8"))),
 );
 ok("los títulos de las tarjetas se leen", tarjetas.has("Avisos"), `${tarjetas.size} tarjetas`);
 // Los grupos de Ajustes, leídos de donde viven (`SECCIONES` de `SettingsView`).

@@ -314,6 +314,7 @@ impl From<&str> for Negado {
 
 struct Abierta {
     id: u64,
+    panel: Option<u32>,
     p: Peticion,
     tx: Sender<Result<String, String>>,
     /// La firma del PIN, que se queda aquí hasta que lleguen la contraseña y la
@@ -361,6 +362,8 @@ struct Turno {
     abierta: Option<Abierta>,
     /// Las que esperan detrás, con la terminal de cada una.
     cola: VecDeque<(u64, String)>,
+    /// Las de la cola que ya aguardan detrás de una ventana, para el móvil.
+    aguardan: Vec<Pendiente>,
     pendientes: Vec<Pendiente>,
     rechazos: HashMap<String, Vec<u64>>,
     callada: HashMap<String, u64>,
@@ -412,7 +415,7 @@ impl Turno {
             return Ok(false);
         }
         self.cola.pop_front();
-        self.abierta = Some(Abierta { id, p: p.clone(), tx: tx.clone(), firma: None, firmando: false, pide_pregunta, fallos: 0, contestada: false });
+        self.abierta = Some(Abierta { id, panel: None, p: p.clone(), tx: tx.clone(), firma: None, firmando: false, pide_pregunta, fallos: 0, contestada: false });
         Ok(true)
     }
 
@@ -533,15 +536,10 @@ fn emisor(app: &tauri::AppHandle) -> impl Fn(&str, Value) -> Result<(), String> 
 }
 
 /// Lo que el `adeorq` de una terminal le pide al escudo, por la rama de
-/// `mcp.rs`. Devuelve la firma en base64 o por qué no.
+/// `mcp.rs`. Devuelve la firma en base64 o por qué no. El aviso al móvil lo manda
+/// la ventana (`lib/escudoMovil.ts`), que es quien sabe si está delante del PC.
 pub fn atender(app: &tauri::AppHandle, v: &Value, quien: QuienPide) -> Result<String, Negado> {
-    let r = atender_con(&emisor(app), &|| traer_delante(app), v, quien, ESPERA);
-    if r.as_ref().is_err_and(|n| n.pendiente) {
-        // Al móvil, por si está fuera: desde allí puede verlo y decir que no.
-        let titulo = v["titulo"].as_str().unwrap_or_default().to_string();
-        crate::movil::movil_avisar(app.clone(), "Un agente espera tu PIN en el PC".into(), titulo, Some("/#decisiones".into()), Some("pregunta".into()));
-    }
-    r
+    atender_con(&emisor(app), &|| traer_delante(app), v, quien, ESPERA)
 }
 
 fn atender_con(emitir: &dyn Fn(&str, Value) -> Result<(), String>, frente: &dyn Fn(), v: &Value, quien: QuienPide, espera: Duration) -> Result<String, Negado> {
@@ -651,13 +649,33 @@ fn ensenar(emitir: &dyn Fn(&str, Value) -> Result<(), String>, frente: &dyn Fn()
     let mut espero = false;
     loop {
         let mut t = turno();
+        // Le has dicho que no desde el móvil, sin que llegara a salir.
+        if espero && !t.cola.iter().any(|(n, _)| *n == x.id) {
+            drop(t);
+            let _ = emitir("escudo-cerrado", json!({ "id": x.id }));
+            avisar_cola();
+            return Ok(Fin::No("no lo has dejado".into()));
+        }
         match t.abrir(x.id, x.p, pregunta.is_some(), x.clave, ahora_ms() as u64, &tx) {
-            Ok(true) => break,
+            Ok(true) => {
+                t.aguardan.retain(|y| y.id != x.id);
+                if let Some(a) = t.abierta.as_mut() {
+                    a.panel = x.panel;
+                }
+                break;
+            }
             Ok(false) if !queda().is_zero() => {
                 if !espero {
-                    // La ventana que está abierta dice cuántas vienen detrás.
+                    // La ventana que está abierta dice cuántas vienen detrás, y el
+                    // móvil se entera ya: su turno puede tardar cinco minutos.
                     espero = true;
+                    if !x.tarde {
+                        t.aguardan.push(en_la_lista(x.id, x.p, x.panel));
+                    }
                     drop(t);
+                    if !x.tarde {
+                        let _ = emitir("escudo-espera", json!({ "id": x.id, "panel": x.panel, "titulo": x.p.titulo }));
+                    }
                     avisar_cola();
                     continue;
                 }
@@ -665,8 +683,12 @@ fn ensenar(emitir: &dyn Fn(&str, Value) -> Result<(), String>, frente: &dyn Fn()
             }
             r => {
                 t.cola.retain(|(n, _)| *n != x.id);
+                t.aguardan.retain(|y| y.id != x.id);
                 drop(t);
                 LIBRE.notify_all();
+                if espero {
+                    let _ = emitir("escudo-cerrado", json!({ "id": x.id }));
+                }
                 avisar_cola();
                 return r.map(|_| Fin::Nadie { salio: false });
             }
@@ -674,6 +696,7 @@ fn ensenar(emitir: &dyn Fn(&str, Value) -> Result<(), String>, frente: &dyn Fn()
     }
     if espero && queda() < MIN_ABIERTA {
         cerrar(Cierre::Nadie);
+        let _ = emitir("escudo-cerrado", json!({ "id": x.id }));
         return Ok(Fin::Nadie { salio: false });
     }
 
@@ -801,6 +824,32 @@ pub fn escudo_pendientes() -> Vec<Pendiente> {
     t.pendientes.clone()
 }
 
+/// Una petición viva (abierta o aguardando su turno) como las de la lista.
+fn en_la_lista(id: u64, p: &Peticion, panel: Option<u32>) -> Pendiente {
+    Pendiente {
+        id,
+        cuando: iso_a_ms(&p.desde).unwrap_or(0).max(0) as u64,
+        panel,
+        cli: p.cli.clone(),
+        titulo: p.titulo.clone(),
+        explicacion: p.explicacion.clone(),
+        veces: 1,
+        p: p.clone(),
+        clave: String::new(),
+    }
+}
+
+/// Lo que ve el móvil: lo que nadie contestó y, además, la ventana que está
+/// abierta ahora en el PC y las que aguardan detrás. El aviso le llega al
+/// pedirlo, y al tocarlo tiene que estar ahí.
+pub fn para_el_movil() -> Vec<Pendiente> {
+    let mut lista = escudo_pendientes();
+    let t = turno();
+    lista.extend(t.abierta.as_ref().filter(|a| !a.contestada).map(|a| en_la_lista(a.id, &a.p, a.panel)));
+    lista.extend(t.aguardan.iter().cloned());
+    lista
+}
+
 /// «Contestar», en una de la lista: vuelve su ventana.
 #[tauri::command(async)]
 pub fn escudo_contestar(app: tauri::AppHandle, id: u64) -> Result<(), String> {
@@ -818,6 +867,20 @@ pub fn escudo_descartar(app: tauri::AppHandle, id: u64) -> Result<(), String> {
 fn descartar_con(emitir: &dyn Fn(&str, Value) -> Result<(), String>, id: u64) -> Result<(), String> {
     let pe = {
         let mut t = turno();
+        // La que está abierta ahora en el PC: se cierra allí, con su «no».
+        if t.la_abierta(id).is_ok() {
+            t.entregar(id, Err("no lo has dejado".into()));
+            return Ok(());
+        }
+        // La que aguarda detrás: sale de la cola sin llegar a abrirse.
+        if let Some(i) = t.cola.iter().position(|(n, _)| *n == id) {
+            let quien = t.cola.remove(i).map(|(_, q)| q).unwrap_or_default();
+            t.aguardan.retain(|y| y.id != id);
+            t.salir(0, Cierre::No, &quien, ahora_ms() as u64);
+            drop(t);
+            LIBRE.notify_all();
+            return Ok(());
+        }
         let pe = t.sacar_pendiente(id).ok_or("Eso ya no está esperando.")?;
         t.salir(0, Cierre::No, &pe.clave, ahora_ms() as u64);
         pe
@@ -2015,6 +2078,67 @@ mod pruebas {
         descartar_con(&callate, escudo_pendientes()[0].id).unwrap();
         assert_eq!(std::fs::read_to_string(c.0.join("permisos").join("abc-123.jsonl")).unwrap(), escrito);
         assert!(escudo_pendientes().is_empty());
+    }
+
+    /// El móvil ve la que está abierta en el PC, y su «no» la cierra allí.
+    #[cfg(windows)]
+    #[test]
+    fn el_movil_ve_la_que_esta_abierta_y_dice_que_no() {
+        let _c = casa("movil-abierta");
+        let vista: Mutex<Vec<Pendiente>> = Mutex::new(Vec::new());
+        let desde_el_movil = |evento: &str, carga: Value| {
+            if evento == "escudo-pedido" {
+                let id = carga["id"].as_u64().unwrap();
+                *vista.lock().unwrap() = para_el_movil();
+                descartar_con(&|_: &str, _: Value| Ok(()), id).unwrap();
+                assert!(para_el_movil().is_empty(), "contestada, ya no espera");
+            }
+            Ok(())
+        };
+        let p = tarea(ahora_ms());
+        let no = atender_con(&desde_el_movil, &|| {}, &linea(&p), QuienPide::Terminal(7), Duration::from_secs(20)).unwrap_err();
+        assert_eq!(no, "no lo has dejado".into());
+        let vista = vista.into_inner().unwrap();
+        assert_eq!((vista.len(), vista[0].panel, vista[0].titulo.as_str()), (1, Some(7), p.titulo.as_str()));
+        assert!(!serde_json::to_string(&vista).unwrap().contains("nonce"));
+        assert!(escudo_pendientes().is_empty(), "un «no» no queda esperando");
+    }
+
+    /// Con dos a la vez, el móvil se entera de la segunda sin esperar a la primera,
+    /// y su «no» quita solo esa.
+    #[cfg(windows)]
+    #[test]
+    fn el_movil_ve_la_que_aguarda_su_turno() {
+        let _c = casa("movil-cola");
+        let abierta: Mutex<Option<u64>> = Mutex::new(None);
+        let ventana = |evento: &str, carga: Value| {
+            match evento {
+                "escudo-pedido" => *abierta.lock().unwrap() = carga["id"].as_u64(),
+                "escudo-espera" => {
+                    let (id, primera) = (carga["id"].as_u64().unwrap(), abierta.lock().unwrap().unwrap());
+                    let ids: Vec<u64> = para_el_movil().iter().map(|x| x.id).collect();
+                    assert_eq!(ids, [primera, id]);
+                    descartar_con(&|_: &str, _: Value| Ok(()), id).unwrap();
+                    assert_eq!(para_el_movil().iter().map(|x| x.id).collect::<Vec<_>>(), [primera]);
+                    descartar_con(&|_: &str, _: Value| Ok(()), primera).unwrap();
+                }
+                _ => {}
+            }
+            Ok(())
+        };
+        let pide = |n: &str, panel: u32| {
+            let p = Peticion { nonce: n.repeat(43), titulo: n.into(), ..tarea(ahora_ms()) };
+            atender_con(&ventana, &|| {}, &linea(&p), QuienPide::Terminal(panel), Duration::from_secs(20)).unwrap_err()
+        };
+        std::thread::scope(|s| {
+            let primera = s.spawn(|| pide("A", 5));
+            while abierta.lock().unwrap().is_none() {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(pide("B", 6), "no lo has dejado".into());
+            assert_eq!(primera.join().unwrap(), "no lo has dejado".into());
+        });
+        assert!(para_el_movil().is_empty());
     }
 
     /// Una conversación con un nombre raro no escribe fuera de su carpeta.

@@ -79,6 +79,19 @@ export default function Campana({
   useEffect(() => conectarSaludAgentes(), []);
   // Y lo que el escudo tiene esperando a tu PIN (`escudoVivo.ts`).
   useEffect(() => conectarEscudo(), []);
+  // Y lo tuyo de hoy, al móvil, de una en una. Se pide aparte: no mira nada hasta los
+  // cinco minutos, y el arranque va justo (`arranque-check`).
+  useEffect(() => {
+    let soltar: (() => void) | null = null;
+    let montada = true;
+    void import("../lib/tareaMovil").then((m) => {
+      if (montada) soltar = m.conectarTareas();
+    });
+    return () => {
+      montada = false;
+      soltar?.();
+    };
+  }, []);
   const esperanPin = useEscudo((s) => s.pendientes);
   const nombres = useEscudo((s) => s.nombres);
   // Solo al CAMBIAR de terminal, que es algo que haces tú: si un agente termina

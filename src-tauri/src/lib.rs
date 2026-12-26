@@ -57,6 +57,7 @@ mod notes;
 mod ollama;
 mod apikeys;
 mod chat;
+mod gratis;
 mod openrouter;
 mod voz;
 mod portapapeles;
@@ -85,6 +86,7 @@ mod rastros;
 mod secrets;
 mod sessions;
 mod suelta;
+mod tareas;
 mod temporales;
 mod tocados;
 mod skills;
@@ -690,6 +692,8 @@ pub fn run() {
             movil::movil_emparejar,
             movil::movil_olvidar,
             movil::movil_avisar,
+            tareas::tareas_de_hoy,
+            tareas::buenos_dias,
             bots::bots_estado,
             bots_conexion::bots_conexiones,
             bots_conexion::bots_conectar_vista,
@@ -847,6 +851,8 @@ pub fn run() {
             chat::chat_leer,
             chat::chat_guardar,
             chat::chat_olvidar,
+            gratis::gratis_copia,
+            gratis::opencode_con_cuenta,
             openrouter::openrouter_connect,
             openrouter::openrouter_info,
             openrouter::openrouter_forget,

@@ -184,6 +184,8 @@ ok(
   limpio.includes("read_pane_screen(4)"),
   "una terminal parada en un dialogo parece una terminal pensando",
 );
+const conGratis = parteDeApertura({ paneId: 6, cli: "opencode", donde: "cabina", conEncargo: true, gratis: true });
+ok("a la de un modelo gratis no se aconseja escribirle, que está cerrado", !conGratis.includes("send_command"), conGratis);
 ok(
   "y se dice como desbloquearla, no solo que mire",
   limpio.includes("send_command(4"),

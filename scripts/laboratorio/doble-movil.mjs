@@ -65,7 +65,7 @@ let yaFallo = false;
 // sin foto y con el azul de fábrica, para no cambiarles la cara a los demás
 // bancos ni a las fotos de la web; `/api/sembrar-aspecto` le pone una foto y
 // otro acento. Con `FONDO=<ruta de una foto>` la foto es esa.
-let avisosPrefs = { preguntas: true, terminadas: true, programados: true, silencio: false };
+let avisosPrefs = { preguntas: true, terminadas: true, programados: true, tareas: true, silencio: false };
 let olvidado = false;
 // El código que saca un aparato ya emparejado para emparejar otro
 // (`/api/emparejar/codigo`), como en movil.rs: seis cifras, una sola vez,
@@ -339,6 +339,7 @@ const pedidasImagen = [];
 // Lo que el escudo tiene esperando el PIN, y a lo que se ha dicho que no desde aquí.
 const esperanPin = [];
 const noesEscudo = [];
+const tareas = { de: [], falla: "", contestadas: [] };
 let tardaImagenes = 0;
 
 // Las decisiones que pide un agente con `ask_decision` (decisiones.rs): una
@@ -669,7 +670,7 @@ http
           vidaOtro = Number(v.segundos) || 600;
           return json(res, 200, { ok: true });
         case "/api/avisos": {
-          const claves = ["preguntas", "terminadas", "programados", "silencio"];
+          const claves = ["preguntas", "terminadas", "programados", "tareas", "silencio"];
           if (claves.some((k) => k in v && typeof v[k] !== "boolean")) return json(res, 400, { error: "Eso no son avisos." });
           avisosPrefs = { ...avisosPrefs, ...Object.fromEntries(claves.filter((k) => k in v).map((k) => [k, v[k]])) };
           console.log(`avisos: ${JSON.stringify(avisosPrefs)}`);
@@ -1029,6 +1030,20 @@ http
           noesEscudo.push(v.id);
           return json(res, 200, { ok: true });
         }
+        // Lo tuyo de hoy (`tareas.rs`), lo que se contesta y lo que falla: del banco (`movil-tarea.js`).
+        case "/api/sembrar-tareas":
+          Object.assign(tareas, { de: v.tareas, falla: v.falla ?? "", contestadas: [] });
+          return json(res, 200, { ok: true });
+        case "/api/tareas-contestadas":
+          return json(res, 200, tareas.contestadas);
+        case "/api/tarea": {
+          const t = tareas.de.find((x) => x.clave === url.searchParams.get("clave"));
+          return t ? json(res, 200, t) : json(res, 404, { error: "Eso ya no está en tu lista." });
+        }
+        case "/api/tarea/contestar":
+          if (tareas.falla) return json(res, 502, { error: tareas.falla });
+          tareas.contestadas.push(v);
+          return json(res, 200, { ok: true });
         // Solo del banco (`movil-escudo.js`).
         case "/api/sembrar-escudo":
           esperanPin.splice(0, esperanPin.length, ...v.escudo);

@@ -35,6 +35,7 @@ const FUENTES = [
   "src-tauri/src/movil.rs",
   // El modo dormir: por qué no se pudo poner o quitar.
   "src-tauri/src/dormir.rs",
+  "src-tauri/src/tareas.rs",
   "src-tauri/src/decisiones.rs",
   // Lo que se le enseña en «Para ver» (`compartir_en_el_movil`).
   "src-tauri/src/compartidos.rs",

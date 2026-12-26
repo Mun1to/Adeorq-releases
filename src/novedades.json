@@ -1,4 +1,32 @@
 {
+  "0.9.286": [
+    {
+      "vista": "ajustes",
+      "ajustes": "terminales",
+      "donde": [".setting-compactar ~ .setting-compactar ~ .setting-compactar"],
+      "es": {
+        "titulo": "Modo ahorro para Claude Pro",
+        "texto": "Lo que abre un agente va solo al modelo barato que sabe hacerlo: buscar o traducir, a Haiku; lo demás, a Sonnet. Se enciende solo si tus cuentas son Pro. Aquí eliges siempre o nunca."
+      },
+      "en": {
+        "titulo": "Saving mode for Claude Pro",
+        "texto": "What an agent opens goes by itself to the cheaper model that can do it: searching or translating, to Haiku; the rest, to Sonnet. It turns on only if your accounts are Pro. Here you pick always or never."
+      }
+    },
+    {
+      "vista": "ajustes",
+      "ajustes": "movil",
+      "donde": [".movil-cab"],
+      "es": {
+        "titulo": "El móvil te avisa si te has ido",
+        "texto": "Si llevas dos minutos sin tocar el PC, te llega lo que te espera: un agente que pregunta, un PIN o una clave. Antes, con Adeorq en pantalla, no llegaba nada."
+      },
+      "en": {
+        "titulo": "Your phone tells you when you are away",
+        "texto": "After two minutes without touching the PC, you get what is waiting for you: an agent asking, a PIN or a key. Before, with Adeorq on screen, nothing arrived."
+      }
+    }
+  ],
   "0.9.285": [
     {
       "vista": "ajustes",

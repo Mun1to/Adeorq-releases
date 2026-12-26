@@ -41,6 +41,7 @@ ok(
   "una terminal del lienzo sabe que lo es",
   todas.some((e) => e.accion.tipo === "terminal" && e.accion.id === 7 && e.accion.enLienzo),
 );
+ok("la salida a mano para unas terminales sin letras", textos("pintar").join() === "Volver a pintar las terminales", textos("pintar").join(" | "));
 ok("sin escribir nada, salen todas", filtrarPaleta(todas, "").length === todas.length && filtrarPaleta(todas, "   ").length === todas.length);
 
 // Cada atajo de la paleta tiene que existir en el manejador de los atajos de

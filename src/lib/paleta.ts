@@ -29,6 +29,9 @@ export type Accion =
   /** Pasa la paleta a buscar DENTRO de los archivos. Sin atajo propio: el de VS
       Code (Ctrl+Mayús+F) aquí ya es maximizar el panel. */
   | { tipo: "contenido" }
+  /** Pintores nuevos para todas las terminales (`lib/pintorWebgl.ts`): la salida a mano si
+      alguna vez se ven sin letras o estropeadas y no han vuelto solas. */
+  | { tipo: "repintar" }
   /** Un sitio de un archivo, por su ruta relativa y su línea: lo que se elige ahí. */
   | { tipo: "sitio"; ruta: string; linea: number };
 
@@ -106,6 +109,12 @@ export function entradasDeLaPaleta(hay: LoQueHay, t: Translate): Entrada[] {
       atajo: a.atajo.replace("Mayús", t("Mayús")),
       accion: { tipo: "atajo", key: a.key },
     })),
+    {
+      id: "repintar",
+      grupo: t("Acción"),
+      texto: t("Volver a pintar las terminales"),
+      accion: { tipo: "repintar" },
+    },
     ...hay.proyectos.map((p): Entrada => ({
       id: `proyecto:${p.path}`,
       grupo: t("Nueva sesión de Claude"),

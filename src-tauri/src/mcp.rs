@@ -424,6 +424,15 @@ fn visto(app: &tauri::AppHandle, clave: &str) -> delegadas::Visto {
 /// (`mcp/tecleado.rs`). Todo lo de aquí que mira si un panel es Claude y cuál es
 /// su conversación la lee por estas dos y no por las de `pty`: con las de `pty`,
 /// una consola con Claude dentro ni se compactaba ni se dejaba compactar.
+/// En la terminal de un modelo gratis no escribe otro agente: su encargo se miró antes de
+/// abrirla (`lib/ahorro.ts`), y lo que llegara después no lo mira nadie.
+fn no_es_del_gratis(cwd: &str, id: u32) -> Result<(), String> {
+    if !crate::gratis::es_copia(cwd) {
+        return Ok(());
+    }
+    Err(format!("En la terminal {id} trabaja un modelo gratis, y por él no puede pasar nada privado: no se le escribe desde aquí. Si le falta algo, ciérrala (close_pane) y ábrela otra vez con el encargo entero."))
+}
+
 pub(crate) fn la_ficha(app: &tauri::AppHandle, id: u32) -> Option<crate::pty::Ficha> {
     crate::pty::ficha(app, id).map(|f| con_lo_tecleado(app, f))
 }
@@ -2419,7 +2428,7 @@ pub fn lista_de_herramientas() -> Vec<Value> {
                                         },
                                         "model": {
                                             "type": "string",
-                                            "description": "Leave it out: Adeorq reads the brief (and the .md file it points to) and opens a Claude pane on sonnet when the job is carrying out something already decided, or on opus when it has to think, design or review, and the reply says which and why. Pass haiku, sonnet or opus only when you know better, and it is respected: opus costs twice as much as sonnet for the same tokens. Fable is refused here: only a person opens it."
+                                            "description": "Leave it out: Adeorq reads the brief (and the .md file it points to) and opens a Claude pane on sonnet when the job is carrying out something already decided, or on opus when it has to think, design or review, and the reply says which and why. On a Pro plan it saves quota: errands (search, translate, tidy up, write tests) go to haiku, or to a free model in OpenCode on a fresh public copy when the project is public, and the rest to sonnet. Pass haiku, sonnet or opus only when you know better, and it is respected: opus costs twice as much as sonnet for the same tokens. Fable is refused here: only a person opens it."
                                         },
                                         "effort": {
                                             "type": "string",
@@ -3144,6 +3153,7 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
 
             let ficha = la_ficha(app, pane_id)
                 .ok_or_else(|| format!("Pane {} not found.{}", pane_id, por_que_no_esta(app, pane_id)))?;
+            no_es_del_gratis(&ficha.cwd, pane_id)?;
             let es_claude = ficha.command.as_deref().is_some_and(crate::rastros::es_claude);
             // Un `claude` tecleado en una consola: se apunta como su comando, con
             // su `--session-id`, para que se compacte sola como las demás
@@ -3151,6 +3161,9 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
             // pantalla esperando una orden: a un Codex, o a un Claude que ya corre
             // (recién arrancado incluido), «claude …» es un mensaje.
             let consola = enviar && nacio_consola(crate::pty::ficha(app, pane_id).and_then(|f| f.command).as_deref());
+            if consola && crate::gratis::lanza_opencode(&texto) {
+                return Err("OpenCode se abre con open_pane (`cli: opencode`), que mira antes si lo que va a leer es público: sin cuenta trabaja con un modelo gratis que guarda lo que se le manda.".into());
+            }
             let candidata = consola.then(|| tecleado::linea_de_claude(&texto, tecleado::id_nuevo)).flatten();
             let parecia = candidata.is_some();
             let lanza = candidata.filter(|_| {
@@ -3337,6 +3350,10 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                 .collect();
             if nombres.is_empty() {
                 return Err("`keys` está vacío.".into());
+            }
+            // Con ctrl+v también se pega.
+            if let Some(f) = la_ficha(app, pane_id) {
+                no_es_del_gratis(&f.cwd, pane_id)?;
             }
             let mut bytes = Vec::new();
             for n in &nombres {
@@ -3602,6 +3619,8 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                     "elegir": account.is_empty(),
                     "model": modelo,
                     "decidir": decidir,
+                    // Si escribió él `cli`: el modo ahorro no le cambia de CLI (`lib/ahorro.ts`).
+                    "cliDicho": args["cli"].as_str().is_some_and(|c| !c.trim().is_empty()),
                     "encargoLeido": encargo_leido,
                     "effort": esfuerzo,
                     "name": args["name"].as_str().unwrap_or_default(),
@@ -3648,8 +3667,10 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
             while !crate::pty::existe(app, pane_id) && Instant::now() < hasta {
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
-            // Solo un Claude con encargo: es al contestarlo cuando sale el aviso.
-            if cli == "claude" && !brief.is_empty() && intentos <= 3 {
+            // Solo un Claude con encargo: es al contestarlo cuando sale el aviso. El CLI
+            // con el que nació lo dice la ventana: el modo ahorro puede haberlo cambiado.
+            let nacio = r.datos.as_ref().and_then(|d| d["cli"].as_str()).unwrap_or(&cli);
+            if nacio == "claude" && !brief.is_empty() && intentos <= 3 {
                 if let Some((cuenta, porque)) = cuenta_que_no_vale(app, pane_id, r.datos.as_ref(), &brief) {
                     // Con `quien`: a quien la abrió se le cuenta aquí, no con un «se cerró» aparte
                     // (15-dic-2026).
@@ -3720,6 +3741,10 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
             let to = args["to"].as_u64().ok_or("Falta `to` (el panel de destino)")?;
             if from == to {
                 return Err("Una flecha de un panel a sí mismo se relevaría en bucle.".into());
+            }
+            // Una flecha escribe en su destino lo que contestó el otro.
+            if let Some(f) = u32::try_from(to).ok().and_then(|n| la_ficha(app, n)) {
+                no_es_del_gratis(&f.cwd, f.id)?;
             }
             let pedida = args["auto"].as_bool().unwrap_or(false);
             // Una automática teclea la respuesta en el destino sin que nadie lo

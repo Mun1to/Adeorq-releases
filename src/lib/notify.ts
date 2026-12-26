@@ -5,6 +5,7 @@ import {
 } from "@tauri-apps/plugin-notification";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
+import { alMovil, olvidarDelMovil } from "./avisoMovil";
 import { estadoDeAviso } from "./bots";
 import { detectLang } from "./i18n";
 import { sonar, sonarSiSeCayo } from "./sonidos";
@@ -43,6 +44,8 @@ export interface NotifyOpts {
   tag: string;
   title: string;
   body: string;
+  /** Lo que se lee en el móvil, si no es lo mismo: allí no se ve la terminal. */
+  enElMovil?: string;
   /** True when the user is already looking at this very pane. */
   looking?: boolean;
   /** Dónde abre la página del móvil al tocar el aviso (`/#terminal=<panel>`
@@ -51,37 +54,48 @@ export interface NotifyOpts {
   /** Quién avisa, para un bot (`bots.rs`): solo el nombre de la terminal y su
       proyecto, nunca lo que hay en pantalla. Sin esto no se avisa a ningún bot. */
   bot?: { terminal: string; proyecto: string };
+  /** Pasó en el panel que tenías abierto y con la ventana delante: el PC se
+      calla. El móvil no, que puede que la dejaras así al levantarte. */
+  aLaVista?: boolean;
+  /** Si sigue haciendo falta, para lo que espera a que te vayas del PC. */
+  sigueIgual?: () => boolean;
+}
+
+/** Al móvil y a tu bot, cuando no estés delante del PC (`avisoMovil.ts`). */
+function fueraDelPc(o: NotifyOpts): void {
+  // La clase sale del motivo del tag («12:ask», «12:done»): cada móvil
+  // elige en sus Ajustes cuáles quiere. Los relojes del lienzo no llevan.
+  const tipo = o.tag.endsWith(":ask") ? "pregunta" : o.tag.endsWith(":done") ? "termino" : null;
+  alMovil({
+    tag: o.tag,
+    espera: tipo === "pregunta",
+    sigueIgual: o.sigueIgual ?? (() => true),
+    mandar: () => {
+      void invoke("movil_avisar", { titulo: o.title, cuerpo: o.enElMovil ?? o.body, url: o.url ?? "/", tipo }).catch(() => {});
+      const estado = estadoDeAviso(o.tag);
+      if (o.bot && estado) {
+        void invoke("bot_avisar", { terminal: o.bot.terminal, proyecto: o.bot.proyecto, estado, ingles: detectLang() === "en" }).catch(() => {});
+      }
+    },
+  });
 }
 
 /**
  * Sends the notification when it is worth sending: never in "nunca", never
  * when the user is watching that exact pane, and in "fondo" only while the
- * window is in the background, which is the whole point of a push.
+ * window is in the background, which is the whole point of a push. The phone
+ * has its own rule: whenever you are not at the computer.
  */
 export async function notify(o: NotifyOpts): Promise<void> {
   if (o.mode === "nunca") return;
+  fueraDelPc(o);
   const focused = document.hasFocus();
-  if (o.mode === "fondo" && focused) return;
-  if (focused && o.looking) return;
+  if (o.aLaVista || (focused && (o.mode === "fondo" || o.looking))) return;
 
   const now = Date.now();
   const before = last.get(o.tag) ?? 0;
   if (now - before < COOLDOWN_MS) return;
   last.set(o.tag, now);
-
-  // Y al móvil, si hay alguno con avisos y no estás delante del PC: ahí el
-  // aviso del escritorio no lo ve nadie (`movil_avisar`, ver `push.rs`).
-  if (!focused) {
-    // La clase sale del motivo del tag («12:ask», «12:done»): cada móvil
-    // elige en sus Ajustes cuáles quiere. Los relojes del lienzo no llevan.
-    const tipo = o.tag.endsWith(":ask") ? "pregunta" : o.tag.endsWith(":done") ? "termino" : null;
-    void invoke("movil_avisar", { titulo: o.title, cuerpo: o.body, url: o.url ?? "/", tipo }).catch(() => {});
-    // Y a su bot, si tiene alguno encendido, por las mismas dos campanas.
-    const estado = estadoDeAviso(o.tag);
-    if (o.bot && estado) {
-      void invoke("bot_avisar", { terminal: o.bot.terminal, proyecto: o.bot.proyecto, estado, ingles: detectLang() === "en" }).catch(() => {});
-    }
-  }
 
   if (!(await allowed())) return;
   try {
@@ -175,7 +189,7 @@ export function avisar(o: AvisoOpts): void {
     setTimeout(() => {
       enVuelo.delete(o.tag);
       if (!o.sigueIgual()) return;
-      chime(o.sonido, o.mode, o.looking);
+      if (!o.aLaVista) chime(o.sonido, o.mode, o.looking);
       void notify(o);
     }, ESPERA_MS),
   );
@@ -186,6 +200,7 @@ export function forgetPane(id: number): void {
   for (const key of [...last.keys()]) {
     if (key.startsWith(`${id}:`)) last.delete(key);
   }
+  olvidarDelMovil(`${id}:`);
   // Y los avisos que estaban esperando su turno: un panel cerrado no tiene
   // nada que decirte, y el `sigueIgual` de un componente desmontado leería un
   // ref congelado en su último valor.

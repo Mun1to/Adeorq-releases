@@ -123,7 +123,9 @@ mal clasificado que se vea en uso se añade ahí. **Fable se rechaza** (`modelo_
 `mcp.rs`, con su prueba). Munir, 2026-10-18: las
 sesiones que le abría una suprema salían en Fable porque ese era su modelo de fábrica
 (un `/model` en otra sesión lo cambia para todas), y «no abras Fable, gasta mucho; como
-mucho Opus». Fable lo abre una persona, no un agente.
+mucho Opus». Fable lo abre una persona, no un agente. **Con un plan Pro el reparto es otro** (el
+modo ahorro, desde el 24-dic-2026): los recados, a Haiku o a un modelo gratis en una copia pública;
+lo demás, a Sonnet; y dos de Claude a la vez como mucho. Está en `docs/contexto/ahorro.md`.
 
 ## Las terminales delegadas las limpia quien las abrió (2026-10-15)
 

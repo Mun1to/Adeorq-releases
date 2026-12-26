@@ -25,9 +25,9 @@ import {
   textoDe,
   ultimaConNovedades,
   VER_NOVEDADES,
+  type Novedades,
   type Pendiente,
 } from "../lib/novedades";
-import { NOVEDADES } from "../lib/novedadesDatos";
 import { leerPerfil, tocarPerfil } from "../lib/perfil";
 import type { View } from "../lib/vistas";
 import Tour, { type Parada } from "./Tour";
@@ -35,6 +35,10 @@ import Tour, { type Parada } from "./Tour";
 /** Lo que espera a que la ventana esté pintada antes de ofrecer lo nuevo: al
     arrancar todo se mueve, y un bocadillo que nace entonces se coloca mal. */
 const TRAS_ARRANCAR_MS = 1800;
+
+/** Los textos de todas las versiones, que crecen con cada una: se piden cuando hacen
+    falta y no al arrancar (10 kB el 2026-12-26). */
+const lasNovedades = () => import("../lib/novedadesDatos").then((m) => m.NOVEDADES);
 
 const aParada = (p: Pendiente, lang: Lang): Parada => {
   const tx = textoDe(p.novedad, lang);
@@ -119,7 +123,7 @@ export default function Recorridos({
   useEffect(() => {
     let reloj = 0;
     getVersion()
-      .then((v) => {
+      .then(async (v) => {
         setVersion(v);
         // Quien estrena Adeorq tiene la bienvenida, y para él todo es nuevo: lo
         // de esta versión ya no se le ofrece.
@@ -127,7 +131,7 @@ export default function Recorridos({
           marcarVista(v);
           return;
         }
-        const toca = pendientes(NOVEDADES, v, leerVista() ?? ANTES_DEL_RECORRIDO);
+        const toca = pendientes(await lasNovedades(), v, leerVista() ?? ANTES_DEL_RECORRIDO);
         if (toca.length === 0) {
           marcarVista(v);
           return;
@@ -142,17 +146,19 @@ export default function Recorridos({
   // sin contestar, con lo de varias versiones); si no, lo de la última que trajo
   // algo. Enseñar solo la última y marcarlo todo visto perdía lo de las otras.
   useEffect(() => {
-    const ver = () => {
-      if (!version) return;
-      const toca = pendientes(NOVEDADES, version, leerVista() ?? ANTES_DEL_RECORRIDO);
-      const v = ultimaConNovedades(NOVEDADES, version);
-      const lista = toca.length > 0 ? toca : v ? pendientes(NOVEDADES, v, null) : [];
+    const ensenar = (todas: Novedades) => {
+      const toca = pendientes(todas, version, leerVista() ?? ANTES_DEL_RECORRIDO);
+      const v = ultimaConNovedades(todas, version);
+      const lista = toca.length > 0 ? toca : v ? pendientes(todas, v, null) : [];
       if (lista.length === 0) return;
       // Verlo desde aquí también es haberlo visto: el bocadillo no vuelve a ofrecerlo.
       marcarVista(version);
       setOfrecidas([]);
       setAbiertas(lista.map((p) => aParada(p, lang)));
       setVez((n) => n + 1);
+    };
+    const ver = () => {
+      if (version) void lasNovedades().then(ensenar).catch(() => {});
     };
     window.addEventListener(VER_NOVEDADES, ver);
     return () => window.removeEventListener(VER_NOVEDADES, ver);

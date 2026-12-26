@@ -72,7 +72,7 @@ for (const f of ficheros) {
 console.log(`claves sk-ant: ${claves}`);
 console.log(lista.length ? `frases privadas: ${privadas} (de ${lista.length} en la lista)` : `frases privadas: NO COMPROBADO, no encuentro ${rutaLista}`);
 
-const diff = execFileSync("git", ["-C", clon, "show", "--format=", "--unified=0", "HEAD", "--", "scripts", "escudo/pruebas"], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+const diff = execFileSync("git", ["-C", clon, "show", "--format=", "--unified=0", "HEAD", "--", "scripts", "escudo/pruebas", "src-tauri/src"], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 const nuevas = frasesNuevas(diff);
 console.log(`\nFrases nuevas en las pruebas: ${nuevas.length}. Léelas: ninguna puede venir de una conversación de verdad.`);
 for (const frase of nuevas) console.log(`  · ${frase.slice(0, 160)}`);

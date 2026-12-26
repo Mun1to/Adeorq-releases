@@ -2151,6 +2151,7 @@ const EN: Record<string, string> = {
   "Dividir el panel a la derecha": "Split the pane to the right",
   "Dividir el panel hacia abajo": "Split the pane downwards",
   "Maximizar o restaurar el panel": "Maximise or restore the pane",
+  "Volver a pintar las terminales": "Redraw the terminals",
   "Llamar a Adeo": "Call Adeo",
   "Dictarle a Adeo": "Dictate to Adeo",
   "Modo emisión: tapar rutas, claves y datos": "Streaming mode: hide paths, keys and personal data",
@@ -2394,6 +2395,9 @@ const EN: Record<string, string> = {
   "Una terminal parada casi una hora, desde los 100.000 tokens": "A terminal idle for almost an hour, from 100,000 tokens",
   "Avisar antes de que salga más cara": "Tell me before it gets more expensive",
   "Compactarla sola, sin /fin": "Compact it on its own, without /fin",
+  "Modo ahorro: los recados que abre un agente, a Haiku o a un modelo gratis; lo demás, a Sonnet":
+    "Saving mode: errands opened by an agent go to Haiku or a free model; everything else, to Sonnet",
+  "Solo con un plan Pro": "Only on a Pro plan",
   "Escríbele o compáctala antes de las {hora}: después, volver paga otra vez {k} tokens.":
     "Write to it or compact it before {hora}: after that, going back pays for its {k} tokens all over again.",
   "va a salir más cara": "about to cost more",

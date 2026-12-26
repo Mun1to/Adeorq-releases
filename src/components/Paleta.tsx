@@ -206,6 +206,10 @@ export default function Paleta({ panes, delLienzo, irA, abrirProyecto, irATermin
       abrirEnLinea(ruta, a.linea);
       return abrirArchivo(ruta);
     }
+    if (a.tipo === "repintar") {
+      void import("../lib/pintorWebgl").then((m) => m.volverAPintar());
+      return cerrar();
+    }
     if (a.tipo === "atajo") {
       // El atajo actúa sobre el panel que tenía el teclado: se le devuelve
       // antes de pulsarlo por él.

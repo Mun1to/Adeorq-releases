@@ -33,6 +33,8 @@ export interface PedidoMcp {
   /** Sin `model`, que lo decida el router leyendo el encargo (`lib/encargo.ts`).
    *  Lo pone Rust en el `open_pane` de un agente que abre un Claude. */
   decidir?: boolean;
+  /** Si el agente escribió `cli`: entonces no se le cambia por otro (`lib/ahorro.ts`). */
+  cliDicho?: boolean;
   /** El archivo al que manda el encargo, leído por Rust solo para eso (`mcp/encargo_leido.rs`). */
   encargoLeido?: string;
   /** Cuánto piensa: una de las cinco palabras de la casa (`ESFUERZOS`). La
@@ -240,6 +242,8 @@ export function parteDeApertura(a: {
   flecha?: "hecha" | "sin-lienzo";
   /** `false`: quien la abre no puede usar `send_command` (su escalón, `mcp_clientes.rs`). */
   escribe?: boolean;
+  /** Trabaja con un modelo gratis: no se le escribe, y eso ya lo cuenta `parteDelGratis`. */
+  gratis?: boolean;
 }): string {
   const escribe = a.escribe !== false;
   const lineas = [
@@ -266,7 +270,7 @@ export function parteDeApertura(a: {
   // trabajo que no ha empezado. Adeorq le quita de en medio el diálogo de la
   // carpeta antes de abrir, pero no todos, y quien abrió tiene que saber que
   // mirar la pantalla es parte de abrir.
-  lineas.push(
+  if (!a.gratis) lineas.push(
     escribe
       ? `Míralo con read_pane_screen(${a.paneId}) antes de darla por trabajando: si se ha parado a preguntarte algo, está esperando, no pensando, y se le contesta con send_command(${a.paneId}, "1").`
       : `Míralo con read_pane_screen(${a.paneId}) antes de darla por trabajando: si se ha parado a preguntar algo, está esperando, no pensando, y tiene que contestarle quien usa Adeorq.`,

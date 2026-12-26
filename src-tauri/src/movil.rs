@@ -125,12 +125,17 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { cuerpo: e.data ? e.data.text() : "" }; }
+  // Cada cosa, su aviso: con el mismo `tag` el segundo tapa al primero. Una terminal
+  // se queda con lo último suyo, y lo tuyo de hoy con una sola cosa; lo demás se
+  // distingue por lo que dice.
+  const url = d.url || "/";
   e.waitUntil(self.registration.showNotification(d.titulo || "Adeo", {
     body: d.cuerpo || "",
     icon: "/icono.svg",
     badge: "/icono.svg",
     silent: !!d.silencio,
-    tag: d.titulo || "conserje",
+    tag: url.startsWith("/#tarea=") ? "tarea" : url.startsWith("/#terminal=") ? url : `${d.titulo || "Adeo"}\n${d.cuerpo || ""}`,
+    renotify: true,
     data: { url: d.url || "/" },
   }));
 });
@@ -193,6 +198,9 @@ pub struct PrefsAvisos {
     /// Un encargo programado se paró.
     #[serde(default = "si")]
     pub programados: bool,
+    /// Lo tuyo de hoy, de una en una (`tareas.rs`).
+    #[serde(default = "si")]
+    pub tareas: bool,
     /// Que lleguen sin sonido ni vibración.
     #[serde(default)]
     pub silencio: bool,
@@ -204,7 +212,7 @@ fn si() -> bool {
 
 impl Default for PrefsAvisos {
     fn default() -> Self {
-        PrefsAvisos { preguntas: true, terminadas: true, programados: true, silencio: false }
+        PrefsAvisos { preguntas: true, terminadas: true, programados: true, tareas: true, silencio: false }
     }
 }
 
@@ -216,6 +224,7 @@ impl PrefsAvisos {
             Some("pregunta") => self.preguntas,
             Some("termino") => self.terminadas,
             Some("programado") => self.programados,
+            Some("tarea") => self.tareas,
             _ => true,
         }
     }
@@ -991,6 +1000,13 @@ pub trait Casa {
     }
     fn escudo_no(&self, _id: u64) -> Result<(), String> {
         Err("Eso ya no está esperando.".into())
+    }
+    /// Una cosa de tu lista (`tareas.rs`), y contestarla o darla por hecha.
+    fn tarea(&self, _clave: &str) -> Result<Option<Value>, String> {
+        Ok(None)
+    }
+    fn tarea_contestar(&self, _clave: &str, _sel: &[u64], _texto: &str) -> Result<(), String> {
+        Err("Aquí no hay ninguna lista apuntada.".into())
     }
     /// Un aparato emparejado sacó un código para emparejar otro: queda en el
     /// rastro QUIÉN lo pidió (nunca el código) y Ajustes > Móvil lo enseña.
@@ -1786,6 +1802,19 @@ pub fn atender(
             Ok(()) => Respuesta::json(200, json!({ "ok": true })),
             Err(e) => Respuesta::error(409, &e),
         },
+        ("GET", "/api/tarea") => match casa.tarea(p.consulta.get("clave").map(String::as_str).unwrap_or("")) {
+            Ok(Some(t)) => Respuesta::json(200, t),
+            Ok(None) => Respuesta::error(404, "Eso ya no está en tu lista."),
+            Err(e) => Respuesta::error(502, &e),
+        },
+        ("POST", "/api/tarea/contestar") => {
+            let sel: Vec<u64> = cuerpo["sel"].as_array().map(|s| s.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+            let texto: String = cuerpo["texto"].as_str().unwrap_or("").chars().take(4000).collect();
+            match casa.tarea_contestar(cuerpo["clave"].as_str().unwrap_or(""), &sel, &texto) {
+                Ok(()) => Respuesta::json(200, json!({ "ok": true })),
+                Err(e) => Respuesta::error(502, &e),
+            }
+        }
         ("POST", "/api/decision/descartar") => {
             let id = cuerpo["id"].as_str().unwrap_or("");
             let dir = match casa.decisiones() {
@@ -1918,7 +1947,7 @@ pub fn atender(
                 Err(e) => Respuesta::error(409, &e),
             }
         }
-        (_, "/api/dormir" | "/api/escudo/no" | "/api/yo" | "/api/lista" | "/api/conversacion" | "/api/enviar" | "/api/mejorar" | "/api/router" | "/api/olvidar" | "/api/programados" | "/api/uso"
+        (_, "/api/dormir" | "/api/escudo/no" | "/api/tarea" | "/api/tarea/contestar" |"/api/yo" | "/api/lista" | "/api/conversacion" | "/api/enviar" | "/api/mejorar" | "/api/router" | "/api/olvidar" | "/api/programados" | "/api/uso"
             | "/api/compartidos" | "/api/compartido" | "/api/compartido/visto" | "/api/compartidos/quitar" | "/api/compartidos/vaciar" | "/api/vivo/pase"
             | "/api/compartido/video" | "/api/cerebro" | "/api/fijo" | "/api/programas" | "/api/pensador" | "/api/programa"
             | "/api/parar" | "/api/sesion" | "/api/push/clave" | "/api/push/suscribir"
@@ -2070,10 +2099,16 @@ impl Casa for CasaDeVerdad {
         crate::decisiones::avisar_cambio(&self.app);
     }
     fn escudo_pendientes(&self) -> Value {
-        json!(crate::escudo::escudo_pendientes())
+        json!(crate::escudo::para_el_movil())
     }
     fn escudo_no(&self, id: u64) -> Result<(), String> {
         crate::escudo::escudo_descartar(self.app.clone(), id)
+    }
+    fn tarea(&self, clave: &str) -> Result<Option<Value>, String> {
+        crate::tareas::una(clave)
+    }
+    fn tarea_contestar(&self, clave: &str, sel: &[u64], texto: &str) -> Result<(), String> {
+        crate::tareas::contestar(clave, sel, texto)
     }
     fn codigo_pedido(&self, por: &str) {
         crate::anotar(&format!("Móvil: «{por}» pidió un código para emparejar otro aparato"));
@@ -2484,7 +2519,8 @@ pub fn movil_avisar(app: tauri::AppHandle, titulo: String, cuerpo: String, url: 
         let mut avisados = AVISADOS.lock().unwrap_or_else(|e| e.into_inner());
         let ahora = Instant::now();
         avisados.retain(|(_, cuando)| ahora.duration_since(*cuando) < Duration::from_secs(60));
-        let marca = format!("{titulo}\n{cuerpo}");
+        // Con su dirección: dos terminales pueden preguntar lo mismo a la vez.
+        let marca = format!("{titulo}\n{cuerpo}\n{}", url.as_deref().unwrap_or("/"));
         if avisados.iter().any(|(m, _)| *m == marca) {
             return 0;
         }
@@ -3100,6 +3136,23 @@ mod tests {
         let r = atender(&pedir("POST", "/api/dormir", c, si), &g, &falla, &nada, (Instant::now(), 10));
         assert_eq!(r.estado, 502, "si el PC no pudo, se dice");
         assert_eq!(cuerpo_de(&r)["error"], "No he podido poner las pantallas en negro.");
+    }
+
+    /// Tu lista (`tareas.rs`) solo la ve y la contesta un móvil emparejado.
+    #[test]
+    fn lo_tuyo_de_hoy_solo_lo_ve_un_movil_emparejado() {
+        let (g, clave) = emparejada();
+        let casa = CasaDeMentira::default();
+        let nada = |_: &Ajustes| {};
+        let ir = |metodo: &str, ruta: &str, c: Option<&str>| atender(&pedir(metodo, ruta, c, r#"{"clave":"c:uno"}"#), &g, &casa, &nada, (Instant::now(), 10)).estado;
+        let c = Some(clave.as_str());
+        for (metodo, ruta) in [("GET", "/api/tarea?clave=c:uno"), ("POST", "/api/tarea/contestar")] {
+            assert_eq!(ir(metodo, ruta, None), 401);
+            assert_eq!(ir(metodo, ruta, Some("inventada")), 401);
+        }
+        assert_eq!(ir("GET", "/api/tarea?clave=c:uno", c), 404, "la casa de mentira no tiene lista");
+        assert_eq!(ir("POST", "/api/tarea/contestar", c), 502);
+        assert_eq!(ir("DELETE", "/api/tarea", c), 405);
     }
 
     #[test]
@@ -4044,7 +4097,7 @@ mod tests {
         assert_eq!(a.dispositivos[0].avisos, PrefsAvisos::default());
         let a: Ajustes = serde_json::from_str(r#"{"dispositivos":[{"nombre":"P","huella":"ab","creado":1,"avisos":{"terminadas":false}}]}"#).unwrap();
         let p = &a.dispositivos[0].avisos;
-        assert!(p.preguntas && !p.terminadas && p.programados && !p.silencio, "lo que no dice, de fábrica: {p:?}");
+        assert!(p.preguntas && !p.terminadas && p.programados && p.tareas && !p.silencio, "lo que no dice, de fábrica: {p:?}");
     }
 
     /// Cada móvil recibe solo las clases que quiere, y en silencio si lo pidió.

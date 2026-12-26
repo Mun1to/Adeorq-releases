@@ -11,6 +11,7 @@
 // solas con un `/compact` y nada después, como desde el 2026-11-23, o nada.
 
 import { useState } from "react";
+import { guardarModoAhorro, leerModoAhorro, type ModoAhorro } from "../lib/ahorro";
 import { guardarModoSolo, guardarQuietas, guardarSugerir, leerModoSolo, leerQuietas, leerSugerir, type ModoQuietas, type ModoSolo } from "../lib/contexto";
 import { useT } from "../lib/i18n";
 import { guardarVueltaArriba, leerVueltaArriba } from "../lib/vueltaArribaVivo";
@@ -20,6 +21,7 @@ export default function AjusteCompactar() {
   const [modo, setModo] = useState<ModoSolo>(leerModoSolo);
   const [sugerir, setSugerir] = useState(leerSugerir);
   const [quietas, setQuietas] = useState(leerQuietas);
+  const [ahorro, setAhorro] = useState(leerModoAhorro);
   const [vuelta, setVuelta] = useState(leerVueltaArriba);
   return (
     <>
@@ -63,6 +65,22 @@ export default function AjusteCompactar() {
           <option value="avisar">{t("Avisar antes de que salga más cara")}</option>
           <option value="sola">{t("Compactarla sola, sin /fin")}</option>
           <option value="no">{t("Nada")}</option>
+        </select>
+      </label>
+      {/* Con qué nace lo que abre un agente sin decirlo (`lib/ahorro.ts`). */}
+      <label className="setting-row setting-compactar">
+        <span>{t("Modo ahorro: los recados que abre un agente, a Haiku o a un modelo gratis; lo demás, a Sonnet")}</span>
+        <select
+          value={ahorro}
+          onChange={(e) => {
+            const m = e.currentTarget.value as ModoAhorro;
+            setAhorro(m);
+            guardarModoAhorro(m);
+          }}
+        >
+          <option value="auto">{t("Solo con un plan Pro")}</option>
+          <option value="si">{t("Siempre")}</option>
+          <option value="no">{t("Nunca")}</option>
         </select>
       </label>
       {/* Lo otro que se teclea solo en una terminal: el aviso a la que abrió

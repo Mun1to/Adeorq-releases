@@ -1187,6 +1187,29 @@
   .paso-atras:disabled { opacity: 0.5; cursor: default; }
   .estado-envio { margin: 0 4px 8px; font-size: calc(15px * var(--z)); }
   .estado-envio:empty { display: none; }
+  /* Lo tuyo de hoy: una cosa, sus pasos y su botón (tareas.rs). */
+  .tarea-que { margin: 4px 0 10px; font-size: calc(23px * var(--z)); line-height: 1.25; text-wrap: balance; overflow-wrap: anywhere; }
+  .tarea-porque { margin: 0 0 18px; font-size: calc(16px * var(--z)); line-height: 1.5; overflow-wrap: anywhere; }
+  .tarea-pasos { margin: 0 0 22px; padding: 0; list-style: none; counter-reset: paso; display: grid; gap: 18px; }
+  .tarea-pasos li { counter-increment: paso; display: flex; align-items: baseline; gap: 14px; font-size: calc(18px * var(--z)); line-height: 1.4; overflow-wrap: anywhere; }
+  .tarea-pasos li::before { content: counter(paso); flex: none; min-width: 17px; font-size: calc(22px * var(--z)); font-weight: 800; line-height: 1.2; color: var(--acento-letra); font-variant-numeric: tabular-nums; }
+  .tarea-mas { display: grid; gap: 10px; margin: 0 0 18px; }
+  .tarea-dime { display: block; margin: 0 0 8px; font-size: calc(17px * var(--z)); font-weight: 700; line-height: 1.3; }
+  #tarea .libre { margin-top: 6px; }
+  :is(#pie-tarea, .tarea-mas) :is(a, button) {
+    display: flex; align-items: center; justify-content: center; flex: 1 1 auto; min-width: 0; min-height: 50px;
+    padding: 8px 14px; font-size: calc(16px * var(--z)); text-align: center; text-decoration: none; overflow-wrap: anywhere;
+  }
+  /* Sin elegir no está roto, está esperando: entero y sin color, no el azul lavado. */
+  #lista-tarea:disabled { opacity: 1; background: var(--capa); color: var(--tinta); box-shadow: inset 0 0 0 2px var(--borde-fuerte); }
+  #estado-tarea[data-falla] { color: var(--mal); font-size: calc(16px * var(--z)); font-weight: 650; line-height: 1.4; }
+  /* Entera, en dos renglones: cuál es la que no se guardó es lo que hay que leer. */
+  #fallos-tarea .aviso-dec span { white-space: normal; overflow-wrap: anywhere; font-size: calc(15px * var(--z)); line-height: 1.35; }
+  #fallos-tarea b { display: block; }
+  .tarea-hecha { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 58vh; text-align: center; }
+  .tarea-hecha h2 { margin: 6px 0 0; font-size: calc(30px * var(--z)); line-height: 1.15; }
+  .tarea-hecha p { max-width: 30ch; margin: 0; font-size: calc(18px * var(--z)); line-height: 1.4; text-wrap: balance; overflow-wrap: anywhere; }
+  .tarea-hecha small { font-size: calc(15px * var(--z)); }
   /* «Mandar ya», durante la cuenta: en su fila, encima, para que «Atrás» y
      «Deshacer» no se muevan ni se partan (a 360 px con la letra grande no caben
      tres en una). */
@@ -1644,6 +1667,22 @@ const EN = {
   "Cuando una sesión termina": "When a session finishes",
   "Encargos programados": "Scheduled jobs",
   "cuando uno se para": "when one stops",
+  "Lo tuyo de hoy": "Yours for today",
+  "una cosa, la más fácil, tres al día como mucho": "one thing, the easiest, three a day at most",
+  "Ya está hecha": "It's done",
+  "Contestar": "Answer",
+  "Elige una": "Pick one",
+  "Elige una o varias": "Pick one or more",
+  "No se ha guardado.": "Not saved.",
+  "Otra cosa, dicha a tu manera": "Something else, in your own words",
+  "Esta se hace en el PC.": "This one is done on the PC.",
+  "Hecha": "Done",
+  "Contestada": "Answered",
+  "Ya está apuntado. No tienes que hacer nada más.": "It's noted. There's nothing else for you to do.",
+  "Copiado": "Copied",
+  "No he podido copiarlo": "I couldn't copy it",
+  "Volver al inicio": "Back to the start",
+  "Apuntándolo…": "Saving it…",
   "Con sonido y vibración": "With sound and vibration",
   "si no, llegan en silencio": "otherwise they arrive silently",
   "Tus aparatos": "Your devices",
@@ -1956,6 +1995,13 @@ const DEL_PC = {
   "Falta si se pone o se quita.": "Say whether to turn it on or off.",
   "Eso no son avisos.": "Those are not notifications.",
   "Eso ya no está esperando.": "That is no longer waiting.",
+  // tareas.rs
+  "Eso ya no está en tu lista.": "That is no longer in your list.",
+  "Aquí no hay ninguna lista apuntada.": "There is no list set up here.",
+  "La lista de tu PC no responde. Prueba otra vez en un minuto.": "The list on your PC isn't responding. Try again in a minute.",
+  "Tu lista ha contestado algo que no entiendo.": "Your list answered something I don't understand.",
+  "Tu lista no ha querido.": "Your list said no.",
+  "No puedo leer la llave de tu lista.": "I can't read your list's key.",
   "Ese modelo no se pide desde el móvil.": "That model cannot be asked for from the phone.",
   "Ese esfuerzo no se pide desde el móvil.": "That effort cannot be asked for from the phone.",
   "Ese proyecto no tiene logo.": "That project has no logo.",
@@ -3171,6 +3217,9 @@ function terminalDelAviso(hash) {
   if (location.hash === "#para-ver" && clave) e = { vista: "compartidos" };
   // El del escudo, que espera tu PIN (`escudo.rs`): a Decisiones, donde está su tarjeta.
   if (location.hash === "#decisiones" && clave) e = { vista: "decisiones" };
+  // Lo tuyo de hoy (`tareas.rs`): esa cosa, con su botón.
+  const mh = /#tarea=([A-Za-z0-9_:.-]{1,120})/.exec(location.hash);
+  if (mh && clave) e = { vista: "tarea", id: mh[1] };
   // Recién cambiado el idioma en Ajustes, se vuelve a Ajustes.
   if (location.hash === "#ajustes" && clave) e = { vista: "ajustes" };
   if (location.hash) history.replaceState(null, "", location.pathname);
@@ -3185,11 +3234,13 @@ window.addEventListener("hashchange", () => {
   const mv = /#ver=([0-9a-f]{32})/.exec(location.hash);
   const paraVer = location.hash === "#para-ver";
   const aDecisiones = location.hash === "#decisiones";
+  const mh = /#tarea=([A-Za-z0-9_:.-]{1,120})/.exec(location.hash);
   if (location.hash) history.replaceState(null, "", location.pathname);
   if (!clave) return;
   if (mv) ir({ vista: "visto", id: mv[1] });
   else if (paraVer) ir({ vista: "compartidos" });
   else if (aDecisiones) ir({ vista: "decisiones" });
+  else if (mh) ir({ vista: "tarea", id: mh[1] });
   else if (md) ir({ vista: "decision", id: md[1] });
   else if (mt) ir(mt);
   else if (mc) ir({ vista: "hilo", id: mc[1] });
@@ -3760,6 +3811,7 @@ function ir(cambio, atras = cambio.vista === "lista") {
   app.dataset.sentido = atras ? "atras" : "adelante";
   pintar();
   pintarEnvios();
+  pintarFallosTarea();
 }
 
 /** Se va a pintar otra pantalla: el sondeo de la de antes ya no vale. */
@@ -3813,6 +3865,7 @@ function pintar() {
   if (e.vista === "decision") return pintarDecision();
   if (e.vista === "compartidos") return pintarCompartidos();
   if (e.vista === "visto") return pintarVisto();
+  if (e.vista === "tarea") return pintarTarea();
   if (e.vista === "nueva") return pintarNueva();
 }
 
@@ -5116,6 +5169,7 @@ function pintarAjustes() {
         ${aviso("preguntas", tr("Cuando te preguntan"), tr("una terminal espera tu OK o un agente te pide una decisión"), avisos ? avisos.preguntas : true)}
         ${aviso("terminadas", tr("Cuando una sesión termina"), "", avisos ? avisos.terminadas : true)}
         ${aviso("programados", tr("Encargos programados"), tr("cuando uno se para"), avisos ? avisos.programados : true)}
+        ${aviso("tareas", tr("Lo tuyo de hoy"), tr("una cosa, la más fácil, tres al día como mucho"), avisos ? avisos.tareas !== false : true)}
         ${aviso("sonido", tr("Con sonido y vibración"), tr("si no, llegan en silencio"), avisos ? !avisos.silencio : true)}
       </div>
 
@@ -6718,6 +6772,161 @@ function montarVivo(c, antes) {
   renovar();
 }
 
+/* Lo que has contestado de tu lista y aún va o ha fallado, por su clave. Va fuera de
+   su pantalla porque te puedes ir antes de que el PC responda: mientras va no se
+   puede mandar otra vez, y si falla se dice donde estés hasta que lo abras. */
+const TAREAS_SIN_GUARDAR = "adeorq-movil-tareas-sin-guardar";
+const enviosTarea = new Map(Object.entries(leerGuardado(TAREAS_SIN_GUARDAR)));
+/** Los fallos sobreviven a recargar la página; lo que va, no hace falta. */
+function guardarFallosTarea() {
+  const fallos = [...enviosTarea].filter(([, x]) => x.fallo).slice(-10).map(([id, x]) => [id, { ...x, va: null }]);
+  try { localStorage.setItem(TAREAS_SIN_GUARDAR, JSON.stringify(Object.fromEntries(fallos))); } catch (_) {}
+}
+function contestarTarea(t, sel, texto) {
+  const x = { titulo: t.titulo, sel, texto, fallo: "", visto: false, va: null };
+  enviosTarea.set(t.clave, x);
+  x.va = api("POST", "/api/tarea/contestar", { clave: t.clave, sel, texto }, LIMITE_MANDAR).then(() => {
+    enviosTarea.delete(t.clave);
+    const todos = leerGuardado(BORRADORES);
+    delete todos[`a:${t.clave}`];
+    try { localStorage.setItem(BORRADORES, JSON.stringify(todos)); } catch (_) {}
+  }, (err) => { x.fallo = delPc(err.message); }).then(() => { x.va = null; guardarFallosTarea(); pintarFallosTarea(); });
+  return x;
+}
+function pintarFallosTarea() {
+  document.getElementById("fallos-tarea")?.remove();
+  const filas = [...enviosTarea].filter(([id, x]) => x.fallo && !x.visto && !(e.vista === "tarea" && e.id === id));
+  if (!filas.length) return;
+  const caja = document.createElement("div");
+  caja.id = "fallos-tarea";
+  caja.setAttribute("role", "status");
+  caja.innerHTML = filas.map(([id, x]) => `<button class="aviso-dec" type="button" data-id="${esc(id)}"><span><b>${tr("No se ha guardado.")}</b>${esc(x.titulo)}</span><em>${tr("Abrir")}</em></button>`).join("");
+  caja.addEventListener("click", (ev) => { const b = ev.target.closest("[data-id]"); if (b) ir({ vista: "tarea", id: b.dataset.id }); });
+  document.querySelector(".vista > .barra")?.after(caja);
+}
+
+/* Una cosa de tu lista, como llega al tocar su aviso (`tareas.rs`). Se hace con su
+   botón y se marca aquí; la lista sigue siendo la tuya, no hay otra. */
+async function pintarTarea() {
+  app.innerHTML = `
+    <div class="vista">
+      <header class="barra">
+        <button class="atras" id="atras" aria-label="${tr("Volver al inicio")}">${ICONO.atras}</button>
+        <h1 id="titulo">${tr("Lo tuyo de hoy")}<small>${tr("cargando…")}</small></h1>
+      </header>
+      <main class="cuerpo" id="tarea"></main>
+      <footer class="caja" id="pie-tarea" hidden>
+        <p class="estado-envio" id="estado-tarea" role="status" aria-live="polite"></p>
+        <div class="pie-paso" id="botones-tarea"></div>
+      </footer>
+    </div>`;
+  const alInicio = () => ir({ vista: "lista" }, true);
+  document.getElementById("atras").addEventListener("click", alInicio);
+  const aqui = document.getElementById("tarea");
+  const pie = document.getElementById("pie-tarea");
+  const estado = document.getElementById("estado-tarea");
+  const botones = document.getElementById("botones-tarea");
+  const cual = e.id;
+  let t;
+  try {
+    t = await api("GET", `/api/tarea?clave=${encodeURIComponent(cual)}`, undefined, LIMITE_MANDAR);
+  } catch (err) {
+    // Ya no está (la hiciste en el PC): su fallo tampoco importa.
+    if (err.estado === 404 && enviosTarea.delete(cual)) guardarFallosTarea();
+    if (aqui.isConnected) aqui.innerHTML = `<p class="nota">${esc(delPc(err.message))}</p>`;
+    return;
+  }
+  if (!aqui.isConnected) return;
+  document.getElementById("titulo").innerHTML = `${tr("Lo tuyo de hoy")}<small>${esc(t.proyecto)}</small>`;
+  const decide = t.tipo === "decision";
+  const [primero, ...otros] = decide ? [null, ...t.botones] : t.botones;
+  const boton = (b, clase) => b.url
+    ? `<a class="${clase}" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">${esc(b.texto)}</a>`
+    : `<button class="${clase}" type="button" data-copia="${esc(b.copiar)}">${esc(b.texto)}</button>`;
+  aqui.innerHTML = `
+    <h2 class="tarea-que">${esc(t.titulo)}</h2>
+    ${t.porque ? `<p class="tarea-porque">${esc(t.porque)}</p>` : ""}
+    ${t.enElPc && !decide ? `<p class="tarea-porque"><b>${tr("Esta se hace en el PC.")}</b></p>` : ""}
+    ${t.pasos.length ? `<ol class="tarea-pasos">${t.pasos.map((p) => `<li><span>${conEnlaces(p)}</span></li>`).join("")}</ol>` : ""}
+    ${otros.length ? `<div class="tarea-mas">${otros.map((b) => boton(b, "paso-atras")).join("")}</div>` : ""}
+    ${t.opciones.map((o, i) => `
+      <label class="opcion">
+        <input type="${t.varias ? "checkbox" : "radio"}" name="tarea" value="${i}">
+        <span class="num">${i + 1}</span>
+        <span class="txt"><b>${esc(o.texto)}</b>${o.recomendada ? `<em class="rec">${tr("Recomendada")}</em>` : ""}${o.detalle ? `<small>${esc(o.detalle)}</small>` : ""}</span>
+      </label>`).join("")}
+    ${t.dime && !decide ? `<label class="tarea-dime" for="tarea-libre">${esc(t.dime)}</label>` : ""}
+    ${decide || t.dime ? `<textarea class="libre" id="tarea-libre" rows="2" maxlength="4000"${decide ? ` placeholder="${tr("Otra cosa, dicha a tu manera")}" aria-label="${tr("Otra cosa, dicha a tu manera")}"` : ""}></textarea>` : ""}`;
+  botones.innerHTML = `<button id="lista-tarea" type="button"></button>${primero ? boton(primero, "boton") : ""}`;
+  pie.hidden = false;
+  const lista = document.getElementById("lista-tarea");
+  const suyo = lista.nextElementSibling;
+  const libre = aqui.querySelector(".libre");
+  if (libre) borrador(`a:${t.clave}`, libre);
+  const elegidas = () => [...aqui.querySelectorAll(".opcion input:checked")].map((x) => Number(x.value));
+  const dicho = () => libre?.value.trim() ?? "";
+  let abierto = false;
+  let fallo = false;
+  // El azul es lo que toca ahora: abrir su página y, a la vuelta o con algo escrito, darla por hecha.
+  const alDia = () => {
+    if (enviosTarea.get(t.clave)?.va) return;
+    const contesta = elegidas().length || dicho();
+    const toca = decide || contesta || abierto || !suyo;
+    lista.disabled = decide && !contesta;
+    lista.className = toca ? "boton" : "paso-atras";
+    if (suyo) suyo.className = toca ? "paso-atras" : "boton";
+    lista.textContent = lista.disabled ? (t.varias ? tr("Elige una o varias") : tr("Elige una"))
+      : fallo ? tr("Reintentar") : decide ? tr("Contestar") : dicho() ? tr("Enviar") : tr("Ya está hecha");
+  };
+  const cerrar = (si) => { for (const x of aqui.querySelectorAll("input, textarea")) x.disabled = si; };
+  const salioMal = (x) => {
+    x.visto = true;
+    guardarFallosTarea();
+    fallo = true;
+    alDia();
+    estado.dataset.falla = "";
+    estado.textContent = `${tr("No se ha guardado.")} ${x.fallo}`;
+  };
+  const esperar = async (x) => {
+    cerrar(true);
+    lista.disabled = true;
+    delete estado.dataset.falla;
+    estado.textContent = tr("Apuntándolo…");
+    await x.va;
+    if (!aqui.isConnected) return;
+    if (x.fallo) { cerrar(false); salioMal(x); return; }
+    const dije = [...x.sel.map((i) => t.opciones[i].texto), x.texto].filter(Boolean).join(" · ");
+    aqui.innerHTML = `<div class="tarea-hecha">${mascota("lista", 88, "tarea-fin")}<h2>${decide ? tr("Contestada") : tr("Hecha")}</h2>
+      <p>${esc(t.titulo)}</p>${dije ? `<p><b>${esc(dije)}</b></p>` : ""}<small>${tr("Ya está apuntado. No tienes que hacer nada más.")}</small></div>`;
+    estado.textContent = "";
+    botones.innerHTML = `<button class="boton" type="button">${tr("Volver al inicio")}</button>`;
+    // Sale donde estaba el otro: el segundo toque de un doble toque no es para él.
+    const nace = Date.now();
+    botones.firstElementChild.addEventListener("click", () => { if (Date.now() - nace >= QUIETO_TRAS) alInicio(); });
+  };
+  alDia();
+  // Vuelve a una que dejó yendo, o que falló: con lo que eligió, y sin poder mandarla dos veces.
+  const previo = enviosTarea.get(t.clave);
+  if (previo) {
+    for (const i of previo.sel) { const x = aqui.querySelector(`.opcion input[value="${i}"]`); if (x) x.checked = true; }
+    if (previo.va) esperar(previo); else salioMal(previo);
+  }
+  aqui.addEventListener("input", () => {
+    alDia();
+    // Cambió de idea tras el fallo: al volver, lo de ahora y no lo de entonces.
+    const x = enviosTarea.get(t.clave);
+    if (x?.fallo) { x.sel = elegidas(); guardarFallosTarea(); }
+  });
+  suyo?.addEventListener("click", () => { abierto = true; alDia(); });
+  for (const b of document.querySelectorAll("#tarea [data-copia], #pie-tarea [data-copia]")) {
+    b.addEventListener("click", async () => {
+      delete estado.dataset.falla;
+      estado.textContent = await navigator.clipboard.writeText(b.dataset.copia).then(() => tr("Copiado"), () => tr("No he podido copiarlo"));
+    });
+  }
+  lista.addEventListener("click", () => esperar(contestarTarea(t, elegidas(), dicho())));
+}
+
 async function pintarVisto() {
   app.innerHTML = `
     <div class="vista">
@@ -7904,6 +8113,7 @@ function pintarSesion() {
 }
 
 pintar();
+pintarFallosTarea();
 </script>
 </body>
 </html>

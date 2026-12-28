@@ -3941,6 +3941,7 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                 return Err(format!("No hay nada escuchando en el puerto {p} de este PC (he mirado en 127.0.0.1 y en ::1): arranca la web antes de compartirla."));
             }
             let c = crate::compartidos::guardar(&crate::compartidos::dir_de_verdad()?, c, ahora)?;
+            crate::compartidos_foto::al_compartir(c.clone());
             let avisados = crate::movil::movil_avisar(
                 app.clone(),
                 "Te enseñan algo".into(),

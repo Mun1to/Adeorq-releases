@@ -734,7 +734,7 @@ fn razon(estado: u16) -> &'static str {
 /// con los de encima y hacerle pulsar lo que no ve.
 pub const PANEL_DE_MUNIR: &str = "https://munito-panel.pages.dev";
 
-fn escribir(w: &mut impl Write, r: &Respuesta) -> std::io::Result<()> {
+pub(crate) fn escribir(w: &mut impl Write, r: &Respuesta) -> std::io::Result<()> {
     let mut cabeza = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\
          Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n",
@@ -1036,6 +1036,10 @@ pub trait Casa {
     }
     fn capturar_web(&self, _puerto: u16, _camino: &str) -> Result<Vec<u8>, String> {
         Err("Aquí no se capturan webs.".into())
+    }
+    /// La foto de una cosa de «Para ver», recién hecha (`compartidos_foto.rs`).
+    fn fabricar_foto(&self, _c: &crate::compartidos::Compartido) -> Result<Vec<u8>, String> {
+        Err("Aquí no se hacen fotos.".into())
     }
     /// Un pase de un solo uso para abrir en vivo esa web compartida, y la
     /// dirección por la que entra (`vivo.rs`). `quien` dice de qué aparato es.
@@ -1886,7 +1890,7 @@ pub fn atender(
                 let lista: Vec<Value> = crate::compartidos::vigentes(&dir, reloj.1.saturating_mul(1000))
                     .iter()
                     .map(|c| {
-                        let mut v = json!({ "id": c.id, "titulo": c.titulo, "tipo": c.tipo, "proyecto": c.proyecto, "creado": c.creado, "caduca": c.se_va(), "abierto": c.abierto });
+                        let mut v = json!({ "id": c.id, "titulo": c.titulo, "tipo": c.tipo, "proyecto": c.proyecto, "creado": c.creado, "caduca": c.se_va(), "abierto": c.abierto, "foto": crate::compartidos::con_foto(&dir, &c.id) });
                         // Un vídeo, con la dirección por la que lo pide su `<video>`.
                         if c.tipo == crate::compartidos::Tipo::Video {
                             v["ver"] = json!(format!("/api/compartido/video?id={}&pase={}", c.id, pase_de_video(&yo, &c.id)));
@@ -1947,8 +1951,21 @@ pub fn atender(
                 Err(e) => Respuesta::error(409, &e),
             }
         }
-        (_, "/api/dormir" | "/api/escudo/no" | "/api/tarea" | "/api/tarea/contestar" |"/api/yo" | "/api/lista" | "/api/conversacion" | "/api/enviar" | "/api/mejorar" | "/api/router" | "/api/olvidar" | "/api/programados" | "/api/uso"
-            | "/api/compartidos" | "/api/compartido" | "/api/compartido/visto" | "/api/compartidos/quitar" | "/api/compartidos/vaciar" | "/api/vivo/pase"
+        // Su foto en la lista: la guardada, o recién hecha si falta. Sin foto, 409,
+        // y el móvil pone la tarjeta baja con su icono.
+        ("GET", "/api/compartido/foto") => {
+            let id = p.consulta.get("id").map(String::as_str).unwrap_or("");
+            let ahora = reloj.1.saturating_mul(1000);
+            let Some((dir, c)) = casa.compartidos().ok().and_then(|dir| crate::compartidos::buscar(&dir, id, ahora).map(|c| (dir, c))) else {
+                return Respuesta::error(404, "Eso ya no está compartido.");
+            };
+            match crate::compartidos_foto::foto(&dir, &c, &casa.raices_compartibles(), ahora, &|c| casa.fabricar_foto(c)) {
+                Ok(cuerpo) => Respuesta { estado: 200, tipo: crate::compartidos_foto::MIME, cuerpo, rango: None },
+                Err(e) => Respuesta::error(409, &e),
+            }
+        }
+        (_, "/api/dormir" | "/api/escudo/no" | "/api/tarea" | "/api/tarea/contestar" | "/api/yo" | "/api/lista" | "/api/conversacion" | "/api/enviar" | "/api/mejorar" | "/api/router" | "/api/olvidar" | "/api/programados" | "/api/uso"
+            | "/api/compartidos" | "/api/compartido" | "/api/compartido/foto" | "/api/compartido/visto" | "/api/compartidos/quitar" | "/api/compartidos/vaciar" | "/api/vivo/pase"
             | "/api/compartido/video" | "/api/cerebro" | "/api/fijo" | "/api/programas" | "/api/pensador" | "/api/programa"
             | "/api/parar" | "/api/sesion" | "/api/push/clave" | "/api/push/suscribir"
             | "/api/push/olvidar" | "/api/terminales" | "/api/terminal" | "/api/terminal/escribir"
@@ -2135,6 +2152,9 @@ impl Casa for CasaDeVerdad {
     }
     fn capturar_web(&self, puerto: u16, camino: &str) -> Result<Vec<u8>, String> {
         crate::compartidos::capturar_web(puerto, camino)
+    }
+    fn fabricar_foto(&self, c: &crate::compartidos::Compartido) -> Result<Vec<u8>, String> {
+        crate::compartidos_foto::de_verdad(c, &self.raices_compartibles())
     }
     fn vivo_pase(&self, c: &crate::compartidos::Compartido, quien: &str, host: &str) -> Result<String, String> {
         crate::vivo::pase_de_verdad(c, quien, host)
@@ -3059,6 +3079,9 @@ mod tests {
         fn capturar_web(&self, puerto: u16, camino: &str) -> Result<Vec<u8>, String> {
             Ok(format!("PNG de {puerto}{camino}").into_bytes())
         }
+        fn fabricar_foto(&self, c: &crate::compartidos::Compartido) -> Result<Vec<u8>, String> {
+            if c.tipo == crate::compartidos::Tipo::Web { Err("está parada".into()) } else { Ok(format!("foto de {}", c.titulo).into_bytes()) }
+        }
         fn arranque(&self) -> u64 {
             77
         }
@@ -3398,6 +3421,16 @@ mod tests {
         assert_eq!((r.estado, r.tipo), (200, "text/plain; charset=utf-8"), "la página nunca como HTML del origen del móvil");
         let r = ver(&web.id);
         assert_eq!((r.estado, r.tipo, String::from_utf8_lossy(&r.cuerpo).into_owned()), (200, "image/png", "PNG de 8080/guia".to_string()));
+        // Su foto en la lista (Munir, 2026-12-26: «el to look at se ve tan feo»):
+        // también con la clave y por su id, la lista dice cuál la tiene ya, y sin
+        // foto contesta que no en vez de dejar un hueco.
+        let de = |id: &str, clave| atender(&pedir("GET", &format!("/api/compartido/foto?id={id}"), clave, ""), &g, &casa, &nada, reloj);
+        let con_foto = || cuerpo_de(&atender(&pedir("GET", "/api/compartidos", c, ""), &g, &casa, &nada, reloj))["compartidos"].as_array().unwrap().iter().map(|x| x["foto"].as_bool().unwrap()).collect::<Vec<_>>();
+        assert_eq!((de(&plano.id, None).estado, con_foto()), (401, vec![false; 3]));
+        let r = de(&plano.id, c);
+        assert_eq!((r.estado, r.tipo, r.cuerpo.as_slice()), (200, "image/webp", b"foto de El plano".as_slice()));
+        assert_eq!((de(&web.id, c).estado, con_foto()), (409, vec![false, true, false]));
+        assert_eq!(de(&"0".repeat(32), c).estado, 404);
         // Ni una ruta ni un id inventado llevan a nada.
         for raro in ["../almacen", "C:%5CWindows%5Cwin.ini", &"0".repeat(32)] {
             assert_eq!(ver(raro).estado, 404, "{raro}");

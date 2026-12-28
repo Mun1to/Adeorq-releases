@@ -215,7 +215,7 @@ fn mime_de_video(p: &Path) -> &'static str {
 }
 
 /// El tipo de contenido de una imagen compartida, por su extensión.
-fn mime_de_imagen(p: &Path) -> &'static str {
+pub fn mime_de_imagen(p: &Path) -> &'static str {
     match p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
         Some("png") => "image/png",
         Some("gif") => "image/gif",
@@ -355,8 +355,27 @@ fn captura_de(dir: &Path, id: &str) -> Option<PathBuf> {
     id_valido(id).then(|| dir.join(format!("{id}.png")))
 }
 
+/// Su foto en la lista de «Para ver» (`compartidos_foto.rs`).
+pub fn foto_de(dir: &Path, id: &str) -> Option<PathBuf> {
+    id_valido(id).then(|| dir.join(format!("{id}.webp")))
+}
+
+pub fn con_foto(dir: &Path, id: &str) -> bool {
+    foto_de(dir, id).is_some_and(|f| f.is_file())
+}
+
+/// Guarda su foto si sigue compartido: hacerla tarda, y pudo quitarse mientras.
+pub fn guardar_foto(dir: &Path, id: &str, foto: &[u8], ahora: u64) -> Result<(), String> {
+    let _c = cerrojo();
+    match foto_de(dir, id) {
+        Some(f) if vivos_de(dir, ahora).iter().any(|c| c.id == id) => std::fs::write(f, foto).map_err(|e| e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+/// Lo que se guardó de uno al enseñarlo: su captura y su foto.
 fn borrar_captura(dir: &Path, id: &str) {
-    if let Some(f) = captura_de(dir, id) {
+    for f in [captura_de(dir, id), foto_de(dir, id)].into_iter().flatten() {
         let _ = std::fs::remove_file(f);
     }
 }
@@ -641,24 +660,39 @@ fn edge() -> Option<PathBuf> {
     None
 }
 
-/// Lo que mide de ancho la captura, en píxeles CSS: el de un móvil normal.
-pub const ANCHO_CAPTURA: u32 = 412;
+/// Lo que mide de ancho la captura, en píxeles CSS. El Edge sin ventana no pinta
+/// una página a menos de 486: con los 412 de un móvil la pintaba a 486 y recortaba
+/// la captura, y a toda web le faltaba su lado derecho (medido el 2026-12-26). A
+/// 500 sigue saliendo con su forma de móvil, y entera.
+pub const ANCHO_CAPTURA: u32 = 500;
 const ALTO_CAPTURA: u32 = 1800;
 
 /// Una captura de `http://127.0.0.1:<puerto><camino>` a ancho de móvil, con el
 /// Edge del sistema sin ventana y un perfil de usar y tirar (no toca el suyo).
 /// Al doble de densidad, para que la letra se lea en la pantalla del móvil.
 pub fn capturar_web(puerto: u16, camino: &str) -> Result<Vec<u8>, String> {
-    use crate::SinVentana;
+    con_el_edge(&url_de_la_web(puerto, camino)?, (ANCHO_CAPTURA, ALTO_CAPTURA), "2", "png", Some(4000))
+}
+
+/// La dirección de una web de este PC, si es de las que se enseñan y contesta.
+pub fn url_de_la_web(puerto: u16, camino: &str) -> Result<String, String> {
     puerto_valido(puerto)?;
     let camino = camino_valido(Some(camino))?;
     let sitio_web = donde_escucha(puerto).ok_or_else(|| format!("No hay nada escuchando en el puerto {puerto} de este PC: arranca la web antes de mirarla."))?;
+    Ok(format!("http://{sitio_web}{camino}"))
+}
+
+/// Una foto de `url` con el Edge del sistema: `(ancho, alto)` en píxeles CSS, a
+/// esa `escala`, en `formato` (png o webp). Con `reloj`, los milisegundos que le
+/// corren a la página, deprisa, antes de la foto; sin él, sale en cuanto carga.
+pub fn con_el_edge(url: &str, (ancho, alto): (u32, u32), escala: &str, formato: &str, reloj: Option<u32>) -> Result<Vec<u8>, String> {
+    use crate::SinVentana;
     let navegador = edge().ok_or("En este equipo no encuentro el Edge con el que se capturan las webs: comparte una captura (path) en su lugar.")?;
     let mut sitio = [0u8; 8];
     getrandom::fill(&mut sitio).map_err(|e| e.to_string())?;
     let tmp = std::env::temp_dir().join(format!("adeorq-captura-{}", sitio.iter().map(|x| format!("{x:02x}")).collect::<String>()));
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-    let salida = tmp.join("captura.png");
+    let salida = tmp.join(format!("captura.{formato}"));
     let resultado = (|| {
         let mut hijo = std::process::Command::new(&navegador)
             .args([
@@ -669,13 +703,13 @@ pub fn capturar_web(puerto: u16, camino: &str) -> Result<Vec<u8>, String> {
                 "--no-default-browser-check",
                 "--disable-extensions",
                 "--mute-audio",
-                "--force-device-scale-factor=2",
-                "--virtual-time-budget=4000",
             ])
+            .arg(format!("--force-device-scale-factor={escala}"))
+            .args(reloj.map(|ms| format!("--virtual-time-budget={ms}")))
             .arg(format!("--user-data-dir={}", tmp.join("perfil").display()))
-            .arg(format!("--window-size={ANCHO_CAPTURA},{ALTO_CAPTURA}"))
+            .arg(format!("--window-size={ancho},{alto}"))
             .arg(format!("--screenshot={}", salida.display()))
-            .arg(format!("http://{sitio_web}{camino}"))
+            .arg(url)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
@@ -694,11 +728,22 @@ pub fn capturar_web(puerto: u16, camino: &str) -> Result<Vec<u8>, String> {
                 }
             }
         }
-        let png = std::fs::read(&salida).map_err(|_| "El Edge no dejó la captura.".to_string())?;
-        if !png.starts_with(b"\x89PNG") {
+        // El Edge que se lanza puede salir antes de que la foto esté escrita (la
+        // hace otro proceso suyo): se espera al archivo, hasta que deje de crecer.
+        let mut antes = 0;
+        loop {
+            let pesa = std::fs::metadata(&salida).map(|m| m.len()).unwrap_or(0);
+            if (pesa > 0 && pesa == antes) || std::time::Instant::now() >= limite {
+                break;
+            }
+            antes = pesa;
+            std::thread::sleep(std::time::Duration::from_millis(150));
+        }
+        let foto = std::fs::read(&salida).map_err(|_| "El Edge no dejó la captura.".to_string())?;
+        if formato == "png" && !foto.starts_with(b"\x89PNG") {
             return Err("La captura no salió bien.".into());
         }
-        Ok(png)
+        Ok(foto)
     })();
     // El perfil de usar y tirar se borra siempre; el Edge tarda un poco en soltarlo.
     for _ in 0..20 {
@@ -1021,12 +1066,16 @@ mod tests {
         use std::io::{Read, Write};
         let escucha = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let puerto = escucha.local_addr().unwrap().port();
+        let (dice, anchos) = std::sync::mpsc::channel::<u32>();
         std::thread::spawn(move || {
             for s in escucha.incoming().flatten() {
                 let mut s = s;
                 let mut b = [0u8; 2048];
-                let _ = s.read(&mut b);
-                let html = "<!doctype html><html><body style=\"margin:0;background:#0b5\"><h1 style=\"font:48px sans-serif;color:#fff\">Hola desde el PC</h1></body></html>";
+                let n = s.read(&mut b).unwrap_or(0);
+                if let Some(a) = String::from_utf8_lossy(&b[..n]).strip_prefix("GET /ancho/").and_then(|r| r.split(' ').next()?.parse().ok()) {
+                    let _ = dice.send(a);
+                }
+                let html = "<!doctype html><html><body style=\"margin:0;background:#0b5\"><h1 style=\"font:48px sans-serif;color:#fff\">Hola desde el PC</h1><script>new Image().src = '/ancho/' + innerWidth</script></body></html>";
                 let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{html}", html.len());
             }
         });
@@ -1034,6 +1083,10 @@ mod tests {
         assert!(png.starts_with(b"\x89PNG"));
         let ancho = u32::from_be_bytes([png[16], png[17], png[18], png[19]]);
         assert_eq!(ancho, ANCHO_CAPTURA * 2, "a ancho de móvil y al doble de densidad");
+        // Lo que la página creyó medir cabe en la captura: a 412 medía 486 y salía
+        // cortada por la derecha.
+        let creyo = anchos.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        assert!(creyo <= ANCHO_CAPTURA, "la página se pintó a {creyo} y la captura es de {ANCHO_CAPTURA}: le falta su lado derecho");
         // Un puerto donde no hay nada lo dice, sin abrir el Edge.
         let libre = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         assert!(capturar_web(libre, "/").unwrap_err().contains("No hay nada escuchando"));

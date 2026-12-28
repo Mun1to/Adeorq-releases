@@ -173,7 +173,7 @@ try {
   await page.click("#abrir-cajon");
   await page.click('[data-ir="compartidos"]');
   await page.waitForSelector(".ver-tarjeta");
-  debe(await hasta(() => page.evaluate(() => [...document.querySelectorAll(".ver-mini img")].filter((i) => i.naturalWidth > 0).length === 2), 30_000, 300), "las dos miniaturas de imagen salen en la lista");
+  debe(await hasta(() => page.evaluate(() => [...document.querySelectorAll(".ver-foto img")].filter((i) => i.naturalWidth > 0).length === 3), 40_000, 300), "las tres salen en la lista con su foto: la imagen, la página y la web");
   await page.screenshot({ path: join(FOTOS, "para-ver-lista.png") });
   // Ver la lista (y bajar las miniaturas, también la captura de la web) no cuenta como abrirla.
   const sinAbrir = (await (await fetch(`${B}/api/compartidos`, { headers: AUT })).json()).compartidos ?? [];
@@ -242,7 +242,7 @@ try {
   await page.screenshot({ path: join(FOTOS, "para-ver-lista-limpia.png") });
   const quitar = `.ver-tarjeta[data-tipo="pagina"] [data-quitar]`;
   await page.click(quitar);
-  debe((await page.textContent(quitar)) === "Toca otra vez", "el primer toque de «Quitar» solo lo arma");
+  debe((await page.textContent(quitar)) === "¿Quitar?", "el primer toque de «Quitar» solo lo arma");
   await page.screenshot({ path: join(FOTOS, "para-ver-quitar-armado.png") });
   await page.click(quitar);
   await page.waitForFunction(() => !document.querySelector('.ver-tarjeta[data-tipo="pagina"]'));

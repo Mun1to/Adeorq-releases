@@ -36,6 +36,20 @@ const CLAVE = "clave-de-mentira";
 const ARRANQUE = 111;
 
 const ahora = () => Math.floor(Date.now() / 1000);
+// «Para ver» (`compartidos.rs`): de todo un poco, con nombres del largo de los de
+// verdad. `foto` es su foto y `lista` si el PC ya la tenía hecha; sin `foto`, el PC
+// contesta que no hay. `VER=<json>` pone otras cosas, con sus fotos por ruta.
+const pantallaDe = (n) => path.join(RAIZ, "web", "assets", "screens", "es", n);
+const DE_FABRICA = [
+  { titulo: "La web de la pastelería: encargos para Reyes y horario de fiestas", tipo: "web", proyecto: "Pasteleria", hace: 34, foto: pantallaDe("canvas-960.png"), lista: true },
+  { titulo: "El vídeo de hoy: cómo se monta el escaparate", tipo: "video", proyecto: "Escaparates", hace: 180, foto: pantallaDe("cockpit-960.png"), lista: true },
+  { titulo: "El plano del obrador, con las medidas del horno nuevo y la salida de humos", tipo: "pagina", proyecto: "Pasteleria", hace: 200 },
+  { titulo: "Tu año en veinte fotos", tipo: "pagina", proyecto: "Webs", hace: 260, foto: pantallaDe("files-960.png") },
+  { titulo: "Cartel de enero", tipo: "imagen", proyecto: "Escaparates", hace: 320, foto: pantallaDe("phone-concierge.png"), lista: true },
+];
+const compartir = (cosas) => cosas.map((c, i) => ({ ...c, id: String(i + 1).padStart(32, "0"), creado: Date.now() - c.hace * 60000, caduca: Date.now() + 9 * 3600000 }));
+let compartidos = compartir(process.env.VER ? JSON.parse(fs.readFileSync(process.env.VER, "utf8")) : DE_FABRICA);
+const mimeDe = (f) => ({ ".png": "image/png", ".webp": "image/webp" })[path.extname(f)] || "image/jpeg";
 const convs = new Map();
 const nueva = (id) => {
   if (!convs.has(id)) convs.set(id, { id, titulo: "", turnos: [], trabajos: [], router: true, creada: ahora() });
@@ -685,6 +699,32 @@ http
             acento: aspecto.acento, opacidad: aspecto.opacidad, desenfoque: aspecto.desenfoque,
             fondo: aspecto.foto ? { video: false, version: aspecto.foto.version } : null,
           });
+        case "/api/compartidos":
+          return json(res, 200, { compartidos: compartidos.map((c) => ({ id: c.id, titulo: c.titulo, tipo: c.tipo, proyecto: c.proyecto, creado: c.creado, caduca: c.caduca, abierto: null, foto: Boolean(c.lista) })) });
+        case "/api/compartidos/quitar":
+          compartidos = compartidos.filter((c) => c.id !== v.id);
+          return json(res, 200, { ok: true });
+        case "/api/compartidos/vaciar":
+          compartidos = [];
+          return json(res, 200, { quitados: 1 });
+        case "/api/compartidos/sembrar":
+          compartidos = compartir(DE_FABRICA);
+          return json(res, 200, { ok: true });
+        case "/api/compartido/visto":
+          return json(res, 200, { caduca: Date.now() + 3600000, abierto: Date.now() });
+        case "/api/compartido/foto":
+        case "/api/compartido": {
+          const c = compartidos.find((x) => x.id === url.searchParams.get("id"));
+          const deLista = url.pathname.endsWith("/foto");
+          if (!c?.foto) return json(res, c ? 409 : 404, { error: "Eso ya no está compartido." });
+          // Lo que tarda el Edge del PC: la foto que aún no está hecha, y siempre la captura de una web.
+          const tarda = deLista ? (c.lista ? 0 : 900) : c.tipo === "web" ? 6000 : 0;
+          return void setTimeout(() => {
+            c.lista = true;
+            res.writeHead(200, { "Content-Type": mimeDe(c.foto), "Cache-Control": "no-store" });
+            res.end(fs.readFileSync(c.foto));
+          }, tarda);
+        }
         case "/api/fondo":
           if (!aspecto.foto) return json(res, 404, { error: "Tu PC no tiene foto de fondo." });
           res.writeHead(200, { "Content-Type": aspecto.foto.tipo, "Cache-Control": "no-store" });

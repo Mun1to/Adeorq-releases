@@ -271,29 +271,44 @@
     border: 1px solid var(--borde); background: var(--capa);
     box-shadow: var(--brillo), inset 3px 0 0 var(--c);
   }
-  /* «Para ver»: lo que te enseñan los agentes (compartidos.rs), con su miniatura. */
-  .ver-rejilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  /* Cada una abre al tocarla, y lleva su «Quitar» a dos toques debajo (el de «Tus aparatos»). */
-  .ver-tarjeta {
-    display: grid; grid-template-rows: auto auto; align-content: start; overflow: hidden;
-    border-radius: var(--r-caja); border: 1px solid var(--borde); background: var(--capa); box-shadow: var(--brillo);
+  /* «Para ver»: lo que te enseñan los agentes (compartidos.rs). Cada cosa, su foto
+     a lo ancho y debajo su nombre entero, de quién es y hace cuánto. Sin foto, solo
+     esa línea con su icono: nunca el hueco de una (Munir, 2026-12-26: «y porque el
+     to look at se ve tan feo», con dos tercios de pantalla en gris). */
+  .ver-rejilla { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 14px; }
+  .ver-tarjeta { position: relative; overflow: hidden; border-radius: var(--r-caja); background: var(--capa); box-shadow: inset 0 0 0 1px var(--borde); }
+  .ver-foto { position: relative; display: block; aspect-ratio: 16 / 10; background: var(--capa-fuerte); }
+  .ver-foto img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+  /* Un vídeo se sabe por su triángulo, suelto encima de su fotograma. */
+  .ver-foto svg { position: absolute; inset: 0; margin: auto; width: 54px; height: 54px; color: #fff; filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.6)); }
+  .ver-pie { display: flex; align-items: flex-start; }
+  /* Toda la tarjeta abre: el botón es el texto, y su `::after` la cubre entera. */
+  .ver-abrir { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; padding: 13px 0 15px 16px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+  .ver-abrir::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+  .ver-abrir:focus-visible { outline: none; }
+  .ver-abrir:focus-visible::after { outline: 2px solid var(--acento); outline-offset: -2px; }
+  .ver-abrir > svg { grid-row: 1 / 3; align-self: center; width: 26px; height: 26px; color: var(--suave); }
+  .ver-tarjeta:has(> .ver-foto) .ver-abrir { column-gap: 0; }
+  .ver-tarjeta:has(> .ver-foto) .ver-abrir > svg { display: none; }
+  .ver-abrir b, .ver-abrir small { grid-column: 2; }
+  .ver-abrir b { font-size: calc(16.5px * var(--z)); font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; text-wrap: pretty; }
+  .ver-abrir small { margin-top: 3px; font-size: calc(14px * var(--z)); color: color-mix(in srgb, var(--tinta) 78%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Quitar: una X de 48 px de dedo, apagada, que al primer toque pregunta. */
+  .ver-quitar {
+    position: relative; z-index: 1; flex: none; min-width: 48px; height: 48px; padding: 0 12px; display: grid; place-items: center;
+    border: 0; border-radius: var(--r-btn); background: none; color: var(--suave); font-size: calc(14.5px * var(--z)); font-weight: 650; cursor: pointer;
   }
-  .ver-abrir { display: grid; grid-template-rows: auto auto; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
-  .ver-tarjeta > .mini.quitar { justify-self: start; margin: 0 11px 11px; }
+  .ver-quitar svg { width: 19px; height: 19px; }
+  .ver-quitar:active { color: var(--tinta); }
+  .ver-quitar.peligro { color: var(--mal); }
   /* Arriba de la lista: qué se va solo y «Vaciar», también a dos toques. */
   .ver-arriba { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; }
-  .ver-arriba span { font-size: calc(14px * var(--z)); color: var(--suave); }
+  .ver-arriba span { font-size: calc(14px * var(--z)); color: color-mix(in srgb, var(--tinta) 78%, transparent); }
   /* «Abrir en vivo», quieto entre la cabecera y la captura, que queda de vista previa. */
   .ver-vivo { display: flex; align-items: center; gap: 12px; padding: 10px max(16px, calc((100% - var(--ancho)) / 2)); border-bottom: 1px solid var(--borde); }
   .ver-vivo .boton { flex: none; text-decoration: none; }
   .ver-vivo .boton[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
   .ver-vivo small { font-size: calc(13.5px * var(--z)); line-height: 1.35; color: var(--suave); }
-  .ver-mini { display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden; background: var(--capa-fuerte); color: var(--suave); }
-  .ver-mini img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
-  .ver-mini svg { width: 34px; height: 34px; }
-  .ver-pie { display: grid; gap: 3px; padding: 9px 11px 11px; }
-  .ver-pie b { font-size: calc(14px * var(--z)); line-height: 1.25; overflow-wrap: anywhere; }
-  .ver-pie small { color: var(--suave); font-size: calc(12px * var(--z)); }
   .ver-cuerpo { padding: 0; }
   .ver-cuerpo .nota { margin: 14px; }
   .ver-img { display: block; width: 100%; height: auto; }
@@ -787,7 +802,7 @@
   /* Una sola cosa hace scroll, el `.cuerpo`, y la letra se ajusta al ancho del
      móvil: con `pre` sin ajustar, una línea de 77 columnas no cabía en 390 px. */
   /* A todo el ancho y sin recuadro (2026-10-16): el marco entero es la terminal. */
-  #marco { padding: 0 max(0px, calc((100% - var(--ancho-pantalla)) / 2)); background: var(--pantalla); }
+  #marco { padding-top: 0; padding-inline: max(0px, calc((100% - var(--ancho-pantalla)) / 2)); }
   .pantalla {
     margin: 0; padding: 12px 12px 16px; color: #d6e2f5;
     font: calc(12px * var(--z))/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
@@ -829,6 +844,26 @@
   /* ── 9. La caja de escribir: una tarjeta de cristal flotando abajo. Arriba
      el texto; debajo, en una fila, adjuntar, las teclas, las pastillas y mandar. ── */
   .caja { position: relative; padding: 8px max(12px, calc((100% - var(--ancho)) / 2 - 4px)) calc(10px + env(safe-area-inset-bottom)); }
+  /* En una terminal flota de verdad: lo que se lee pasa por detrás y llega hasta
+     abajo. Puesta debajo, a sus lados se veía otro fondo, una franja recta de lado
+     a lado (Munir, 2026-12-26: «hay un rectángulo debajo del rectángulo
+     redondeado, quítalo»). Lo que mide lo dice `flotarCaja`, y eso se deja libre
+     al final para que lo último se lea entero por encima. */
+  .caja.flota { position: absolute; inset: auto 0 0; z-index: 1; pointer-events: none; }
+  .caja.flota > * { pointer-events: auto; }
+  /* Opacas: con el cristal, lo que pasa por detrás se leía dentro de la caja. */
+  .caja.flota > .nota, .caja.flota > .fila-caja { background: linear-gradient(var(--cristal), var(--cristal)), var(--fondo); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .vista:has(> .caja.flota) { position: relative; }
+  /* Lo que se lee pone el texto y `.lee`, detrás y quieto, el fondo: así el texto se
+     desvanece al llegar a la caja y el fondo sigue hasta abajo. Sin eso, debajo de
+     la caja asomaba media línea, o el borde de la entrada de Claude Code. */
+  .lee { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .lee:has(> #marco:not([hidden])) { background: var(--pantalla); }
+  .lee > .cuerpo {
+    padding-bottom: var(--alto-caja, 124px); scroll-padding-bottom: var(--alto-caja, 124px);
+    mask-image: linear-gradient(#000 calc(100% - var(--alto-caja, 124px)), transparent calc(100% - var(--alto-caja, 124px) + 24px));
+  }
+  .lee .pantalla { padding-bottom: 2px; }
   .caja .fallo, .aviso-mejora { margin: 0 4px 8px; }
   .aviso-mejora { font-size: calc(12.5px * var(--z)); color: var(--acento); }
   /* «Adeo es una IA y puede equivocarse» + el enlace de informar de un problema
@@ -1296,7 +1331,7 @@
      sistema, gris y gorda, salía en el PC en medio del cristal. */
   .cuerpo, .cajon .recientes { scrollbar-width: thin; scrollbar-color: var(--borde-fuerte) transparent; }
   @media (min-width: 600px) {
-    .ver-rejilla { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+    .ver-rejilla { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
     /* Tres fotos de 3:4 a lo ancho de la columna medían 800 px de alto: en una
        pantalla ancha van apaisadas, que así es la pantalla donde se ven. */
     .foto-op .mini { aspect-ratio: 16 / 10; }
@@ -1865,6 +1900,8 @@ const EN = {
   "No se ha mandado: {e}": "Not sent: {e}",
   // Para ver (compartidos.rs)
   "Para ver": "To look at",
+  "¿Quitar?": "Remove?",
+  "Quitar «{t}»": "Remove “{t}”",
   "lo que te enseñan tus agentes": "what your agents show you",
   "Ver en grande la imagen de la opción {n}": "See the image of option {n} full size",
   "Ver en grande la imagen de la pregunta {q}": "See the image of question {q} full size",
@@ -2058,6 +2095,7 @@ const DEL_PC = {
   "Eso ya no está compartido.": "That is no longer shared.",
   "Aquí no se comparte nada.": "Nothing is shared here.",
   "Aquí no se capturan webs.": "Webs are not captured here.",
+  "Aquí no se hacen fotos.": "Pictures are not taken here.",
   "Eso no es una web de tu PC.": "That is not a web on your PC.",
   "Aquí no hay webs en vivo.": "There are no live webs here.",
   "Ese enlace del vídeo ya no vale: ábrelo otra vez desde «Para ver».": "That video link no longer works: open it again from “To look at”.",
@@ -2608,6 +2646,7 @@ const ICONO = {
   imagen: trazo('<rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/><circle cx="8.8" cy="9.8" r="1.7"/><path d="M3.5 16.5 9 11.6l4.4 4 2.6-2.3 4.5 4"/>', 18),
   pagina: trazo('<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M7 13h10M7 16.5h6"/>', 18),
   video: trazo('<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M10 9.2v5.6l4.8-2.8z"/>', 18),
+  reproducir: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5.6c0-1 1.1-1.6 2-1.1l9 5.9c.8.5.8 1.7 0 2.2l-9 5.9c-.9.5-2-.1-2-1.1z"/></svg>',
   recargar: trazo('<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>', 20),
   mas: trazo('<path d="M12 5v14M5 12h14"/>', 20),
   subir: trazo('<path d="M12 20V4.6"/><path d="M5.6 11 12 4.6 18.4 11"/>', 20),
@@ -3091,6 +3130,30 @@ function vigilarCarril(carril) {
   mirar();
 }
 
+/* Lo que mide la caja que flota, para dejarlo libre al final de lo que se lee
+   (`.caja.flota`): crece con otra línea de texto, una foto o una pregunta. */
+let cajaVigilada = null;
+function flotarCaja(caja) {
+  cajaVigilada?.disconnect();
+  cajaVigilada = null;
+  let antes = "";
+  const medir = () => {
+    const alto = `${Math.ceil(caja.offsetHeight)}px`;
+    if (alto === antes) return;
+    antes = alto;
+    // Quien estaba abajo del todo sigue abajo, y en el mismo momento: dejado para
+    // `seguirAbajo`, un aviso de scroll en medio decía que habías subido.
+    const abajo = [...caja.parentElement.querySelectorAll(".lee > .cuerpo")].filter((el) => el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight < 60);
+    caja.parentElement.style.setProperty("--alto-caja", alto);
+    for (const el of abajo) el.scrollTop = el.scrollHeight;
+  };
+  if (window.ResizeObserver) {
+    cajaVigilada = new ResizeObserver(medir);
+    cajaVigilada.observe(caja, { box: "border-box" });
+  }
+  medir();
+}
+
 /* Si estabas abajo del todo y el hueco del chat encoge (la caja crece con una
    foto adjunta o con otra línea de texto, sale el teclado), sigues abajo. Antes
    lo último quedaba detrás de la caja y salía «Ir al final» sin haber subido
@@ -3103,9 +3166,16 @@ function seguirAbajo(...cuerpos) {
   if (!lista.length || !window.ResizeObserver) return;
   const abajo = new Map(lista.map((el) => [el, true]));
   const pegado = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-  for (const el of lista) el.addEventListener("scroll", () => abajo.set(el, pegado(el)), { passive: true });
+  // Un scroll que llega con el hueco recién encogido (el teclado saliendo) no dice
+  // que hayas subido: la distancia que mide es la del encogido. De ese se encarga
+  // el aviso de tamaño, que llega en el mismo fotograma (2026-12-26).
+  const altos = new Map();
+  for (const el of lista) el.addEventListener("scroll", () => { if ((altos.get(el) ?? el.clientHeight) === el.clientHeight) abajo.set(el, pegado(el)); }, { passive: true });
   abajoVigilado = new ResizeObserver((vistas) => {
-    for (const v of vistas) if (abajo.get(v.target) && v.target.clientHeight) v.target.scrollTop = v.target.scrollHeight;
+    for (const { target: el } of vistas) {
+      altos.set(el, el.clientHeight);
+      if (abajo.get(el) && el.clientHeight) el.scrollTop = el.scrollHeight;
+    }
   });
   for (const el of lista) abajoVigilado.observe(el);
 }
@@ -6570,14 +6640,24 @@ async function pintarDecision(recien = false, sabida = null) {
 // ver imagenes o webs temporales locales de lo que vas haciendo». Se pide con
 // la clave y por su id: desde aquí no se puede pedir una ruta.
 const TIPO_VER = { imagen: tr("imagen"), pagina: tr("página"), web: tr("web del PC"), video: tr("vídeo") };
-/** id → la imagen ya bajada, para no pedirla dos veces (la miniatura y la vista). */
+/** id → la imagen ya bajada, para no pedirla dos veces: la de la vista entera y, aparte, la foto de la lista. */
 const urlsVer = new Map();
+const fotosVer = new Map();
+/** Suelta lo bajado de uno, o de todos. */
+function soltarVer(id) {
+  for (const m of [urlsVer, fotosVer]) {
+    for (const k of id ? [id] : [...m.keys()]) {
+      if (m.has(k)) URL.revokeObjectURL(m.get(k));
+      m.delete(k);
+    }
+  }
+}
 
 /** Lo compartido, con la clave del móvil: un `<img>` no sabe llevarla. */
-async function bajarCompartido(id, nueva) {
+async function bajarCompartido(id, nueva, que = "") {
   let r;
   try {
-    r = await fetch(`/api/compartido?id=${encodeURIComponent(id)}${nueva ? "&nueva=1" : ""}`, { headers: { Authorization: `Bearer ${clave || ""}` }, cache: "no-store" });
+    r = await fetch(`/api/compartido${que}?id=${encodeURIComponent(id)}${nueva ? "&nueva=1" : ""}`, { headers: { Authorization: `Bearer ${clave || ""}` }, cache: "no-store" });
   } catch (_) {
     throw new Error(tr("No llego a tu PC. ¿Está encendido, con Adeorq abierto y Tailscale activo en los dos?"));
   }
@@ -6600,6 +6680,12 @@ async function imagenCompartida(id, nueva) {
   return u;
 }
 
+/** La foto de la lista (`compartidos_foto.rs`): el PC la guarda hecha, o la hace al pedirla. */
+async function fotoCompartida(id) {
+  if (!fotosVer.has(id)) fotosVer.set(id, URL.createObjectURL(await (await bajarCompartido(id, false, "/foto")).blob()));
+  return fotosVer.get(id);
+}
+
 /** Cuándo se va: en minutos la última hora, y «visto» si ya lo abriste (se va a la hora de mirarlo). */
 const quedaVer = (c) => {
   const ms = c.caduca - Date.now();
@@ -6612,14 +6698,14 @@ const quedaVer = (c) => {
 /** «Quitar» y «Vaciar» van a dos toques, como «Quitar» en «Tus aparatos»: el
     primero arma el botón, y a los cuatro segundos se desarma solo. */
 function aDosToques(boton, armado, hacer, avisar) {
-  const normal = boton.textContent;
+  const normal = boton.innerHTML;
   let reloj = 0;
   boton.addEventListener("click", async (ev) => {
     ev.stopPropagation();
     if (!boton.classList.contains("peligro")) {
       boton.classList.add("peligro");
       boton.textContent = armado;
-      reloj = setTimeout(() => { boton.classList.remove("peligro"); boton.textContent = normal; }, 4000);
+      reloj = setTimeout(() => { boton.classList.remove("peligro"); boton.innerHTML = normal; }, 4000);
       return;
     }
     clearTimeout(reloj);
@@ -6629,7 +6715,7 @@ function aDosToques(boton, armado, hacer, avisar) {
     } catch (err) {
       boton.disabled = false;
       boton.classList.remove("peligro");
-      boton.textContent = normal;
+      boton.innerHTML = normal;
       avisar(err.message);
     }
   });
@@ -6671,40 +6757,52 @@ async function pintarCompartidos() {
   aqui.innerHTML = `
     <div class="ver-arriba"><span>${tr("Lo que abres se va a la hora.")}</span><button type="button" class="mini quitar" id="ver-vaciar">${tr("Vaciar")}</button></div>
     <div class="ver-rejilla">${lista.map((c) => `
-    <div class="ver-tarjeta" data-id="${esc(c.id)}" data-tipo="${esc(c.tipo)}">
-      <button type="button" class="ver-abrir">
-        <span class="ver-mini">${c.tipo === "pagina" ? ICONO.pagina : c.tipo === "video" ? ICONO.video : '<img alt="">'}</span>
-        <span class="ver-pie"><b>${esc(c.titulo)}</b><small>${esc([c.proyecto, TIPO_VER[c.tipo], hace(c.creado / 1000)].filter(Boolean).join(" · "))}</small><small>${esc(quedaVer(c))}</small></span>
-      </button>
-      <button type="button" class="mini quitar" data-quitar="${esc(c.id)}">${tr("Quitar")}</button>
-    </div>`).join("")}</div>`;
+    <article class="ver-tarjeta" data-id="${esc(c.id)}" data-tipo="${esc(c.tipo)}">
+      ${c.foto || fotosVer.has(c.id) ? '<span class="ver-foto"></span>' : ""}
+      <div class="ver-pie">
+        <button type="button" class="ver-abrir">${ICONO[{ pagina: "pagina", web: "pagina", video: "video" }[c.tipo] || "imagen"]}<b>${esc(c.titulo)}</b><small>${esc([c.proyecto, c.abierto ? quedaVer(c) : hace(c.creado / 1000)].filter(Boolean).join(" · "))}</small></button>
+        <button type="button" class="ver-quitar" data-quitar="${esc(c.id)}" aria-label="${esc(tr("Quitar «{t}»", { t: c.titulo }))}">${ICONO.cerrar}</button>
+      </div>
+    </article>`).join("")}</div>`;
   aqui.querySelectorAll(".ver-tarjeta").forEach((t) => {
     t.querySelector(".ver-abrir").addEventListener("click", () => ir({ vista: "visto", id: t.dataset.id }));
-    aDosToques(t.querySelector("[data-quitar]"), tr("Toca otra vez"), async () => {
+    aDosToques(t.querySelector("[data-quitar]"), tr("¿Quitar?"), async () => {
       await api("POST", "/api/compartidos/quitar", { id: t.dataset.id }).catch((err) => { if (err.estado !== 404) throw err; });
-      if (urlsVer.has(t.dataset.id)) URL.revokeObjectURL(urlsVer.get(t.dataset.id));
-      urlsVer.delete(t.dataset.id);
+      soltarVer(t.dataset.id);
       t.remove();
       if (!aqui.querySelector(".ver-tarjeta")) vacio();
     }, avisar);
   });
   aDosToques(document.getElementById("ver-vaciar"), tr("Toca otra vez para vaciar"), async () => {
     await api("POST", "/api/compartidos/vaciar", {});
-    for (const u of urlsVer.values()) URL.revokeObjectURL(u);
-    urlsVer.clear();
+    soltarVer();
     vacio();
   }, avisar);
-  // Las miniaturas de una en una: la de una web se captura en el PC y tarda.
-  // Un vídeo no: bajarlo para una miniatura sería bajarlo entero.
-  for (const b of aqui.querySelectorAll('.ver-tarjeta:not([data-tipo="pagina"]):not([data-tipo="video"])')) {
-    const img = b.querySelector("img");
+  // El marco solo está si hay foto que poner en él: si no llega, se quita y queda
+  // la tarjeta baja. Un `<img>` sin su imagen dejaba un hueco gris con un filo blanco.
+  const poner = async (t) => {
     try {
-      const u = await imagenCompartida(b.dataset.id, false);
-      if (img.isConnected) img.src = u;
+      const img = new Image();
+      img.alt = "";
+      img.src = await fotoCompartida(t.dataset.id);
+      await img.decode();
+      let marco = t.querySelector(".ver-foto");
+      if (!marco) {
+        marco = document.createElement("span");
+        marco.className = "ver-foto nuevo";
+        t.prepend(marco);
+      }
+      marco.append(img);
+      if (t.dataset.tipo === "video") marco.insertAdjacentHTML("beforeend", ICONO.reproducir);
     } catch (_) {
-      if (b.isConnected) b.querySelector(".ver-mini").innerHTML = ICONO.imagen;
+      t.querySelector(".ver-foto")?.remove();
     }
-  }
+  };
+  // Las que el PC ya tiene, a la vez; las que le falta hacer, de una en una.
+  const tarjetas = [...aqui.querySelectorAll(".ver-tarjeta")];
+  const conMarco = tarjetas.filter((t) => t.querySelector(".ver-foto"));
+  await Promise.all(conMarco.map(poner));
+  for (const t of tarjetas) if (!conMarco.includes(t) && t.isConnected) await poner(t);
 }
 
 /* «Abrir en vivo»: la web del PC en otra pestaña, por OTRO origen (`vivo.rs`),
@@ -7589,12 +7687,14 @@ function pintarTerminal() {
         <button class="aviso-dec" id="aviso-dec" hidden></button>
         <div class="aviso-ctx" id="aviso-ctx" role="status" hidden></div>
       </header>
+      <div class="lee">
       <main class="cuerpo" id="conversa" hidden><div id="turnos"></div><div class="ahora" id="ahora" hidden></div></main>
       <main class="cuerpo" id="marco">
         <p class="nota-pantalla" id="nota-pantalla" hidden>${tr("Lo de antes de esta pantalla está en el {chat}.", { chat: "<button data-ir-chat>Chat</button>" })}</p>
         <pre class="pantalla" id="pantalla"></pre>
       </main>
-      <footer class="caja" id="caja">
+      </div>
+      <footer class="caja flota" id="caja">
         <button class="bajar" id="bajar" hidden aria-label="${tr("Ir al final")}">${ICONO.bajar}</button>
         <p class="nota fallo" id="fallo" hidden></p>
         <div class="fila-caja">
@@ -7615,6 +7715,7 @@ function pintarTerminal() {
     </div>`;
   montarBotonCajon();
   vigilarCarril(document.querySelector("#caja .mandos-term"));
+  flotarCaja(document.getElementById("caja"));
   seguirAbajo(document.getElementById("marco"), document.getElementById("conversa"));
   const texto = document.getElementById("texto");
   const enviarB = document.getElementById("enviar");

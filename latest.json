@@ -1,11 +1,11 @@
 {
-  "version": "0.9.286",
-  "notes": "Saving mode for Claude Pro, terminal text comes back by itself after a graphics crash, and your phone tells you when an agent is waiting and you are away",
-  "pub_date": "2026-12-26T00:53:37Z",
+  "version": "0.9.287",
+  "notes": "On the phone, the box to write to a terminal floats over the text, and To look at shows a picture of each thing that is shared",
+  "pub_date": "2026-12-28T15:07:07Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzBSTXl3eG9xdGxKSU1DVGZwMU5KMkl2MHhScHM3WkdPMVJYQWRqYm5pZWdvdFI1ODNhMmJjdHVpdGRkYTdsSUpDWUpHMkxOQUVZRVZZaXBDY1BiMkFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjQ2MjQ1CWZpbGU6QWRlb3JxXzAuOS4yODZfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODYKZzlXaFVLbmk4NEpVK1paS3JURGRRdXJiV05tQmhqK0pDc3RrTzRDV3pEWXA1c0NGLzQ4ekJqWGtxYXdVWWRSaHczYWtHZk83T2tTN1puRzM1bVNCQXc9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.286/Adeorq_0.9.286_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNL3ovKzZHT25sRnhaVEp5NXk0QjN5ZVB1NkZEbUNFN3MrbVRHa3hLdmVIaVBabmZDK2NPNW5jWkJUbzQwcGx1QW81SW9vOFIrbzN3aExOaVI0UDBJbWdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDcwMTg2CWZpbGU6QWRlb3JxXzAuOS4yODdfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODcKQzhZVzdXZ1YvUDVyQlJQVFdMTDlQNzdjeUNaRGhoKzFIcHAwMkxmVytsYXhrd0VGNUpPN1ptS2hDekhiV29aNU9NdEZlTFlmL05oUkJCamt1c1ZiRFE9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.287/Adeorq_0.9.287_x64-setup.exe"
     }
   }
 }

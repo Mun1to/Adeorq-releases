@@ -163,9 +163,10 @@ async (page) => {
   await page.goto(`${B}/?v=6#terminal=1@111`);
   await page.waitForSelector("#turnos .turno");
   await page.waitForTimeout(1200);
+  // `alto`: lo que queda libre para leer. La caja flota, así que el hueco no encoge: crece su relleno de abajo.
   const abajo = () => page.evaluate(() => {
     const c = document.getElementById("conversa");
-    return { falta: Math.round(c.scrollHeight - c.scrollTop - c.clientHeight), bajar: !document.getElementById("bajar").hidden, alto: c.clientHeight };
+    return { falta: Math.round(c.scrollHeight - c.scrollTop - c.clientHeight), bajar: !document.getElementById("bajar").hidden, alto: Math.round(c.clientHeight - parseFloat(getComputedStyle(c).paddingBottom)) };
   });
   const adjuntar = () => page.evaluate(async () => {
     const dt = new DataTransfer();

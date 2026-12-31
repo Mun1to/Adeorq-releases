@@ -277,6 +277,7 @@ fn apuntar_delegada(app: &tauri::AppHandle, pane_id: u32, madre: Madre, programa
         salida: None,
         cierre: None,
         entrega: None,
+        sigue_en: None,
     };
     let puente = app.state::<Puente>();
     puente.delegadas.lock().unwrap().insert(pane_id, madre);
@@ -293,7 +294,8 @@ fn apuntar_delegada(app: &tauri::AppHandle, pane_id: u32, madre: Madre, programa
 fn apuntar_cierre(app: &tauri::AppHandle, clave: &str, cierre: delegadas::Cierre) {
     if let Some(ruta) = libro_de_delegadas() {
         let _ = delegadas::cambiar(&ruta, cierre.ms, |l| {
-            if let Some(d) = l.get_mut(clave).filter(|d| d.cierre.is_none()) {
+            let clave = delegadas::clave_de(l, clave).unwrap_or_else(|| clave.to_string());
+            if let Some(d) = l.get_mut(&clave).filter(|d| d.cierre.is_none()) {
                 d.cierre = Some(cierre);
             }
         });
@@ -354,12 +356,21 @@ pub fn al_reengancharse(app: &tauri::AppHandle) {
 /// la clave con el de nacimiento, y una consola nace sin conversación
 /// (`panel-<arranque>-<panel>`). Buscándola por la conversación tecleada, una
 /// consola delegada con su `claude` dejaba de serlo tras cada actualización (la
-/// revisión aparte del 2026-11-19).
+/// revisión aparte del 2026-11-19). La que nació Claude y siguió en otra tras un
+/// `/clear`, por esa: con la de nacer, la vieja abierta desde la barra pasaba por ella.
 fn lo_que_sigue(nacidas: &[crate::pty::Ficha], guardado: &tecleado::Libro, libro: &delegadas::Libro, arranque: u64) -> (Vec<(u32, Vec<String>)>, Vec<(u32, String)>) {
     let vivos: Vec<u32> = nacidas.iter().map(|f| f.id).collect();
-    let paneles: Vec<(u32, Option<String>)> =
-        nacidas.iter().map(|f| (f.id, f.command.as_deref().and_then(crate::rastros::sesion_del_comando))).collect();
-    (tecleado::los_de_ahora(guardado, arranque, &vivos), delegadas::las_que_siguen(libro, &paneles, arranque))
+    let tecleados = tecleado::los_de_ahora(guardado, arranque, &vivos);
+    let paneles: Vec<(u32, Option<String>)> = nacidas
+        .iter()
+        .map(|f| {
+            let suyo = f.command.as_deref();
+            let sigue = tecleados.iter().find(|(id, c)| *id == f.id && suyo.is_some_and(|p| es_el_mismo_en_otra(p, c))).map(|(_, c)| c.as_slice());
+            (f.id, sigue.or(suyo).and_then(crate::rastros::sesion_del_comando))
+        })
+        .collect();
+    let siguen = delegadas::las_que_siguen(libro, &paneles, arranque);
+    (tecleados, siguen)
 }
 
 /// Un panel acaba de arrancar con este comando (`pty_spawn`). Si retoma la
@@ -368,7 +379,9 @@ fn lo_que_sigue(nacidas: &[crate::pty::Ficha], guardado: &tecleado::Libro, libro
 pub fn al_nacer(app: &tauri::AppHandle, id: u32, comando: Option<&[String]>) {
     let Some(sesion) = comando.and_then(crate::rastros::sesion_del_comando) else { return };
     let Some(ruta) = libro_de_delegadas() else { return };
-    let Some(d) = delegadas::leer(&ruta).remove(&sesion).filter(|d| d.cierre.is_none()) else { return };
+    let mut libro = delegadas::leer(&ruta);
+    let Some(sesion) = delegadas::la_que_retoma(&libro, &sesion) else { return };
+    let Some(d) = libro.remove(&sesion).filter(|d| d.cierre.is_none()) else { return };
     let puente = app.state::<Puente>();
     // Ya era delegada en este arranque (Reanimar): se queda con su madre de verdad.
     let antes: Vec<u32> = puente.claves.lock().unwrap().iter().filter(|(_, k)| **k == sesion).map(|(p, _)| *p).collect();
@@ -449,12 +462,66 @@ fn con_lo_tecleado(app: &tauri::AppHandle, mut f: crate::pty::Ficha) -> crate::p
 }
 
 /// Lo tecleado, si lo hay y el panel nació consola pelada; si no, el comando con
-/// el que nació. Un Codex o un Gemini se quedan con el suyo pase lo que pase.
+/// el que nació, o ese mismo con la conversación en la que siguió
+/// (`conversacion_del_panel`). Un Codex o un Gemini se quedan con el suyo pase lo
+/// que pase.
 fn comando_que_cuenta(propio: Option<Vec<String>>, tecleado: Option<&Vec<String>>) -> Option<Vec<String>> {
     match tecleado {
-        Some(t) if nacio_consola(propio.as_deref()) => Some(t.clone()),
+        Some(t) if nacio_consola(propio.as_deref()) || propio.as_deref().is_some_and(|p| es_el_mismo_en_otra(p, t)) => Some(t.clone()),
         _ => propio,
     }
+}
+
+/// Si `otro` es el comando `propio` de un Claude Code con solo su conversación cambiada.
+fn es_el_mismo_en_otra(propio: &[String], otro: &[String]) -> bool {
+    crate::rastros::es_claude(propio)
+        && crate::rastros::sesion_del_comando(otro).and_then(|s| crate::rastros::con_otra_sesion(propio, &s)).as_deref() == Some(otro)
+}
+
+/// El comando de un panel vivo para la ventana que se reengancha a él (`pty_vivas`): el
+/// de un Claude Code, con la conversación en la que siguió. El de una consola, el
+/// suyo: lo tecleado en ella va aparte.
+pub(crate) fn comando_de_ahora(app: &tauri::AppHandle, panel: u32, propio: Option<Vec<String>>) -> Option<Vec<String>> {
+    if nacio_consola(propio.as_deref()) {
+        return propio;
+    }
+    comando_que_cuenta(propio, tecleado::de(app, panel).as_ref())
+}
+
+/// La conversación en la que siguió la terminal `panel`, si la que se le sabía
+/// (`sabida`) ya no corre en ningún Claude Code: hizo un `/clear` o un `/resume`
+/// dentro. Queda apuntada aquí y en disco, y la ventana la pone en su comando
+/// (`lib/seguirSesion.ts`). `None`: sigue siendo la suya, o ya no hay ninguno.
+#[tauri::command(async)]
+pub fn conversacion_del_panel(app: tauri::AppHandle, panel: u32, sabida: String) -> Option<String> {
+    let registro = crate::sessions::claudes_en_marcha();
+    if registro.iter().any(|c| c.sesion == sabida) {
+        return None;
+    }
+    let ficha = la_ficha(&app, panel)?;
+    // Y con algo escrito: hasta entonces no hay nada que leer ni que retomar en ella.
+    let suyos: Vec<(u32, String)> = registro.into_iter().filter(|c| c.interactivo).map(|c| (c.pid, c.sesion)).collect();
+    let nueva = quien_conecta::conversacion_de_la_terminal(&app, panel, &suyos)
+        .filter(|s| crate::sessions::id_valido(s) && crate::sessions::transcript_de(&ficha.cwd, Some(s)).is_some())?;
+    // La que se le sabía aquí: la ventana puede ir una por detrás.
+    let comando = ficha.command?;
+    let antes = crate::rastros::sesion_del_comando(&comando)?;
+    if antes != nueva {
+        tecleado::guardar_comando(&app, panel, crate::rastros::con_otra_sesion(&comando, &nueva)?);
+        let puente = app.state::<Puente>();
+        for m in puente.delegadas.lock().unwrap().values_mut().filter(|m| m.sesion.as_deref() == Some(antes.as_str())) {
+            m.sesion = Some(nueva.clone());
+        }
+        let clave = puente.claves.lock().unwrap().get(&panel).cloned();
+        if let Some(ruta) = libro_de_delegadas() {
+            // Sin nada suyo en el libro, no se reescribe.
+            if delegadas::sigue_en_otra(&mut delegadas::leer(&ruta), clave.as_deref(), &antes, &nueva) {
+                let _ = delegadas::cambiar(&ruta, ahora_ms(), |l| delegadas::sigue_en_otra(l, clave.as_deref(), &antes, &nueva));
+            }
+        }
+        crate::anotar(&format!("La terminal {panel} dejó la conversación {antes} y sigue en {nueva}."));
+    }
+    Some(nueva)
 }
 
 /// Si el panel nació consola sin ningún CLI dentro: lo único donde un `claude`
@@ -606,7 +673,7 @@ pub fn delegadas_guardadas() -> Vec<Guardada> {
     delegadas::leer(&ruta)
         .into_iter()
         .filter(|(k, d)| delegadas::es_conversacion(k) && d.cierre.is_none())
-        .map(|(sesion, d)| Guardada { sesion, abierta_por: d.madre_nombre, modo: d.modo })
+        .map(|(sesion, d)| Guardada { sesion: d.sigue_en.unwrap_or(sesion), abierta_por: d.madre_nombre, modo: d.modo })
         .collect()
 }
 
@@ -4336,6 +4403,11 @@ mod tests {
         assert_eq!(comando_que_cuenta(consola.clone(), None), consola);
         let nacio = Some(vec!["claude --session-id aaaa-1".to_string()]);
         assert_eq!(comando_que_cuenta(nacio.clone(), Some(&linea)), nacio);
+        // Salvo que sea el suyo con la conversación en la que siguió tras un `/clear`.
+        let resumen = Some(vec!["cmd.exe".to_string(), "/k".to_string(), "claude --permission-mode auto --resume aaaa-1 --effort max".to_string()]);
+        let sigue = crate::rastros::con_otra_sesion(resumen.as_deref().unwrap(), "bbbb-2").unwrap();
+        assert_eq!(sigue[2], "claude --permission-mode auto --resume bbbb-2 --effort max");
+        assert_eq!(comando_que_cuenta(resumen, Some(&sigue)), Some(sigue));
         // Un Codex se queda con el suyo: su escalón y su conversación no dependen
         // de lo que se le escriba (la revisión aparte, 2026-11-17).
         let codex = Some(vec!["codex --sandbox workspace-write".to_string()]);
@@ -4437,6 +4509,13 @@ mod tests {
             vec![(57, delegadas::clave(None, vida, 57)), (60, sid_60.to_string())],
             "la 57 dejó de ser delegada tras reiniciar"
         );
+
+        // La 60 hizo un `/clear` (2026-12-31) y Munir abrió la de antes en la 62.
+        let nueva = "0006490e-5bba-4a1e-9a77-0c0ffee00061";
+        delegadas::sigue_en_otra(&mut libro, Some(sid_60), sid_60, nueva);
+        let nacidas = vec![ficha(60, Some(vec![format!("claude --session-id {sid_60}")])), ficha(62, Some(vec![format!("claude --resume {sid_60}")]))];
+        let guardado = vec![tecleado::Apunte { arranque: vida, panel: 60, comando: vec![format!("claude --session-id {nueva}")], ms: vida }];
+        assert_eq!(lo_que_sigue(&nacidas, &guardado, &libro, vida).1, vec![(60, sid_60.to_string())]);
     }
 
     /// Munir, 2026-11-17: un «Opus con esfuerzo máximo» solo se abría tecleando

@@ -48,6 +48,8 @@ import {
   turnoAcabado,
   SEGUIR_HASTA_MS,
   VIGILA_COMPACTAR_MS,
+  SE_PIERDE_MS,
+  seSigueConLoSabido,
   AVISO_QUIETA_MS,
   guardarQuietas,
   QUIETA_HASTA_MS,
@@ -1445,6 +1447,13 @@ async function main() {
     const dicho = textoCaduca((s, x) => s.replace(/\{(\w+)\}/g, (_, k) => String(x?.[k])), { tokens: 283_000, hasta: new Date(2026, 11, 23, 14, 5).getTime() });
     ok("el aviso dice la hora y los tokens", dicho.includes("14:05") && /283/.test(dicho), dicho);
   }
+
+  // El 31-dic-2026 la lectura de una conversación conocida dio «nada» veinte segundos y
+  // el móvil se quedó sin Chat, sin historial y sin «Parar» (`useContextoDeSesion`).
+  es("una conversación conocida que un momento no se lee sigue como estaba", seSigueConLoSabido(null, 1_000, 21_000), true);
+  es("una que nunca se ha leído no se inventa", seSigueConLoSabido(null, null, 21_000), false);
+  es("lo que llega de verdad se pone siempre", seSigueConLoSabido({ used: 1 }, 1_000, 2_000), false);
+  es("y pasados dos minutos ya no se da por sabido", seSigueConLoSabido(null, 1_000, 1_000 + SE_PIERDE_MS), false);
 
   console.log(fallos ?`\n${fallos} FALLAN:\n  ${rojos.join("\n  ")}` : "\nTodo en verde.");
   process.exitCode = fallos ? 1 : 0;

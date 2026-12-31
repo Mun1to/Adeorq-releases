@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
 import { detectLang } from "./i18n";
+import { leerSeleccionMicrofono } from "./microfono";
 
 // Grabar lo que dices y tener de vuelta el texto.
 //
@@ -11,6 +12,10 @@ import { detectLang } from "./i18n";
 
 /** Un dictado en marcha. `parar()` devuelve lo dicho, ya escrito. */
 export interface Dictado {
+  /** Nombre real del dispositivo abierto. */
+  microfono: string;
+  /** Se informa cuando el elegido no estaba conectado y se usó Windows. */
+  aviso: string;
   parar: () => Promise<string>;
   cancelar: () => void;
 }
@@ -58,18 +63,27 @@ export const FALTA = "falta bajar el modelo de voz: Ajustes › Atajos";
 /** Empieza a grabar. `alPulso` se llama unas doce veces por segundo. */
 export async function dictar(alPulso?: (p: Pulso) => void): Promise<Dictado> {
   const e = await estadoVoz();
+  const microfono = leerSeleccionMicrofono();
   // Antes de abrir el micrófono: al revés, hablas diez segundos para que al
   // soltar te diga que no hay con qué escribirlo.
   if (!e.lista) throw new Error(FALTA);
-  if (!e.nativo) return (await import("./vozVentana")).dictarPorLaVentana(alPulso);
+  if (!e.nativo) return (await import("./vozVentana")).dictarPorLaVentana(alPulso, microfono);
   const canal = new Channel<Pulso>();
   canal.onmessage = (p) => alPulso?.(p);
-  await invoke("micro_empezar", { pulso: canal });
+  const usado = await invoke<{ nombre: string; aviso: string | null }>("micro_empezar", {
+    pulso: canal,
+    microfono: microfono.id || null,
+  });
   return {
+    microfono: usado.nombre,
+    aviso: usado.aviso ?? "",
     parar: () => invoke<string>("micro_parar", { idioma: detectLang() }),
     cancelar: () => void invoke("micro_cancelar").catch(() => {}),
   };
 }
 
 /** Que el micrófono esté a punto: preparado no escucha, y empezar es instantáneo. */
-export const prepararMicro = () => void invoke("micro_preparar").catch(() => {});
+export const prepararMicro = () => {
+  const microfono = leerSeleccionMicrofono();
+  void invoke("micro_preparar", { microfono: microfono.id || null }).catch(() => {});
+};

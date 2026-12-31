@@ -8,6 +8,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { alMovil, olvidarDelMovil } from "./avisoMovil";
 import { estadoDeAviso } from "./bots";
 import { detectLang } from "./i18n";
+import { juntador } from "./juntarFines";
+import { pcEnSilencio } from "./silencio";
 import { sonar, sonarSiSeCayo } from "./sonidos";
 
 // Quien ya avisa desde aquí también suena desde aquí (la terminal, al caerse).
@@ -97,7 +99,7 @@ export async function notify(o: NotifyOpts): Promise<void> {
   if (now - before < COOLDOWN_MS) return;
   last.set(o.tag, now);
 
-  if (!(await allowed())) return;
+  if ((await pcEnSilencio()) || !(await allowed())) return;
   try {
     sendNotification({ title: o.title, body: o.body });
   } catch {
@@ -120,19 +122,24 @@ export async function notify(o: NotifyOpts): Promise<void> {
 const CHIME_COOLDOWN_MS = 4000;
 const lastChime = new Map<string, number>();
 
-export function chime(kind: "done" | "ask", mode: NotifyMode, looking?: boolean): void {
+/** Says whether it rang. */
+export function chime(kind: "done" | "ask", mode: NotifyMode, looking?: boolean): boolean {
   // The same switch that governs the toasts: "nunca" means nunca, sound too.
-  if (mode === "nunca") return;
+  if (mode === "nunca") return false;
   const focused = document.hasFocus();
-  if (mode === "fondo" && focused) return;
-  if (focused && looking) return;
+  if (mode === "fondo" && focused) return false;
+  if (focused && looking) return false;
 
   const now = Date.now();
   const before = lastChime.get(kind) ?? 0;
-  if (now - before < CHIME_COOLDOWN_MS) return;
+  if (now - before < CHIME_COOLDOWN_MS) return false;
   lastChime.set(kind, now);
   sonar(kind === "done" ? "termina" : "pregunta");
+  return true;
 }
+
+/** Los «ha terminado» suenan juntos (`juntarFines.ts`). */
+const fines = juntador();
 
 /**
  * El final de un temporizador. No es el mismo aviso que «el agente terminó»: tú
@@ -189,7 +196,11 @@ export function avisar(o: AvisoOpts): void {
     setTimeout(() => {
       enVuelo.delete(o.tag);
       if (!o.sigueIgual()) return;
-      if (!o.aLaVista) chime(o.sonido, o.mode, o.looking);
+      const suena = () => chime(o.sonido, o.mode, o.looking);
+      if (!o.aLaVista) {
+        if (o.sonido === "done") fines.pedir({ tag: o.tag, sigueIgual: o.sigueIgual, suena });
+        else suena();
+      }
       void notify(o);
     }, ESPERA_MS),
   );
@@ -201,6 +212,7 @@ export function forgetPane(id: number): void {
     if (key.startsWith(`${id}:`)) last.delete(key);
   }
   olvidarDelMovil(`${id}:`);
+  fines.olvidar(`${id}:`);
   // Y los avisos que estaban esperando su turno: un panel cerrado no tiene
   // nada que decirte, y el `sigueIgual` de un componente desmontado leería un
   // ref congelado en su último valor.

@@ -612,6 +612,14 @@ pub fn estado() -> Estado {
     mando().map(Mando::estado).unwrap_or_default()
 }
 
+/// Para que la ventana no suene ni avise (`src/lib/silencio.ts`). Mientras se pone o se
+/// quita cuenta como puesto: es cuando la persona se está acostando.
+#[tauri::command(async)]
+pub fn dormir_puesto() -> bool {
+    let e = estado();
+    e.puesto || e.cambiando
+}
+
 pub fn poner(si: bool) -> Result<Hecho, String> {
     let m = mando().ok_or("El modo dormir es solo de Windows por ahora.")?;
     let r = m.poner(si);

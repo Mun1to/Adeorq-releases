@@ -26,6 +26,17 @@ const RELEER_TRAS_ESCRIBIR_MS = 1_200;
     los botones de lo que pregunta) hasta 20 s después (medido el 2026-11-11).
     Mirar si ya existe es casi gratis: sin transcript no se lee nada más. */
 const RELEER_SIN_TRANSCRIPT_MS = 3_000;
+/** Un «no sé» de una conversación de la que ya se sabía algo es un hueco de la
+    lectura (un resultado enorme al final del transcript, un disco ocupado), no una
+    terminal recién nacida: se sigue con lo último y se vuelve a preguntar a los 3 s.
+    Pasados dos minutos ya no, que dejaría «trabajando» a una de la que no se sabe
+    nada. Munir, 2026-12-31, en el móvil: «no podía ver el historial, scrolear bien
+    para arriba, ni cambiar al modo chat» (`conLoSabido`, en movil.html, hace lo mismo). */
+export const SE_PIERDE_MS = 120_000;
+/** `sabidoEn`: cuándo se leyó por última vez algo de ella; `null`, nunca. */
+export function seSigueConLoSabido(llega: unknown, sabidoEn: number | null, ahora: number): boolean {
+  return !llega && sabidoEn !== null && ahora - sabidoEn < SE_PIERDE_MS;
+}
 /** El evento con que se pide releer las sesiones de una carpeta. */
 const EVENTO_RELEER_SESION = "adeorq:releer-sesion";
 
@@ -45,14 +56,20 @@ export function releerSesion(cwd: string): void {
  * Codex) desde el 2026-10-11, pero solo con su sesión SABIDA (`sidDelDisco`:
  * la de `codex resume`, o la que el panel aprende del disco), y solo el estado.
  * Sin eso un panel de Codex no avisaba nunca de que acabó.
+ *
+ * `alPararse`: la conversación de su comando ya no corre en ningún Claude Code. Tras
+ * un `/clear` el panel sigue en otra (`lib/seguirSesion.ts`).
  */
 export function useContextoDeSesion(
   kind: string,
   cwd: string,
   joined: string,
   sidDelDisco?: string,
+  alPararse?: (sesion: string) => void,
 ): ContextInfo | null {
   const [ctx, setCtx] = useState<ContextInfo | null>(null);
+  const alPararseRef = useRef(alPararse);
+  alPararseRef.current = alPararse;
   useEffect(() => {
     if (!sabe(kind, "estadoDelDisco") || !sidDelDisco) return;
     let timer = 0;
@@ -87,13 +104,16 @@ export function useContextoDeSesion(
     let stop = false;
     let enVuelo = false;
     let prisa = false;
+    let sabidoEn: number | null = null;
     const look = () => {
       enVuelo = true;
       sessionContext(cwd, sid)
         .then((c) => {
           enVuelo = false;
           if (stop) return;
-          setCtx(c);
+          if (!seSigueConLoSabido(c, sabidoEn, Date.now())) setCtx(c);
+          if (c) sabidoEn = Date.now();
+          if (sid && !c?.viva) alPararseRef.current?.(sid);
           const luego = prisa ? RELEER_TRAS_ESCRIBIR_MS : !c ? RELEER_SIN_TRANSCRIPT_MS : c.state === "pregunta" ? RELEER_PREGUNTA_MS : c.agentsLive > 0 ? 6_000 : 20_000;
           prisa = false;
           timer = window.setTimeout(look, luego);

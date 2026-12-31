@@ -26,6 +26,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isPermissionGranted, sendNotification } from "@tauri-apps/plugin-notification";
 import { olvidarDelMovil, ventanaAlMovil } from "../lib/avisoMovil";
+import { pcEnSilencio } from "../lib/silencio";
 import { useT, type Lang } from "../lib/i18n";
 import { useCabina } from "../lib/cabina";
 import { propsDeVelo } from "../lib/velo";
@@ -86,8 +87,8 @@ export default function PedirSecreto() {
       // si no lo diste para los avisos de las terminales, este no insiste.
       const { t, lang } = textos.current;
       const { titulo, frase } = textoDeAviso(e.payload, t, lang);
-      void isPermissionGranted()
-        .then((si) => si && sendNotification({ title: titulo, body: frase }))
+      void Promise.all([isPermissionGranted(), pcEnSilencio()])
+        .then(([si, callado]) => si && !callado && sendNotification({ title: titulo, body: frase }))
         .catch(() => {});
     });
     void invoke<string>("secretos_donde")

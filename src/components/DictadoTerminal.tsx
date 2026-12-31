@@ -80,8 +80,14 @@ export function DictadoTira({ id }: { id: number }) {
   return (
     <div className="pane-note voz-tira" data-fase={d.fase}>
       <span className="voz-dice" role="status">
-        {d.fase === "abriendo" ? t("Abriendo el micrófono…") : oye ? t("Te escucho") : t("Escribiéndolo…")}
+        {d.fase === "abriendo"
+          ? t("Abriendo el micrófono…")
+          : oye
+            ? t("Te escucho")
+            : t("Escribiéndolo…")}
       </span>
+      {oye && <span className="voz-microfono">{t("Micrófono: {nombre}", { nombre: d.microfono ?? t("El de Windows") })}</span>}
+      {oye && d.aviso && <span className="voz-aviso">{t(d.aviso)}</span>}
       {d.fase !== "abriendo" && <span className="voz-tiempo">{reloj(d.ms)}</span>}
       {oye && (
         <span className="voz-nivel" aria-hidden="true">

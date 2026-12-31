@@ -35,6 +35,14 @@ caso(
   bueno.length === 1 && bueno[0].nombre === "Adeorq" && bueno[0].color === "#7ec9a8" && bueno[0].w === 1800 && bueno[0].h === 400 && bueno[0].x === 10,
 );
 
+// Una figura a mano con el relleno macizo se guardaba bien y al reabrir salía rayada.
+const figura = (trazo: object) =>
+  parsear(JSON.stringify({ kind: CANVAS_FILE_KIND, v: 1, guardado: "2026-12-31T12:00:00.000Z", proyecto: "Adeorq", nodos: [], flechas: [], trazos: [{ id: "f1", t: "caja", color: "#4d9fff", w: 3, p: [0, 0, 100, 80], relleno: 0.4, ...trazo }] }))?.trazos[0]?.trama;
+caso("una figura a mano vuelve con su relleno macizo", figura({ rugoso: true, seed: 7, trama: "macizo" }) === "macizo");
+caso("y sin decirlo sigue rayada, como siempre", figura({ rugoso: true, seed: 7 }) === undefined);
+caso("en una figura recta, macizo es lo de fábrica y no se guarda", figura({ trama: "macizo" }) === undefined);
+caso("la rayada sigue rayada", figura({ rugoso: true, seed: 7, trama: "rayado" }) === "rayado");
+
 const sinMedida = carriles([{ tipo: "carril", id: "c2", x: 0, y: 0, nombre: "Sueltas", color: "#4d9fff" }]);
 caso("sin medidas nace con las de un carril, no con las de una nota", sinMedida[0]?.w === 2400 && sinMedida[0]?.h === 520);
 

@@ -27,6 +27,8 @@ import {
   OCASIONES,
   PAUSA_MS,
   recortarConCaida,
+  sonar,
+  sonarUnaVez,
   suenaAhora,
   TOPE_PROPIO_S,
   VOLUMEN_DE_FABRICA,
@@ -127,8 +129,48 @@ ok("uno mudo del todo se deja como está", gananciaParaIgualar(-Infinity) === 1)
 const corto = new Float32Array(sr / 10).fill(0.5);
 ok("uno más corto que la ventana también se mide", Number.isFinite(lufsMomentaneo(corto, sr)));
 
-if (fallos) {
-  console.log(`\n${fallos} FALLA(N)`);
-  process.exit(1);
+// Con el modo dormir puesto no suena nada (`lib/silencio.ts`), con un audio y un
+// Adeorq de mentira: poner el de verdad deja las pantallas a oscuras.
+async function dormido(): Promise<void> {
+  let piezas = 0;
+  let puesto: boolean | "roto" = true;
+  const todo = (): unknown =>
+    new Proxy(function () {}, {
+      get: (_, que) => (que === "state" ? "running" : que === Symbol.toPrimitive ? () => 1 : que === "then" ? undefined : todo()),
+      set: () => true,
+      apply: () => todo(),
+      construct: () => ({}),
+    });
+  const audio = new Proxy({} as Record<string, unknown>, {
+    get: (_, que) =>
+      que === "state" ? "running" : que === "currentTime" ? 0 : que === "sampleRate" ? 8000 : que === "createBuffer" ? (_c: number, n: number) => (piezas++, { getChannelData: () => new Float32Array(n) }) : () => (piezas++, todo()),
+    set: () => true,
+  });
+  Object.assign(globalThis, {
+    AudioContext: function () { return audio; },
+    window: { __TAURI_INTERNALS__: { invoke: async (c: string) => { if (c !== "dormir_puesto" || puesto === "roto") throw new Error(c); return puesto; } } },
+  });
+  const sonada = async (o: "falla" | "decision" | "pregunta") => {
+    piezas = 0;
+    sonar(o);
+    await new Promise((r) => setTimeout(r, 20));
+    return piezas;
+  };
+  ok("con el modo dormir puesto no suena", (await sonada("falla")) === 0, `${piezas} piezas de audio`);
+  ok("y la versión nueva se queda sin sonar, para otro momento", (await sonarUnaVez("actualizacion")) === false);
+  puesto = false;
+  ok("sin él, suena", (await sonada("decision")) > 0, `${piezas} piezas de audio`);
+  puesto = "roto";
+  ok("si no se sabe, suena", (await sonada("pregunta")) > 0, `${piezas} piezas de audio`);
 }
-console.log("\nTodo en verde.");
+
+void dormido().then(() => {
+  if (fallos) {
+    console.log(`\n${fallos} FALLA(N)`);
+    process.exit(1);
+  }
+  console.log("\nTodo en verde.");
+}, (err) => {
+  console.error(err);
+  process.exit(1);
+});

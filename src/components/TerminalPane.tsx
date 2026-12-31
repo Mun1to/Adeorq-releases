@@ -92,6 +92,7 @@ import {
 } from "../lib/redimension";
 import { modoRendimiento } from "../lib/rendimiento";
 import { sessionIdOf } from "../lib/comandos";
+import { seguirSuSesion } from "../lib/seguirSesion";
 import { proveedorDe, sabe } from "../lib/providers";
 import { olvidarTerminal, registrarTerminal } from "../lib/terminales";
 import { elegirEnPanel } from "../lib/elegirEnPanel";
@@ -850,7 +851,7 @@ export default function TerminalPane({
   // la más reciente de la carpeta y puede ser la de otro (Codex: la aprendida).
   // En el Modo Espejo el CLI corre en el árbol de la copia, y su conversación se
   // guarda por ESA carpeta: leída por la tuya, el estado era «no se sabe».
-  const ctx = useContextoDeSesion(kind, shadowSession?.carpeta ?? cwd, joined, sessionIdOf(joined) ?? sidAprendido);
+  const ctx = useContextoDeSesion(kind, shadowSession?.carpeta ?? cwd, joined, sessionIdOf(joined) ?? sidAprendido, (sid) => void seguirSuSesion(id, sid, sessionIdRef.current));
   ctxRef.current = ctx;
   /** La sesión que se llevaría la papelera de la cabecera: la del transcript
    *  (Claude, y Codex con la suya aprendida) o la conversación de agy. */

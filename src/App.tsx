@@ -134,6 +134,7 @@ import { aplicarRendimiento, debeAhorrar, prefRendimiento } from "./lib/rendimie
 import { aplicarForma, prefForma } from "./lib/formaPaneles";
 import type { AccionConsejo } from "./lib/acciones";
 import { sessionIdOf, shellCommand } from "./lib/comandos";
+import { comandoConSesion } from "./lib/seguirSesion";
 import { ponerBarraDelTema, temaEsClaro } from "./lib/barraMac";
 import {
   agyCommand,
@@ -168,7 +169,7 @@ import {
   type TemaSistema,
 } from "./lib/temaSistema";
 import { trioRgb } from "./lib/tonoTerminal";
-import { IDS, lineaDeRetomar, lineasEnVivo, PROVIDERS, providerOf, sabe, type Provider } from "./lib/providers";
+import { IDS, lineasEnVivo, PROVIDERS, providerOf, sabe, type Provider } from "./lib/providers";
 import { planDeArranque } from "./lib/arranque";
 import { actaDeRelevo } from "./lib/relevo";
 import { type Hit } from "./lib/redact";
@@ -1922,15 +1923,11 @@ function App() {
    * esa sesión de Codex como abierta. El proceso no se entera: el efecto que
    * lo lanza en `TerminalPane` solo depende del id y de la carpeta, y el
    * modelo de la cabecera se lee de lo que imprime el CLI, no de la línea.
+   * Y un Claude que sigue en otra tras un `/clear` (`lib/seguirSesion.ts`).
    */
   const aprenderSesion = useCallback((id: number, sessionId: string) => {
-    const conSesion = (p: { command?: string[] }) => {
-      if (sessionIdOf(p.command)) return p.command;
-      const linea = lineaDeRetomar(kindDeComando(p.command?.join(" ") ?? ""), sessionId);
-      return linea ? shellCommand(linea) : p.command;
-    };
-    setPanes((prev) => prev.map((p) => (p.id === id ? { ...p, command: conSesion(p) } : p)));
-    setCanvasPanes((prev) => prev.map((p) => (p.id === id ? { ...p, command: conSesion(p) } : p)));
+    setPanes((prev) => prev.map((p) => (p.id === id ? { ...p, command: comandoConSesion(p.command, sessionId) } : p)));
+    setCanvasPanes((prev) => prev.map((p) => (p.id === id ? { ...p, command: comandoConSesion(p.command, sessionId) } : p)));
   }, []);
 
   const renombrarPane = useCallback((id: number, nombre: string, soloPanel = false) => {

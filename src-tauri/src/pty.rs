@@ -1397,7 +1397,7 @@ pub struct Viva {
 pub fn pty_vivas(app: AppHandle) -> Vec<Viva> {
     fichas(&app)
         .into_iter()
-        .map(|f| Viva { tecleado: crate::mcp::tecleado::de(&app, f.id), id: f.id, cwd: f.cwd, command: f.command })
+        .map(|f| Viva { tecleado: crate::mcp::tecleado::de(&app, f.id), id: f.id, cwd: f.cwd, command: crate::mcp::comando_de_ahora(&app, f.id, f.command) })
         .collect()
 }
 

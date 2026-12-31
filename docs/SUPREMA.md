@@ -246,7 +246,8 @@ sin su clic no (D8). Las rayas son las de la D7 (300k aviso, 400k compacta, 600k
     de quien la abrió), y `ContextInfo.viva` dice si su id está en `~/.claude/sessions/<pid>.json`
     de un proceso vivo. Medido con Claude Code 2.1.314: cada `/clear` pasa ese registro a un id
     nuevo y al salir se borra, así que tras un `/clear` o con el CLI cerrado la de antes no
-    cuenta, ni en la ventana ni en Rust (`carga_de`: ni tokens en la lista ni retener).
+    cuenta, ni en la ventana ni en Rust (`carga_de`: ni tokens en la lista ni retener). Desde el
+    2026-12-31 el panel sigue además en la nueva (`docs/contexto/movil.md`, «Tras un /clear»).
   - **Claude Code por el `kind`**, que se mira sin el encargo: un Codex al que se le encarga algo
     de «claude» ya no recibe `/fin`.
   - **Tercera llave, la caja:** nada se teclea solo si la pantalla no es Claude Code parado en su

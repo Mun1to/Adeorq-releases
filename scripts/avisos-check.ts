@@ -15,6 +15,8 @@
 // escrita otra vez y a mano, contra la misma constante de espera. La regla es
 // de tres líneas; lo que hay que sostener es cuándo dispara y cuándo no.
 
+import { JUNTAR_MS, juntador } from "../src/lib/juntarFines";
+
 let fallos = 0;
 function ok(nombre: string, cond: boolean, detalle = "") {
   if (!cond) fallos++;
@@ -185,6 +187,46 @@ function crearCentral() {
     c.sonados.join() === "12:done",
     "sin los dos puntos, `startsWith` se comería medio tablero",
   );
+}
+
+// ── Los «ha terminado» se juntan (la regla de verdad, `lib/juntarFines.ts`) ──
+{
+  let hora = 0;
+  let cita: { cuando: number; f: () => void } | null = null;
+  const correr = (ms: number) => {
+    hora += ms;
+    if (cita && cita.cuando <= hora) {
+      const { f } = cita;
+      cita = null;
+      f();
+    }
+  };
+  const sonados: string[] = [];
+  const j = juntador({ ahora: () => hora, luego: (f, ms) => void (cita = { cuando: hora + ms, f }) });
+  const fin = (tag: string, sigue: () => boolean = () => true, delante = false) =>
+    j.pedir({ tag, sigueIgual: sigue, suena: () => (delante ? false : (sonados.push(tag), true)) });
+
+  fin("9:done", undefined, true);
+  fin("1:done");
+  ok("el primero suena al momento, y uno callado no gasta el turno", sonados.join() === "1:done", sonados.join());
+  let mirada = false;
+  for (let i = 0; i < 10; i++) {
+    correr(20_000);
+    fin(`${i % 3 === 0 ? 2 : 3}:done`, () => !mirada);
+  }
+  ok("diez más en el rato siguiente no suenan", sonados.length === 1, sonados.join());
+  correr(JUNTAR_MS);
+  ok("y al cumplirse suena uno por todos", sonados.length === 2, sonados.join());
+  correr(1000);
+  fin("4:done", () => !mirada);
+  mirada = true;
+  correr(JUNTAR_MS);
+  ok("lo que ya miraste no suena después", sonados.length === 2, sonados.join());
+  fin("5:done");
+  fin("6:done");
+  j.olvidar("6:");
+  correr(JUNTAR_MS);
+  ok("ni lo de un panel cerrado", sonados.join().endsWith("5:done"), sonados.join());
 }
 
 console.log(fallos === 0 ? "\nTODO BIEN" : `\n${fallos} FALLOS`);

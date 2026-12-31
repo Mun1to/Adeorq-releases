@@ -52,6 +52,14 @@ export function olvidarDelegada(sesion: string | undefined): void {
   if (sesion) GUARDADAS.delete(sesion);
 }
 
+/** Su terminal siguió en otra conversación (`lib/seguirSesion.ts`): vuelve por esa. */
+export function moverDelegada(vieja: string, nueva: string): void {
+  const g = GUARDADAS.get(vieja);
+  if (!g) return;
+  GUARDADAS.delete(vieja);
+  GUARDADAS.set(nueva, g);
+}
+
 /** Si el comando retoma la conversación de una delegada que nadie cerró. */
 export function delegadaDe(command: string[] | undefined): Guardada | undefined {
   const sesion = sessionIdOf(command);

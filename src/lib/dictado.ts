@@ -20,6 +20,8 @@ export interface Dictando {
   fase: "abriendo" | "oyendo" | "escribiendo" | "fallo";
   ms: number;
   nivel: number;
+  microfono?: string;
+  aviso?: string;
   fallo?: string;
 }
 
@@ -60,6 +62,14 @@ async function empezar(panel: number): Promise<void> {
     // Cancelado mientras se abría: se suelta ya, que nadie más lo va a hacer.
     if (mio !== turno) return d.cancelar();
     enMarcha = d;
+    poner({
+      panel,
+      fase: "oyendo",
+      ms: ahora?.panel === panel ? ahora.ms : 0,
+      nivel: ahora?.panel === panel ? ahora.nivel : 0,
+      microfono: d.microfono,
+      aviso: d.aviso,
+    });
     localStorage.setItem(USADO, "1");
   } catch (e) {
     if (mio === turno) fallar(panel, motivo(e));

@@ -575,6 +575,10 @@ http
         const pagina = fs.readFileSync(PAGINA, "utf8");
         return res.end(INGLES ? pagina.replace('<html lang="es">', '<html lang="en">') : pagina);
       }
+      if (url.pathname === "/voz.js") {
+        res.writeHead(200, { "Content-Type": "application/javascript; charset=utf-8" });
+        return res.end(fs.readFileSync(path.join(RAIZ, "src-tauri", "src", "voz", "voz.js"), "utf8"));
+      }
       if (url.pathname === "/api/emparejar") {
         if (v.codigo === "123456") return json(res, 200, { clave: CLAVE, nombre: v.nombre });
         if (codigoOtro && Date.now() >= codigoOtro.hasta) {

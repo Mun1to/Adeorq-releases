@@ -223,8 +223,13 @@ fn vida_de_ahora(app: &tauri::AppHandle) -> Vida {
 
 /// Lo apunta en este arranque (`Puente.tecleados`, lo que lee `la_ficha`) y en disco.
 pub(super) fn guardar(app: &tauri::AppHandle, panel: u32, linea: &str) {
+    guardar_comando(app, panel, vec![linea.to_string()]);
+}
+
+/// Y el comando entero de un panel que siguió en otra conversación
+/// (`conversacion_del_panel` en `mcp.rs`): el suyo, con la de ahora.
+pub(super) fn guardar_comando(app: &tauri::AppHandle, panel: u32, comando: Vec<String>) {
     use tauri::Manager;
-    let comando = vec![linea.to_string()];
     app.state::<super::Puente>().tecleados.lock().unwrap().insert(panel, comando.clone());
     let Some(ruta) = ruta() else { return };
     let (vida, ms) = (vida_de_ahora(app), super::ahora_ms());

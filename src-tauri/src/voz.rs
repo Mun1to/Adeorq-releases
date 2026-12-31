@@ -24,6 +24,21 @@ use tauri::Emitter;
 #[cfg(windows)]
 pub use oido::principal;
 
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Microfono {
+    pub id: String,
+    pub nombre: String,
+    pub predeterminado: bool,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MicrofonoEnUso {
+    pub nombre: String,
+    pub aviso: Option<String>,
+}
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Estado {
@@ -102,13 +117,30 @@ pub fn voz_borrar() -> Result<Estado, String> {
 static DICTADO: AtomicU64 = AtomicU64::new(0);
 
 #[tauri::command(async)]
-pub fn micro_preparar() {
+pub fn microfonos_disponibles() -> Result<Vec<Microfono>, String> {
     #[cfg(windows)]
-    micro::preparar();
+    {
+        return micro::listar();
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(Vec::new())
+    }
 }
 
 #[tauri::command(async)]
-pub fn micro_empezar(pulso: tauri::ipc::Channel<serde_json::Value>) -> Result<(), String> {
+pub fn micro_preparar(microfono: Option<String>) {
+    #[cfg(windows)]
+    micro::preparar(microfono);
+    #[cfg(not(windows))]
+    let _ = microfono;
+}
+
+#[tauri::command(async)]
+pub fn micro_empezar(
+    pulso: tauri::ipc::Channel<serde_json::Value>,
+    microfono: Option<String>,
+) -> Result<MicrofonoEnUso, String> {
     // Antes de abrir nada: al revés, hablas diez segundos para que al soltar te
     // diga que no hay con qué transcribirlo.
     if motor::los_que_hay().is_empty() {
@@ -116,17 +148,17 @@ pub fn micro_empezar(pulso: tauri::ipc::Channel<serde_json::Value>) -> Result<()
     }
     #[cfg(windows)]
     {
-        micro::empezar(Box::new(move |p| {
+        let microfono = micro::empezar(Box::new(move |p| {
             oido::tocar();
             let _ = pulso.send(serde_json::json!(p));
-        }))?;
+        }), microfono)?;
         // Después del micrófono, que es lo que no puede esperar.
         despertar();
-        Ok(())
+        Ok(microfono)
     }
     #[cfg(not(windows))]
     {
-        let _ = pulso;
+        let _ = (pulso, microfono);
         Err("aquí el micrófono lo abre la ventana".into())
     }
 }

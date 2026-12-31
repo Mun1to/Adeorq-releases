@@ -62,6 +62,10 @@ pub struct Delegada {
     /// Lo último que dijo ella misma de cómo acabó (`entregar`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entrega: Option<super::entregar::Entrega>,
+    /// La conversación en la que siguió tras un `/clear` o un `/resume` dentro: la que
+    /// se retoma al reiniciar. Su clave no cambia, que por ella se la encuentra.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sigue_en: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -109,6 +113,38 @@ pub fn clave(sesion: Option<&str>, arranque: u64, panel: u32) -> String {
     }
 }
 
+/// La clave de la delegada de esa conversación: la suya de siempre, o la de la que
+/// siguió en ella (`sigue_en`).
+pub fn clave_de(libro: &Libro, sesion: &str) -> Option<String> {
+    if libro.contains_key(sesion) {
+        return Some(sesion.to_string());
+    }
+    libro.iter().find(|(_, d)| d.sigue_en.as_deref() == Some(sesion)).map(|(k, _)| k.clone())
+}
+
+/// La clave de la delegada que vuelve cuando una terminal retoma `sesion`. No la que
+/// dejó atrás una que siguió en otra: abierta desde la barra, esa ya es de Munir.
+pub fn la_que_retoma(libro: &Libro, sesion: &str) -> Option<String> {
+    let suya = libro.iter().find(|(_, d)| d.sigue_en.as_deref() == Some(sesion)).map(|(k, _)| k.clone());
+    suya.or_else(|| libro.get(sesion).filter(|d| !es_conversacion(sesion) || d.sigue_en.is_none()).map(|_| sesion.to_string()))
+}
+
+/// La terminal que llevaba `vieja` sigue ahora en `nueva`. Si es delegada (`clave`), se
+/// apunta en cuál sigue; y las que abrió ella la reconocen por la nueva, o tras
+/// reiniciar dejaban de ser suyas. Dice si cambió algo.
+pub fn sigue_en_otra(libro: &mut Libro, clave: Option<&str>, vieja: &str, nueva: &str) -> bool {
+    let mut cambio = false;
+    if let Some(d) = clave.and_then(|k| libro.get_mut(k)) {
+        d.sigue_en = Some(nueva.to_string());
+        cambio = true;
+    }
+    for d in libro.values_mut().filter(|d| d.madre_sesion.as_deref() == Some(vieja)) {
+        d.madre_sesion = Some(nueva.to_string());
+        cambio = true;
+    }
+    cambio
+}
+
 /// Si la clave es una conversación, que es lo único que la ventana puede retomar.
 pub fn es_conversacion(clave: &str) -> bool {
     !clave.starts_with("panel-")
@@ -123,8 +159,8 @@ pub fn las_que_siguen(libro: &Libro, paneles: &[(u32, Option<String>)], arranque
     paneles
         .iter()
         .filter_map(|(id, sesion)| {
-            let k = clave(sesion.as_deref(), arranque, *id);
-            libro.get(&k).filter(|d| d.cierre.is_none()).map(|_| (*id, k))
+            let k = la_que_retoma(libro, &clave(sesion.as_deref(), arranque, *id))?;
+            libro[&k].cierre.is_none().then_some((*id, k))
         })
         .collect()
 }
@@ -199,10 +235,9 @@ fn hora(ms: u64, ahora_ms: u64) -> String {
 /// Cómo acabó una que no está en ningún panel, y cuándo (para ordenar y para
 /// la ventana de un día). `None` si no hay nada que contar todavía.
 fn como_acabo(clave: &str, d: &Delegada, visto: Visto, ahora_ms: u64) -> Option<(u64, String)> {
-    let retomar = if es_conversacion(clave) {
-        format!(" Se retoma con `claude --resume {clave}` en su carpeta.")
-    } else {
-        String::new()
+    let retomar = match d.sigue_en.as_deref().or_else(|| es_conversacion(clave).then_some(clave)) {
+        Some(sesion) => format!(" Se retoma con `claude --resume {sesion}` en su carpeta."),
+        None => String::new(),
     };
     if let Some(c) = &d.cierre {
         let rastro = c.rastro.as_ref().map(|r| format!(" Su rastro: {r}")).unwrap_or_default();
@@ -330,7 +365,40 @@ mod tests {
             salida: None,
             cierre: None,
             entrega: None,
+            sigue_en: None,
         }
+    }
+
+    /// Tras un `/clear` (2026-12-31): la delegada se encuentra por la conversación de
+    /// ahora, que es la que retoma el tablero, y las que abrió ella siguen siendo suyas.
+    #[test]
+    fn la_que_sigue_en_otra_conversacion_no_pierde_a_su_madre_ni_a_sus_hijas() {
+        let mut l = Libro::new();
+        l.insert(SID.into(), una("La del clear", HOY));
+        l.insert("hija".into(), Delegada { madre_sesion: Some(SID.into()), ..una("Hija", HOY) });
+        l.insert("ajena".into(), una("Ajena", HOY));
+        assert!(sigue_en_otra(&mut l, Some(SID), SID, "la-nueva"));
+        assert_eq!(clave_de(&l, "la-nueva").as_deref(), Some(SID));
+        assert_eq!(clave_de(&l, SID).as_deref(), Some(SID));
+        assert_eq!(clave_de(&l, "otra"), None);
+        // Cerrar Adeorq y abrirla la hace nacer con la nueva, y al actualizar después se
+        // la reconoce; la vieja abierta desde la barra es de Munir.
+        let paneles = [(4, Some("la-nueva".to_string())), (5, Some(SID.to_string()))];
+        assert_eq!(las_que_siguen(&l, &paneles, 7), vec![(4, SID.to_string())]);
+        // Una consola con su `claude` tecleado va por su número, siga donde siga.
+        l.insert(clave(None, 7, 57), Delegada { sigue_en: Some("x".into()), ..una("Consola", HOY) });
+        assert_eq!(las_que_siguen(&l, &[(57, None)], 7), vec![(57, clave(None, 7, 57))]);
+        assert_eq!(l["hija"].madre_sesion.as_deref(), Some("la-nueva"));
+        assert_eq!(l["ajena"], una("Ajena", HOY), "la de otra madre no se toca");
+        // Otro `/clear`: la de ahora manda.
+        assert!(sigue_en_otra(&mut l, Some(SID), "la-nueva", "la-tercera"));
+        assert_eq!(clave_de(&l, "la-tercera").as_deref(), Some(SID));
+        assert_eq!(clave_de(&l, "la-nueva"), None);
+        assert_eq!(l["hija"].madre_sesion.as_deref(), Some("la-tercera"));
+        assert!(!sigue_en_otra(&mut l, None, "nadie", "x"));
+        // Y lo que se dice para retomarla es la de ahora.
+        let (_, dicho) = como_acabo(SID, &l[SID], Visto::default(), HOY).unwrap();
+        assert!(dicho.contains("--resume la-tercera"), "{dicho}");
     }
 
     fn dir(nombre: &str) -> std::path::PathBuf {

@@ -1728,7 +1728,10 @@ pub fn atender(
                     casa.voz_despierta();
                     movil::trozo(id, parte, &datos, reloj.0).map(|()| json!({ "ok": true }))
                 }
-                ("fin", Some(partes)) => movil::fin(id, partes, |m| casa.voz_a_texto(m)).map(|t| json!({ "texto": t })),
+                ("fin", Some(partes)) => movil::fin(id, Some(partes), |m| casa.voz_a_texto(m)).map(|t| json!({ "texto": t })),
+                // La página se cerró a mitad de un dictado: cuánto hay guardado, y a texto con lo que haya.
+                ("queda", _) => Ok(json!({ "segundos": movil::queda(id, reloj.0) })),
+                ("recuperar", _) => movil::fin(id, None, |m| casa.voz_a_texto(m)).map(|t| json!({ "texto": t })),
                 ("cancelar", _) => {
                     movil::cancelar(id);
                     Ok(json!({ "ok": true }))
@@ -3649,6 +3652,13 @@ mod tests {
         assert!(casa.enviados.borrow().is_empty(), "hablar no manda nada por sí solo");
         assert_eq!(ir(c, json!({ "accion": "cancelar", "id": "v1" })).estado, 200);
         assert_eq!(ir(c, json!({ "accion": "fin", "id": "v1", "parte": 2 })).estado, 409);
+        // La página se cerró a medias: al volver se sabe cuánto hay y se escribe lo que llegó.
+        assert_eq!(ir(c, trozo("v2", 0)).estado, 200);
+        assert_eq!(ir(None, json!({ "accion": "recuperar", "id": "v2" })).estado, 401);
+        assert_eq!(cuerpo_de(&ir(c, json!({ "accion": "queda", "id": "v2" })))["segundos"], json!(1));
+        assert_eq!(cuerpo_de(&ir(c, json!({ "accion": "queda", "id": "v3" })))["segundos"], Value::Null);
+        assert_eq!(cuerpo_de(&ir(c, json!({ "accion": "recuperar", "id": "v2" })))["texto"], json!("/dicho 20000"));
+        assert_eq!(ir(c, json!({ "accion": "cancelar", "id": "v2" })).estado, 200);
         assert!(PAGINA.contains("addModule(\"/voz.js\")"));
     }
 

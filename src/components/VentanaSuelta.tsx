@@ -20,6 +20,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import TerminalPane from "./TerminalPane";
 import ResguardoPanel from "./ResguardoPanel";
 import { anotarRastro, datosPanel, devolverPanel, ptyHistorial, type PaneStatus } from "../lib/pty";
+import { comandoConSesion } from "../lib/seguirSesion";
 import { publicarSuelta } from "../lib/sueltas";
 import { NOTIFY_KEY, type NotifyMode } from "../lib/notify";
 import { useT } from "../lib/i18n";
@@ -48,6 +49,10 @@ export default function VentanaSuelta({ id, nombre }: Props) {
   const estadoRef = useRef<PaneStatus | null>(null);
   const apuntar = useCallback((st: PaneStatus) => {
     estadoRef.current = st;
+  }, []);
+  /** Tras un `/clear` sigue en otra conversación (`lib/seguirSesion.ts`). */
+  const aprender = useCallback((_id: number, sesion: string) => {
+    setDatos((d) => d && { ...d, command: comandoConSesion(d.command, sesion) });
   }, []);
   const [historial, setHistorial] = useState<string | null>(null);
   /** Que el historial se escriba UNA vez. Un segundo render no puede volver a
@@ -141,6 +146,7 @@ export default function VentanaSuelta({ id, nombre }: Props) {
            de trabajo sin querer: la X de Windows y este botón hacen lo mismo. */
         onClose={() => void devolverPanel(id)}
         onStatus={apuntar}
+        onSessionId={aprender}
         onFocusPane={() => {}}
         onSplit={() => {}}
         onToggleMax={() => {}}

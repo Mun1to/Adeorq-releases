@@ -10,16 +10,19 @@
 //! al minuto sin usarse lo suelta y se muere: en reposo no queda nada.
 
 use super::motor::{HZ, TOPE_SEGUNDOS};
+use super::{Microfono, MicrofonoEnUso};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::core::HSTRING;
+use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Media::Audio::{
     eCapture, eConsole, IAudioCaptureClient, IAudioClient, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator,
     AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, WAVEFORMATEX, WAVE_FORMAT_PCM,
+    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, DEVICE_STATE_ACTIVE, WAVEFORMATEX, WAVE_FORMAT_PCM,
 };
-use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED};
+use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ};
 
 const REPOSO: Duration = Duration::from_secs(60);
 /// Lo que se sigue oyendo tras decir «para»: la última sílaba.
@@ -38,8 +41,9 @@ pub struct Pulso {
 
 type Avisar = Box<dyn Fn(Pulso) + Send>;
 enum Orden {
-    Preparar,
-    Empezar(Avisar, Sender<Result<(), String>>),
+    Preparar(Option<String>),
+    Listar(Sender<Result<Vec<Microfono>, String>>),
+    Empezar(Avisar, Option<String>, Sender<Result<MicrofonoEnUso, String>>),
     Parar(Sender<Result<Vec<i16>, String>>),
     Cancelar,
 }
@@ -67,13 +71,19 @@ fn mandar(mut orden: Orden) {
 
 const SIN_HILO: &str = "el micrófono no contesta";
 
-pub fn preparar() {
-    mandar(Orden::Preparar);
+pub fn preparar(microfono: Option<String>) {
+    mandar(Orden::Preparar(microfono));
 }
 
-pub fn empezar(avisar: Avisar) -> Result<(), String> {
+pub fn listar() -> Result<Vec<Microfono>, String> {
     let (tx, rx) = channel();
-    mandar(Orden::Empezar(avisar, tx));
+    mandar(Orden::Listar(tx));
+    rx.recv_timeout(Duration::from_secs(10)).map_err(|_| SIN_HILO.to_string())?
+}
+
+pub fn empezar(avisar: Avisar, microfono: Option<String>) -> Result<MicrofonoEnUso, String> {
+    let (tx, rx) = channel();
+    mandar(Orden::Empezar(avisar, microfono, tx));
     rx.recv_timeout(Duration::from_secs(10)).map_err(|_| SIN_HILO.to_string())?
 }
 
@@ -99,8 +109,23 @@ trait Fuente {
 struct Wasapi {
     enumerador: IMMDeviceEnumerator,
     id: HSTRING,
+    predeterminado: bool,
+    nombre: String,
+    aviso: Option<String>,
     cliente: IAudioClient,
     captura: IAudioCaptureClient,
+}
+
+struct Endpoint {
+    microfono: Microfono,
+    dispositivo: IMMDevice,
+}
+
+struct FuenteAbierta {
+    fuente: Box<dyn Fuente>,
+    seleccionado: Option<String>,
+    nombre: String,
+    aviso: Option<String>,
 }
 
 fn por_que(e: windows::core::Error) -> String {
@@ -124,8 +149,67 @@ unsafe fn el_de_windows(e: &IMMDeviceEnumerator) -> windows::core::Result<(IMMDe
     }
 }
 
+fn texto_hstring(texto: &HSTRING) -> String {
+    texto.to_string_lossy().trim_end_matches('\0').to_owned()
+}
+
+fn id_de(dispositivo: &IMMDevice) -> Result<String, String> {
+    let p = unsafe { dispositivo.GetId().map_err(por_que)? };
+    let id = unsafe { String::from_utf16_lossy(p.as_wide()).trim_end_matches('\0').to_owned() };
+    unsafe { CoTaskMemFree(Some(p.0 as *const _)) };
+    Ok(id)
+}
+
+fn nombre_de(dispositivo: &IMMDevice) -> String {
+    let propiedad = unsafe {
+        let Ok(store) = dispositivo.OpenPropertyStore(STGM_READ) else { return "Micrófono".into() };
+        let Ok(valor) = store.GetValue(&PKEY_Device_FriendlyName) else { return "Micrófono".into() };
+        let Ok(texto) = PropVariantToStringAlloc(&valor) else { return "Micrófono".into() };
+        texto
+    };
+    let nombre = unsafe { String::from_utf16_lossy(propiedad.as_wide()).trim_end_matches('\0').trim().to_owned() };
+    unsafe { CoTaskMemFree(Some(propiedad.0 as *const _)) };
+    if nombre.is_empty() { "Micrófono".into() } else { nombre }
+}
+
+fn endpoints(e: &IMMDeviceEnumerator, id_predeterminado: &str) -> Result<Vec<Endpoint>, String> {
+    let lista = unsafe { e.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE).map_err(por_que)? };
+    let cantidad = unsafe { lista.GetCount().map_err(por_que)? };
+    let mut salidas = Vec::with_capacity(cantidad as usize);
+    for indice in 0..cantidad {
+        let dispositivo = unsafe { lista.Item(indice).map_err(por_que)? };
+        let id = id_de(&dispositivo)?;
+        salidas.push(Endpoint {
+            microfono: Microfono {
+                predeterminado: id == id_predeterminado,
+                id,
+                nombre: nombre_de(&dispositivo),
+            },
+            dispositivo,
+        });
+    }
+    Ok(salidas)
+}
+
+fn elegir_endpoint(disponibles: &[Microfono], predeterminado: &str, elegido: Option<&str>) -> (String, bool) {
+    if let Some(id) = elegido {
+        if disponibles.iter().any(|microfono| microfono.id == id) {
+            return (id.to_owned(), false);
+        }
+        return (predeterminado.to_owned(), true);
+    }
+    (predeterminado.to_owned(), false)
+}
+
+fn enumerar() -> Result<Vec<Microfono>, String> {
+    let enumerador: IMMDeviceEnumerator = unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(por_que)? };
+    let (_, predeterminado) = unsafe { el_de_windows(&enumerador).map_err(por_que)? };
+    let salidas = endpoints(&enumerador, &texto_hstring(&predeterminado))?;
+    Ok(salidas.into_iter().map(|endpoint| endpoint.microfono).collect())
+}
+
 impl Wasapi {
-    fn abrir() -> Result<Self, String> {
+    fn abrir(elegido: Option<&str>) -> Result<Self, String> {
         // El remuestreo lo hace Windows: se le pide lo que quiere el modelo.
         let formato = WAVEFORMATEX {
             wFormatTag: WAVE_FORMAT_PCM as u16,
@@ -138,7 +222,26 @@ impl Wasapi {
         };
         unsafe {
             let enumerador: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(por_que)?;
-            let (aparato, id) = el_de_windows(&enumerador).map_err(por_que)?;
+            let (dispositivo_predeterminado, id_predeterminado) = el_de_windows(&enumerador).map_err(por_que)?;
+            let id_predeterminado_texto = texto_hstring(&id_predeterminado);
+            let disponibles = endpoints(&enumerador, &id_predeterminado_texto)?;
+            let nombres: Vec<Microfono> = disponibles.iter().map(|endpoint| endpoint.microfono.clone()).collect();
+            let (id_elegido, no_disponible) = elegir_endpoint(&nombres, &id_predeterminado_texto, elegido);
+            let usa_predeterminado = id_elegido == id_predeterminado_texto;
+            let (aparato, nombre) = if usa_predeterminado {
+                let nombre = disponibles
+                    .iter()
+                    .find(|endpoint| endpoint.microfono.id == id_predeterminado_texto)
+                    .map(|endpoint| endpoint.microfono.nombre.clone())
+                    .unwrap_or_else(|| nombre_de(&dispositivo_predeterminado));
+                (dispositivo_predeterminado, nombre)
+            } else {
+                let endpoint = disponibles
+                    .into_iter()
+                    .find(|endpoint| endpoint.microfono.id == id_elegido)
+                    .ok_or_else(|| "no encuentro el micrófono elegido".to_string())?;
+                (endpoint.dispositivo, endpoint.microfono.nombre)
+            };
             let cliente: IAudioClient = aparato.Activate(CLSCTX_ALL, None).map_err(por_que)?;
             cliente
                 .Initialize(
@@ -151,7 +254,15 @@ impl Wasapi {
                 )
                 .map_err(por_que)?;
             let captura: IAudioCaptureClient = cliente.GetService().map_err(por_que)?;
-            Ok(Wasapi { enumerador, id, cliente, captura })
+            Ok(Wasapi {
+                enumerador,
+                id: HSTRING::from(id_elegido),
+                predeterminado: usa_predeterminado,
+                nombre,
+                aviso: no_disponible.then(|| "El micrófono elegido no está conectado; se usa el de Windows.".into()),
+                cliente,
+                captura,
+            })
         }
     }
 }
@@ -159,7 +270,10 @@ impl Wasapi {
 impl Fuente for Wasapi {
     /// Si ha enchufado unos cascos desde que se preparó, el bueno es otro.
     fn vale_todavia(&self) -> bool {
-        unsafe { el_de_windows(&self.enumerador).is_ok_and(|(_, id)| id == self.id) }
+        if self.predeterminado {
+            return unsafe { el_de_windows(&self.enumerador).is_ok_and(|(_, id)| id == self.id) };
+        }
+        endpoints(&self.enumerador, "").is_ok_and(|lista| lista.iter().any(|endpoint| endpoint.microfono.id == texto_hstring(&self.id)))
     }
     fn arrancar(&mut self) -> Result<(), String> {
         unsafe { self.cliente.Start().map_err(por_que) }
@@ -214,13 +328,33 @@ impl Fuente for Archivo {
     fn parar(&mut self) {}
 }
 
-fn abrir() -> Result<Box<dyn Fuente>, String> {
+fn abrir(seleccionado: Option<&str>) -> Result<FuenteAbierta, String> {
     #[cfg(debug_assertions)]
     if let Ok(ruta) = std::env::var("ADEORQ_MICRO_WAV") {
         let muestras = super::motor::de_wav(&std::fs::read(ruta).map_err(|e| e.to_string())?)?;
-        return Ok(Box::new(Archivo { muestras, desde: Instant::now(), leidas: 0 }));
+        return Ok(FuenteAbierta {
+            fuente: Box::new(Archivo { muestras, desde: Instant::now(), leidas: 0 }),
+            seleccionado: seleccionado.map(str::to_owned),
+            nombre: "Micrófono de prueba".into(),
+            aviso: None,
+        });
     }
-    Ok(Box::new(Wasapi::abrir()?))
+    let mut wasapi = match Wasapi::abrir(seleccionado) {
+        Ok(wasapi) => wasapi,
+        Err(error)
+            if seleccionado.is_some()
+                && matches!(error.as_str(), "no encuentro ningún micrófono conectado" | "el micrófono se ha desconectado") =>
+        {
+            let mut wasapi = Wasapi::abrir(None)?;
+            wasapi.aviso = Some("El micrófono elegido no está conectado; se usa el de Windows.".into());
+            wasapi
+        }
+        Err(error) => return Err(error),
+    };
+    let aviso = wasapi.aviso.take();
+    let nombre = wasapi.nombre.clone();
+    let seleccionado = if aviso.is_some() { None } else { seleccionado.map(str::to_owned) };
+    Ok(FuenteAbierta { fuente: Box::new(wasapi), seleccionado, nombre, aviso })
 }
 
 /// De la fuerza del sonido a una barra: de -55 dB (un cuarto callado) a -10.
@@ -253,7 +387,7 @@ fn llevar(ordenes: &Receiver<Orden>) {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     }
-    let mut fuente: Option<Box<dyn Fuente>> = None;
+    let mut fuente: Option<FuenteAbierta> = None;
     let mut grabando: Option<Grabando> = None;
     loop {
         let espera = if grabando.as_ref().is_some_and(|g| !g.acabado) { CADA } else { REPOSO };
@@ -263,16 +397,23 @@ fn llevar(ordenes: &Receiver<Orden>) {
             Err(RecvTimeoutError::Disconnected) => return,
         };
         match orden {
-            Some(Orden::Preparar) => {
-                if grabando.is_none() && !fuente.as_ref().is_some_and(|f| f.vale_todavia()) {
-                    fuente = abrir().ok();
+            Some(Orden::Preparar(seleccionado)) => {
+                if grabando.is_none()
+                    && !fuente.as_ref().is_some_and(|f| {
+                        f.seleccionado == seleccionado && f.fuente.vale_todavia()
+                    })
+                {
+                    fuente = abrir(seleccionado.as_deref()).ok();
                 }
             }
-            Some(Orden::Empezar(avisar, tx)) => {
+            Some(Orden::Listar(tx)) => {
+                let _ = tx.send(enumerar());
+            }
+            Some(Orden::Empezar(avisar, seleccionado, tx)) => {
                 if let (Some(_), Some(f)) = (grabando.take(), fuente.as_mut()) {
-                    f.parar();
+                    f.fuente.parar();
                 }
-                let r = arrancar(&mut fuente);
+                let r = arrancar(&mut fuente, seleccionado.as_deref());
                 if r.is_ok() {
                     grabando = Some(Grabando { muestras: Vec::new(), desde: Instant::now(), avisar, dicho: 0, acabado: false });
                 }
@@ -283,8 +424,8 @@ fn llevar(ordenes: &Receiver<Orden>) {
                     Some(mut g) => {
                         if let (false, Some(f)) = (g.acabado, fuente.as_mut()) {
                             std::thread::sleep(COLA);
-                            let _ = f.leer(&mut g.muestras);
-                            f.parar();
+                            let _ = f.fuente.leer(&mut g.muestras);
+                            f.fuente.parar();
                         }
                         Ok(g.muestras)
                     }
@@ -293,7 +434,7 @@ fn llevar(ordenes: &Receiver<Orden>) {
             }
             Some(Orden::Cancelar) => {
                 if let (Some(_), Some(f)) = (grabando.take(), fuente.as_mut()) {
-                    f.parar();
+                    f.fuente.parar();
                 }
             }
             None if grabando.is_none() => {
@@ -313,10 +454,10 @@ fn llevar(ordenes: &Receiver<Orden>) {
         if g.acabado {
             continue;
         }
-        let leido = f.leer(&mut g.muestras);
+        let leido = f.fuente.leer(&mut g.muestras);
         if leido.is_err() || g.muestras.len() >= TOPE_SEGUNDOS * HZ {
             g.acabado = true;
-            f.parar();
+            f.fuente.parar();
             g.contar(true);
             if leido.is_err() {
                 fuente = None;
@@ -327,21 +468,35 @@ fn llevar(ordenes: &Receiver<Orden>) {
     }
 }
 
-fn arrancar(fuente: &mut Option<Box<dyn Fuente>>) -> Result<(), String> {
+fn arrancar(fuente: &mut Option<FuenteAbierta>, seleccionado: Option<&str>) -> Result<MicrofonoEnUso, String> {
+    let clave = seleccionado.map(str::to_owned);
     if let Some(f) = fuente.as_mut() {
-        if f.vale_todavia() && f.arrancar().is_ok() {
-            return Ok(());
+        if f.seleccionado == clave && f.fuente.vale_todavia() && f.fuente.arrancar().is_ok() {
+            return Ok(MicrofonoEnUso { nombre: f.nombre.clone(), aviso: f.aviso.clone() });
         }
     }
-    let mut f = abrir()?;
-    f.arrancar()?;
-    *fuente = Some(f);
-    Ok(())
+    let mut nueva = abrir(seleccionado)?;
+    nueva.fuente.arrancar()?;
+    let usado = MicrofonoEnUso { nombre: nueva.nombre.clone(), aviso: nueva.aviso.clone() };
+    *fuente = Some(nueva);
+    Ok(usado)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn microfono(id: &str, nombre: &str, predeterminado: bool) -> Microfono {
+        Microfono { id: id.into(), nombre: nombre.into(), predeterminado }
+    }
+
+    #[test]
+    fn el_elegido_se_usa_y_el_que_falta_vuelve_al_de_windows() {
+        let disponibles = vec![microfono("windows", "Micrófono del portátil", true), microfono("usb", "fifine SC3", false)];
+        assert_eq!(elegir_endpoint(&disponibles, "windows", Some("usb")), ("usb".into(), false));
+        assert_eq!(elegir_endpoint(&disponibles, "windows", Some("desenchufado")), ("windows".into(), true));
+        assert_eq!(elegir_endpoint(&disponibles, "windows", None), ("windows".into(), false));
+    }
 
     #[test]
     fn el_nivel_va_de_nada_a_todo() {
@@ -361,7 +516,7 @@ mod tests {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
         let t = Instant::now();
-        let mut f = Wasapi::abrir().unwrap();
+        let mut f = Wasapi::abrir(None).unwrap();
         println!("preparar: {} ms", t.elapsed().as_millis());
         let mut m = Vec::new();
         std::thread::sleep(Duration::from_millis(400));

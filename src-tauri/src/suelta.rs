@@ -235,7 +235,7 @@ pub struct DatosPanel {
 #[tauri::command]
 pub fn datos_panel(app: AppHandle, id: u32) -> Result<DatosPanel, String> {
     let f = crate::pty::ficha(&app, id).ok_or(format!("la terminal {id} ya no existe"))?;
-    Ok(DatosPanel { cwd: f.cwd, command: f.command })
+    Ok(DatosPanel { cwd: f.cwd, command: crate::mcp::comando_de_ahora(&app, id, f.command) })
 }
 
 /// Dónde está el ratón AHORA, en píxeles físicos de la pantalla.

@@ -1493,6 +1493,10 @@ export default function Foreman({ exec, onClose, dictarAlAbrir, onRepartir, enLa
             <div className="fm-rec" data-on={oyendo}>
               <span className="fm-rec-punto" />
               {oyendo ? t("REC · grabando, Ctrl+Mayús+M para parar") : t("Transcribiendo…")}
+              {oyendo && dictadoRef.current?.microfono && (
+                <span>{t("Micrófono: {nombre}", { nombre: dictadoRef.current.microfono })}</span>
+              )}
+              {oyendo && dictadoRef.current?.aviso && <span>{t(dictadoRef.current.aviso)}</span>}
             </div>
           )}
           {vozError && <p className="np-err">{vozError}</p>}

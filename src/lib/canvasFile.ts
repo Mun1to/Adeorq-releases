@@ -450,7 +450,11 @@ export function parsear(raw: string): CanvasFile | null {
       // fábrica igual a como se pintaba antes de que existieran (macizo,
       // esquinas redondeadas, línea recta), así que un tablero guardado con una
       // versión anterior se abre exactamente igual.
-      trama: r.trama === "rayado" || r.trama === "cruzado" ? r.trama : undefined,
+      // En una figura a mano, «macizo» hay que decirlo: sin él sale rayada.
+      trama:
+        r.trama === "rayado" || r.trama === "cruzado" || (r.trama === "macizo" && r.rugoso === true)
+          ? r.trama
+          : undefined,
       vivas: r.vivas === true ? true : undefined,
       curva: r.curva === true ? true : undefined,
       // El dado del temblor. Si viene rugoso sin dado (archivo tocado a mano),

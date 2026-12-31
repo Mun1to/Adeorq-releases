@@ -1,4 +1,49 @@
 {
+  "0.9.288": [
+    {
+      "vista": "ajustes",
+      "ajustes": "movil",
+      "donde": [
+        ".movil-cab"
+      ],
+      "es": {
+        "titulo": "En el móvil, leer hacia arriba ya no salta",
+        "texto": "Aunque la terminal siga trabajando, la línea que lees no se mueve. El historial ya no desaparece un momento, tras un /clear sigue la conversación nueva, y un audio a medias se puede recuperar."
+      },
+      "en": {
+        "titulo": "On the phone, reading back no longer jumps",
+        "texto": "Even while the terminal works, the line you are reading stays put. The history no longer vanishes for a moment, after a /clear it follows the new conversation, and a cut recording can be recovered."
+      }
+    },
+    {
+      "vista": "ajustes",
+      "ajustes": "atajos",
+      "donde": [
+        ".voz-micro-ajuste"
+      ],
+      "es": {
+        "titulo": "Elige con qué micrófono dictas",
+        "texto": "Antes se usaba siempre el de Windows, que puede ser el de tu webcam y encenderla. Aquí eliges otro, y al dictar ves cuál está escuchando."
+      },
+      "en": {
+        "titulo": "Choose the microphone you dictate with",
+        "texto": "It always used the Windows one, which may be your webcam's and turn it on. Pick another here, and while you dictate you see which one is listening."
+      }
+    },
+    {
+      "vista": "ajustes",
+      "ajustes": "avisos",
+      "bloque": "Avisos",
+      "es": {
+        "titulo": "Menos sonidos de «ha terminado»",
+        "texto": "Con varias terminales, los que llegan seguidos suenan una vez cada cinco minutos. Lo que espera tu respuesta suena siempre. Y con el modo dormir puesto, el PC se calla."
+      },
+      "en": {
+        "titulo": "Fewer “finished” sounds",
+        "texto": "With several terminals, the ones that come close together ring once every five minutes. What waits for your answer always rings. And in sleep mode the PC stays silent."
+      }
+    }
+  ],
   "0.9.287": [],
   "0.9.286": [
     {

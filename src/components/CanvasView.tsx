@@ -17,6 +17,7 @@ import {
   type NodeChange,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { encajarTodo } from "../lib/encajarTodo";
 import { cajaNodo, medida, NODE_H, NODE_W } from "../lib/cajaDeNodo";
 import { open as abrirArchivo, save as guardarComo } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -2503,7 +2504,7 @@ ${ruta}` : ruta;
           return;
         case "encajar":
           e.preventDefault();
-          void flow.fitView({ duration: 400, padding: 0.15 });
+          encajarTodo(flow, trazosRef.current);
           return;
         case "soltar":
           // Esc hace dos cosas según lo que haya puesto, y en este orden: suelta
@@ -2952,7 +2953,7 @@ ${ruta}` : ruta;
             : t("Lienzo importado sin abrir terminales."),
         );
       }
-      window.setTimeout(() => void flow.fitView({ duration: 400, padding: 0.15 }), 250);
+      window.setTimeout(() => encajarTodo(flow, trazosRef.current), 250);
     },
     [
       place,
@@ -3119,7 +3120,7 @@ ${ruta}` : ruta;
       {
         label: t("Encajar todo en la pantalla"),
         hint: comoTexto(mapaRef.current.encajar),
-        onClick: () => void flow.fitView({ duration: 400, padding: 0.15 }),
+        onClick: () => encajarTodo(flow, trazosRef.current),
       },
       {
         label: t("Borrar todo el dibujo"),

@@ -135,6 +135,13 @@ pub fn sesion_del_comando(comando: &[String]) -> Option<String> {
     None
 }
 
+/// El mismo comando con la conversación `nueva` en vez de la que nombra. `None` si no
+/// nombra ninguna.
+pub fn con_otra_sesion(comando: &[String], nueva: &str) -> Option<Vec<String>> {
+    let vieja = sesion_del_comando(comando)?;
+    Some(comando.iter().map(|t| t.replace(&vieja, nueva)).collect())
+}
+
 /// «2026-10-15 03:20» en UTC, a partir de milisegundos desde 1970. Sin crate de
 /// fechas, con el algoritmo de Howard Hinnant (el mismo que `chat::hoy`).
 pub(crate) fn fecha_hora_utc(ms: u64) -> (String, String) {

@@ -78,7 +78,9 @@ export default function PanelPedir({ onPedir }: { onPedir: (texto: string) => vo
   };
 
   const nota = oyendo
-    ? t("Te escucho. Pulsa otra vez para terminar.")
+    ? dictado.current?.aviso
+      ? `${t(dictado.current.aviso)} ${t("Micrófono: {nombre}", { nombre: dictado.current.microfono })}`
+      : t("Te escucho: {nombre}", { nombre: dictado.current?.microfono ?? t("El de Windows") })
     : transcribiendo
       ? t("Transcribiendo…")
       : (vozError ?? t("Adeo lo reparte en sesiones y el router elige el modelo."));

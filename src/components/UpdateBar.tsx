@@ -11,6 +11,7 @@ import { useT } from "../lib/i18n";
 import { anotarRastro, terminalesPorActualizar } from "../lib/pty";
 import { useCabina } from "../lib/cabina";
 import { cambiarDeVersion, quienFrena, trabajando } from "../lib/actualizar";
+import { pcEnSilencio } from "../lib/silencio";
 import { despertarSonido, sonarUnaVez } from "../lib/sonidos";
 import { AdeorqMark, CloseIcon, DownloadIcon } from "./Icons";
 
@@ -127,6 +128,7 @@ export default function UpdateBar() {
     } catch {
       // Sin almacenamiento, mejor callar que sonar en cada arranque.
     }
+    if (await pcEnSilencio()) return;
     try {
       let granted = await isPermissionGranted();
       if (!granted) granted = (await requestPermission()) === "granted";

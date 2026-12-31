@@ -1,6 +1,6 @@
 [package]
 name = "adeorq"
-version = "0.9.287"
+version = "0.9.288"
 description = "El ADE de la casa: panel de vibe coding con terminales reales"
 authors = ["Munir Torres Athayde"]
 license = "AGPL-3.0-only"
@@ -155,10 +155,12 @@ windows = { version = "0.62", features = [
     "Media_Control",
     "Foundation",
     "Win32_Foundation",
+    "Win32_Devices_FunctionDiscovery",
     "Win32_Media_Audio",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
     "Win32_System_Threading",
     "Win32_Security_Credentials",
     # Qué modificadores lleva una tecla pulsada dentro del navegador (`navegador.rs`).

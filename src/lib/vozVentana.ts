@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { detectLang } from "./i18n";
+import { abrirMicrofono, type SeleccionMicrofono } from "./microfono";
 import type { Dictado, Pulso } from "./voz";
 
 // Grabar con el navegador, para Mac y Linux (en Windows, `voz/micro.rs`). Va
@@ -82,12 +83,18 @@ function porQueNoElMicro(e: unknown): string {
  * pulsas el botón de hablar, y se suelta al volver a pulsarlo. El permiso es
  * el gesto.
  */
-export async function dictarPorLaVentana(alPulso?: (p: Pulso) => void): Promise<Dictado> {
+export async function dictarPorLaVentana(
+  alPulso?: (p: Pulso) => void,
+  seleccionado?: SeleccionMicrofono,
+): Promise<Dictado> {
   let stream: MediaStream;
+  let microfono: string;
+  let aviso: string;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-    });
+    const abierto = await abrirMicrofono(navigator.mediaDevices, seleccionado);
+    stream = abierto.stream;
+    microfono = abierto.nombre;
+    aviso = abierto.aviso;
   } catch (e) {
     // El nombre pelado del DOMException («NotFoundError») no le dice a nadie
     // qué hacer a continuación, y este error se lee justo cuando ibas a hablar.
@@ -124,6 +131,8 @@ export async function dictarPorLaVentana(alPulso?: (p: Pulso) => void): Promise<
   };
 
   return {
+    microfono,
+    aviso,
     cancelar: () => {
       try {
         rec.stop();

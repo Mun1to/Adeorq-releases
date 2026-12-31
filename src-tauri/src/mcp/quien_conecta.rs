@@ -119,6 +119,45 @@ fn claudes_hasta_la_terminal(_app: &tauri::AppHandle, _puntas: Option<(SocketAdd
     None
 }
 
+/// La conversación que corre AHORA en la terminal `panel`, según el registro de los
+/// Claude Code en marcha (`sessions::claudes_en_marcha`).
+///
+/// El comando de un panel dice con cuál NACIÓ. Tras un `/clear` o un `/resume` dentro,
+/// Claude Code sigue en otra con el mismo proceso, y Adeorq leía la vieja para siempre:
+/// la terminal de Orquio General salió «lista» once horas mientras trabajaba, con el
+/// historial cortado en el móvil (Munir, 2026-12-31).
+pub(super) fn conversacion_de_la_terminal(app: &tauri::AppHandle, panel: u32, registro: &[(u32, String)]) -> Option<String> {
+    let paneles: HashMap<u32, u32> = crate::pty::fichas(app).into_iter().filter_map(|f| Some((f.pid?, f.id))).collect();
+    let padres: HashMap<u32, u32> = crate::pulso::foto_procesos().into_iter().map(|(pid, padre, _)| (pid, padre)).collect();
+    la_de_fuera(registro, &padres, nacio, &paneles, panel)
+}
+
+/// Del registro, la del Claude Code más cercano a la terminal: uno que el suyo lanzó
+/// por dentro (un `claude -p` de su Bash) cuelga más abajo y no es la del panel. Dos a
+/// la misma altura son una duda, y con dudas nada cambia.
+fn la_de_fuera(registro: &[(u32, String)], padres: &HashMap<u32, u32>, nacio: impl Fn(u32) -> Option<u64>, paneles: &HashMap<u32, u32>, panel: u32) -> Option<String> {
+    let mut suyas: Vec<(usize, &str)> = registro
+        .iter()
+        .filter_map(|(pid, sesion)| {
+            let (p, camino) = subir_por(*pid, padres, &nacio, paneles)?;
+            (p == panel).then_some((camino.len(), sesion.as_str()))
+        })
+        .collect();
+    suyas.sort_unstable();
+    match suyas.as_slice() {
+        [(a, _), (b, _), ..] if a == b => None,
+        [(_, sesion), ..] => Some((*sesion).to_string()),
+        [] => None,
+    }
+}
+
+/// Fuera de Windows un proceso huérfano cambia de padre en el acto, así que el que
+/// sale en la foto es el de verdad y no hace falta comparar fechas.
+#[cfg(not(windows))]
+fn nacio(_pid: u32) -> Option<u64> {
+    Some(0)
+}
+
 /// Cuántos de esos procesos son un Claude Code.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn cuantos_claude(camino: &[u32], nombres: &HashMap<u32, &str>) -> usize {
@@ -291,6 +330,25 @@ mod tests {
         // Un node cualquiera no cuenta: un Claude Code de npm no se distingue de él.
         let npm: HashMap<u32, &str> = [(60, "node.exe"), (30, "node.exe")].into_iter().collect();
         assert_eq!(cuantos_claude(&subir_por(70, &padres, igual, &paneles).unwrap().1, &npm), 0);
+    }
+
+    /// Munir, 2026-12-31: la terminal 1 nació con una conversación, hizo un `/clear`
+    /// y siguió once horas en otra conversación, con el mismo proceso.
+    #[test]
+    fn tras_un_clear_la_conversacion_es_la_del_registro() {
+        // 20 es la terminal 1 (su envoltorio) con Claude Code (30), que lanzó por su Bash
+        // (50) un `claude -p` (60). 21 es la terminal 2, con el suyo (31).
+        let padres = mapa(&[(60, 50), (50, 30), (30, 20), (20, 1), (31, 21), (21, 1), (1, 0), (99, 1)]);
+        let paneles = mapa(&[(20, 1), (21, 2)]);
+        let registro = |r: &[(u32, &str)]| r.iter().map(|(p, s)| (*p, s.to_string())).collect::<Vec<_>>();
+        let todas = registro(&[(60, "del-claude-p"), (31, "la-de-la-dos"), (30, "la-nueva"), (99, "la-de-fuera-de-adeorq")]);
+        assert_eq!(la_de_fuera(&todas, &padres, igual, &paneles, 1).as_deref(), Some("la-nueva"), "la suya, y no la del que lanzó por dentro");
+        assert_eq!(la_de_fuera(&todas, &padres, igual, &paneles, 2).as_deref(), Some("la-de-la-dos"));
+        assert_eq!(la_de_fuera(&todas, &padres, igual, &paneles, 3), None, "una terminal sin Claude Code");
+        assert_eq!(la_de_fuera(&registro(&[(99, "la-de-fuera-de-adeorq")]), &padres, igual, &paneles, 1), None, "con el suyo cerrado, no se adivina");
+        // Dos a la misma altura: no se sabe cuál es.
+        let dos = mapa(&[(30, 20), (32, 20), (20, 1), (1, 0)]);
+        assert_eq!(la_de_fuera(&registro(&[(30, "a"), (32, "b")]), &dos, igual, &paneles, 1), None);
     }
 
     #[test]

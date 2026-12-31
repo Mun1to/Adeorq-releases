@@ -51,6 +51,7 @@ export const COMPROBADORES = [
   "sonda-check.mjs",
   "ventana-check.mjs",
   "mac-check.mjs",
+  "microfono-check.mjs",
   "lienzo-check.mjs",
   "xterm-check.mjs",
   "mascota-movil-check.mjs",

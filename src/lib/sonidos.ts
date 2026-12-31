@@ -17,6 +17,8 @@
 // por debajo porque lo provocas tú; el temporizador, 2,5 dB por encima, como ya
 // sonaba). La medida la repite `scripts/sonidos-medir.html`.
 
+import { pcEnSilencio } from "./silencio";
+
 export type Ocasion =
   | "termina"
   | "pregunta"
@@ -791,13 +793,22 @@ export function tocarDeCasa(ctx: BaseAudioContext, sal: AudioNode, o: Ocasion, t
   })[o](t);
 }
 
-/** Suena una ocasión si está encendida, con el volumen de Ajustes. */
+/** Suena una ocasión si está encendida, con el volumen de Ajustes. Con el modo
+    dormir puesto no suena ninguna. */
 export function sonar(o: Ocasion): void {
   const a = leerAjustes();
   const ahora = Date.now();
   if (!suenaAhora(o, a, ultimas.get(o), ahora)) return;
   ultimas.set(o, ahora);
-  tocar(o, a);
+  // Aquí y no tras la pregunta: donde el audio pide un gesto, el permiso es de este momento.
+  try {
+    contexto();
+  } catch {
+    return;
+  }
+  void pcEnSilencio().then((si) => {
+    if (!si) tocar(o, a);
+  });
 }
 
 /**
@@ -810,6 +821,7 @@ export function sonar(o: Ocasion): void {
  */
 export async function sonarUnaVez(o: Ocasion): Promise<boolean> {
   if (!suenaAhora(o, leerAjustes(), undefined, Date.now())) return true;
+  if (await pcEnSilencio()) return false;
   try {
     const ctx = contexto();
     if (ctx.state !== "running") await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 1000))]);

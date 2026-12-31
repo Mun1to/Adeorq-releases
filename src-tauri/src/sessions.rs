@@ -162,9 +162,13 @@ pub(crate) fn read_tail(path: &Path) -> std::io::Result<Arc<Vec<String>>> {
 /// primera se tira cuando el corte cae a mitad: media línea de JSON no se puede
 /// leer y ensuciaría todo lo que viniera detrás.
 fn leer_cola(path: &Path, size: u64) -> std::io::Result<Vec<String>> {
+    leer_cola_desde(path, size, TAIL_BYTES)
+}
+
+/// Lo mismo, empezando por una ventana más ancha que la de siempre.
+fn leer_cola_desde(path: &Path, size: u64, mut ventana: u64) -> std::io::Result<Vec<String>> {
     let mut f = std::fs::File::open(path)?;
     let mut data = Vec::new();
-    let mut ventana = TAIL_BYTES;
     loop {
         if size <= ventana {
             f.seek(SeekFrom::Start(0))?;
@@ -258,7 +262,20 @@ fn pid_alive(pid: u32) -> bool {
 }
 
 fn live_session_ids() -> HashSet<String> {
-    let mut live = HashSet::new();
+    claudes_en_marcha().into_iter().map(|c| c.sesion).collect()
+}
+
+/// Un Claude Code en marcha, con la conversación que lleva AHORA: tras un `/clear` o un
+/// `/resume` dentro, su registro pasa a la nueva.
+pub(crate) struct EnMarcha {
+    pub pid: u32,
+    pub sesion: String,
+    /// El de una terminal, y no un `claude -p` que contesta y sale.
+    pub interactivo: bool,
+}
+
+pub(crate) fn claudes_en_marcha() -> Vec<EnMarcha> {
+    let mut live = Vec::new();
     // Cada cuenta lleva su propio registro de sesiones vivas, así que se miran
     // todas: si no, una conversación abierta con la segunda cuenta nunca se
     // marcaría como viva y Adeorq dejaría abrirla dos veces, que es justo lo
@@ -277,7 +294,8 @@ fn live_session_ids() -> HashSet<String> {
             let sid = v["sessionId"].as_str().unwrap_or_default();
             let pid = v["pid"].as_u64().unwrap_or(0) as u32;
             if !sid.is_empty() && pid != 0 && pid_alive(pid) {
-                live.insert(sid.to_owned());
+                let interactivo = v["kind"].as_str().is_none_or(|k| k == "interactive");
+                live.push(EnMarcha { pid, sesion: sid.to_owned(), interactivo });
             }
         }
     }
@@ -2670,7 +2688,7 @@ pub(crate) fn transcript_de(cwd: &str, session_id: Option<&str>) -> Option<PathB
 
 /// El id llega del front y va a una ruta: con barras, «..» o una ruta entera
 /// (que `join` toma tal cual) se leía cualquier `.jsonl` del disco.
-fn id_valido(id: &str) -> bool {
+pub(crate) fn id_valido(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
@@ -2784,7 +2802,28 @@ fn context_at(projects: &Path, cwd: &str, session_id: Option<String>) -> Option<
 
 /// Lo que se puede decir de un transcript ya localizado. Separado de la
 /// búsqueda porque encontrarlo depende de la cuenta y leerlo no.
+///
+/// Un resultado enorme (una captura leída, 1,3 MB) deja la última línea de gasto
+/// fuera de la cola de siempre, y sin ella la terminal pasaba por una recién
+/// abierta hasta que el agente volvía a hablar: en el móvil se iban el Chat, el
+/// historial y «Parar» (Munir, 2026-12-31). Mientras no salga gasto se mira más
+/// atrás, con el techo de siempre; con él a la vista no se lee nada de más.
 fn context_de(path: &Path) -> Option<ContextInfo> {
+    let mut info = contexto_en(path, &read_tail(path).ok()?);
+    let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let mut ventana = TAIL_BYTES;
+    while info.as_ref().is_none_or(|i| i.used == 0) && ventana < size.min(TAIL_MAX) {
+        ventana = (ventana * 4).min(TAIL_MAX);
+        let Ok(lines) = leer_cola_desde(path, size, ventana) else {
+            break;
+        };
+        info = contexto_en(path, &lines).or(info);
+    }
+    info
+}
+
+/// Lo que dicen de su sesión estas líneas del final de su transcript.
+fn contexto_en(path: &Path, lines: &[String]) -> Option<ContextInfo> {
     // Who this transcript belongs to, named the way every other command names
     // it: the folder under ~/.claude/projects, and the file's own stem.
     let session_id = path
@@ -2797,20 +2836,19 @@ fn context_de(path: &Path) -> Option<ContextInfo> {
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
 
-    let lines = read_tail(path).ok()?;
     let fresh = std::fs::metadata(path)
         .and_then(|m| m.modified())
         .and_then(|t| t.elapsed().map_err(std::io::Error::other))
         .map(|age| age.as_secs() < AGENTS_STALE_S)
         .unwrap_or(false);
-    let (agents_live, agents_total) = count_agents(&lines, fresh);
+    let (agents_live, agents_total) = count_agents(lines, fresh);
     // Same reading the session list uses, so a pane and its row never disagree.
-    let state = last_message_state(&lines)
+    let state = last_message_state(lines)
         .map(|(_, s)| s)
         .unwrap_or_default();
-    let title = titulo_de(&lines);
-    let sin_cuota = parada_por_cuota(&lines);
-    let goal = goal_pendiente(&lines);
+    let title = titulo_de(lines);
+    let sin_cuota = parada_por_cuota(lines);
+    let goal = goal_pendiente(lines);
     // Compacting throws the whole conversation away and leaves a summary, so
     // the `usage` further back describes tokens that are no longer loaded. The
     // panel kept showing that old figure until the next turn wrote a new one:
@@ -2876,9 +2914,9 @@ fn context_de(path: &Path) -> Option<ContextInfo> {
             title,
             viva: false,
             sin_cuota,
-            ultima_llamada_ms: inicio_de_llamada(&lines, i, &v),
+            ultima_llamada_ms: inicio_de_llamada(lines, i, &v),
             goal,
-            cache_hora: cache_de_una_hora(&lines, i),
+            cache_hora: cache_de_una_hora(lines, i),
         });
     }
     // Compacted so recently that the tail we read holds no usage line at all:
@@ -4901,6 +4939,40 @@ otra
         std::fs::write(claude.join("s.jsonl"), format!("{viejo}{nuevo}")).unwrap();
         let info = context_at(&projects, &cwd.to_string_lossy(), None).unwrap();
         assert_eq!(info.used, 20_009, "a turn after the mark wins over the mark");
+    }
+
+    /// Munir, 2026-12-31, desde el móvil: «no podía ver el historial ni cambiar al
+    /// modo chat». Un resultado de 1,3 MB (una captura leída) dejó la última línea
+    /// de gasto a 2 MB del final: la cola no la traía, y la terminal pasaba por una
+    /// recién abierta, sin conversación, sin modelo y sin estado, hasta que el
+    /// agente volvía a hablar.
+    #[test]
+    fn un_resultado_enorme_no_borra_de_quien_es_la_terminal() {
+        let dir = std::env::temp_dir().join(format!("adeorq-gasto-lejos-{}", std::process::id()));
+        let cwd = dir.join("proj");
+        let projects = dir.join("projects");
+        let claude = projects.join(encode_claude(&cwd.to_string_lossy()));
+        std::fs::create_dir_all(&claude).unwrap();
+        let gasto = concat!(
+            r#"{"type":"assistant","message":{"model":"claude-opus-5-6","usage":"#,
+            r#"{"input_tokens":9,"cache_read_input_tokens":379000,"cache_creation_input_tokens":0},"#,
+            r#""content":[{"type":"tool_use","name":"Read","input":{}}]}}"#,
+        );
+        let captura = format!(
+            r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","content":"{}"}}]}}}}"#,
+            "A".repeat(TAIL_BYTES as usize + 10)
+        );
+        let suelta = r#"{"type":"queue-operation","operation":"enqueue"}"#;
+        std::fs::write(claude.join("s-1.jsonl"), format!("{gasto}\n{captura}\n{suelta}\n")).unwrap();
+
+        let info = context_at(&projects, &cwd.to_string_lossy(), Some("s-1".into()))
+            .expect("sigue siendo la misma conversación");
+        assert_eq!(info.session_id, "s-1");
+        assert_eq!(info.model, "Opus 5.6");
+        assert_eq!(info.used, 379_009);
+        assert_eq!(info.state, "a_medias", "está con una herramienta, no quieta");
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// El primer `user` de un rollout de Codex lo escribe el propio CLI, no

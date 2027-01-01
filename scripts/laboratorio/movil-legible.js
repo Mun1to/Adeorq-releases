@@ -130,7 +130,7 @@ async (page) => {
   await page.click(".adjunto .quitar");
   debe(await page.$$eval(".adjunto", (x) => x.length) === 3, "la X quita ese adjunto");
 
-  // 3. Parar, «Opus 5.5 · extra» y «Auto» a su ancho (411) y en uno estrecho (360).
+  // 3. Parar, «Opus 5.6 · extra» y «Auto» a su ancho (411) y en uno estrecho (360).
   const carril = () => page.evaluate(() => {
     const c = document.querySelector("#caja .mandos-term");
     const b = c.getBoundingClientRect();

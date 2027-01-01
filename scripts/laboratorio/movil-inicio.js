@@ -36,10 +36,10 @@ async (page) => {
   const esperan = decisiones.filter((d) => d.vigencia === "viva").length + terminales.filter((t) => ["pregunta", "ofrece"].includes(t.estado)).length;
 
   pasos.inicio = await page.evaluate(() => ({
-    enMarcha: [...document.querySelectorAll("#portada-term .fila-t")].map((f) => ({ panel: f.dataset.panel, hilo: f.classList.contains("hilo"), giro: getComputedStyle(f, "::before").animationName })),
+    enMarcha: [...document.querySelectorAll("#portada-term .fila-t")].map((f) => ({ panel: f.dataset.panel, hilo: f.classList.contains("hilo"), gira: f.querySelector(".marco i")?.getAnimations().some((a) => a.playState === "running" && a.effect.getTiming().iterations === Infinity) ?? false })),
     botonesDelInicio: document.querySelectorAll("button#decisiones, button#terminales, .atajos").length,
-    // Cualquier dibujo en la caja que no sea la flecha de mandar.
-    estrellita: [...document.querySelectorAll("#nueva .mandos .avatar, #nueva .mandos svg")].filter((x) => !x.closest(".enviar")).length,
+    // Cualquier dibujo en la caja que no sea la flecha de mandar ni el micrófono.
+    estrellita: [...document.querySelectorAll("#nueva .mandos .avatar, #nueva .mandos svg")].filter((x) => !x.closest(".enviar, .hablar")).length,
     globo: (() => {
       const g = document.querySelector("#abrir-cajon #cuenta-dec");
       return g ? { visible: !g.hidden && g.getBoundingClientRect().width > 0, texto: g.textContent } : null;
@@ -50,7 +50,7 @@ async (page) => {
     i.enMarcha.length === trabajando.length && i.enMarcha.every((f) => trabajando.includes(f.panel)),
     `«En marcha» enseña solo las que trabajan (${trabajando.join(", ")}) y enseña ${i.enMarcha.map((f) => f.panel).join(", ")}`,
   );
-  debe(i.enMarcha.every((f) => f.hilo && f.giro === "hilo-vuelta"), `las que trabajan llevan el hilo de luz girando (${JSON.stringify(i.enMarcha)})`);
+  debe(i.enMarcha.every((f) => f.hilo && f.gira), `las que trabajan llevan el hilo de luz girando (${JSON.stringify(i.enMarcha)})`);
   debe(i.botonesDelInicio === 0, "el inicio ya no tiene los botones de Decisiones y Terminales");
   debe(i.estrellita === 0, "la caja del inicio ya no lleva la estrellita");
   debe(i.globo?.visible && i.globo.texto === String(esperan), `el globito del cajón dice las ${esperan} que te esperan (${JSON.stringify(i.globo)})`);

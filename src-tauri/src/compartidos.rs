@@ -126,6 +126,9 @@ pub struct Compartido {
     pub proyecto: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel: Option<u32>,
+    /// El arranque de Adeorq en que se compartió: `panel` solo vale dentro de él.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arranque: Option<u64>,
     /// Milisegundos.
     pub creado: u64,
     pub caduca: u64,
@@ -136,6 +139,11 @@ pub struct Compartido {
 }
 
 impl Compartido {
+    /// La terminal que lo compartió, si sigue abierta: a ella va lo que contestes debajo.
+    pub fn contesta(&self, arranque: u64, abiertos: &[u32]) -> Option<u32> {
+        self.panel.filter(|p| self.arranque == Some(arranque) && abiertos.contains(p))
+    }
+
     /// Cuándo se va de verdad: a su `caduca`, o una hora después de abrirlo si
     /// eso llega antes.
     pub fn se_va(&self) -> u64 {
@@ -153,6 +161,7 @@ pub struct Pedido {
     pub horas: Option<u64>,
     pub proyecto: Option<String>,
     pub panel: Option<u32>,
+    pub arranque: Option<u64>,
 }
 
 /// Una carpeta más, elegida por la persona: una ruta por línea en
@@ -321,6 +330,7 @@ pub fn preparar(p: &Pedido, ahora: u64, raices: &[PathBuf], id: String) -> Resul
         camino,
         proyecto: p.proyecto.as_deref().map(|t| limpio(t, TOPE_TITULO)).filter(|t| !t.is_empty()),
         panel: p.panel,
+        arranque: p.arranque,
         creado: ahora,
         caduca: ahora + horas * 3_600_000,
         abierto: None,

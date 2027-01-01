@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "adeorq"
-version = "0.9.289"
+version = "0.9.290"
 dependencies = [
  "aes-gcm",
  "argon2",

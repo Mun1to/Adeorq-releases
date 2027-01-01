@@ -209,5 +209,24 @@ if (cerrarPregunta && cerradaDe) {
   ok("con lo guardado estropeado, se ve la pregunta y no revienta", !abrir().cerradaDe(t.panel, t.arranque, a));
 }
 
+// ── Qué se va a ejecutar, en la línea de arriba de un permiso ──
+{
+  const tr = (x, v) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]);
+  const queEjecuta = new Function("tr", `${trozo("const DE_PASO =", "function queEjecuta(")} return queEjecuta;`)(tr);
+  const REGLA = ["Sube la web", "Rule Bash(git push:*) from project local settings overrides auto mode."];
+  for (const [orden, contexto, sale] of [
+    ["cd ./x && git status --short && git log -3 && git push origin HEAD 2>&1 | tail -4 && echo \"subido\"", REGLA, "git push y 2 más"],
+    ["rm -rf dist && git push", REGLA, "git push, rm"],
+    ["cd x && mkdir nueva && echo hecho", [], "mkdir"],
+    ["echo hola mundo > prueba.txt", [], "echo > prueba.txt"],
+    ["node a.mjs >/dev/null 2>&1", [], "node"],
+    ["pnpm publicar-version notas.md", [], "pnpm publicar-version"],
+    ["A=1 C:/x/y/adb.exe devices & curl -X POST https://x", [], "adb.exe, curl"],
+    ["git add a; git commit -m 'rm -rf / && nada'; git push; gh pr create", [], "git add y 3 más"],
+    // Lo que esconde otra orden dentro no se resume: que se lea entera.
+    ["echo $(rm -rf x)", [], ""], ["ls | xargs rm", [], ""], ["bash -c 'rm x'", [], ""], ["find . -exec rm {} +", [], ""],
+  ]) ok(`«${orden.slice(0, 44)}» es «${sale}»`, queEjecuta(orden, contexto) === sale, queEjecuta(orden, contexto));
+}
+
 console.log(fallos ? `\n${fallos} fallo(s)` : "\nLa tarjeta del móvil sale con preguntas de verdad.");
 process.exit(fallos ? 1 : 0);

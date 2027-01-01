@@ -950,7 +950,7 @@ mod tests {
     }
 
     fn web(id: &str, puerto: u16) -> Compartido {
-        Compartido { id: id.repeat(32), titulo: "La web".into(), tipo: Tipo::Web, ruta: None, puerto: Some(puerto), camino: Some("/guia?x=1".into()), proyecto: None, panel: None, creado: 0, caduca: u64::MAX, abierto: None }
+        Compartido { id: id.repeat(32), titulo: "La web".into(), tipo: Tipo::Web, ruta: None, puerto: Some(puerto), camino: Some("/guia?x=1".into()), proyecto: None, panel: None, arranque: None, creado: 0, caduca: u64::MAX, abierto: None }
     }
 
     fn cabeza(texto: &str) -> Cabeza {

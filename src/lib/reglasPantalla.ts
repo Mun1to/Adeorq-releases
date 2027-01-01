@@ -18,6 +18,7 @@
 // arreglo sea de una línea. Las de «terminó» o «trabajando» NO están aquí: esas
 // no salen de la pantalla, salen del transcript (`last_message_state`, en Rust).
 
+import { dialogoDeClaude, type DialogoClaude } from "./dialogoClaude";
 import type { WorkState } from "./pty";
 
 // The CLI's TUI dialogs are cryptic for someone who doesn't live in a
@@ -40,7 +41,25 @@ export interface Ask {
   enter: boolean;
   /** El texto de la regla que saltó, para poder decir por qué. */
   regla: string;
+  /** Lo que dice el aviso del móvil, si la pista habla de lo que se ve en el PC. */
+  enElMovil?: string;
 }
+
+/** El diálogo de Claude Code que no casa con ninguna regla: recortado, o con las palabras
+ *  de la 2.1.358. Recortado va sin opciones, que pulsar la única que se ve sería decidir
+ *  sin ver las demás; el móvil sí las lee todas (`dialogoPanel.ts`). */
+export const DIALOGO_DE_CLAUDE: Record<DialogoClaude["clase"], { entero: string; recortado: string; enElMovil: string }> = {
+  permiso: {
+    entero: "Claude te pide permiso antes de ejecutar esto. Elige:",
+    recortado: "Claude te pide permiso y aquí no cabe entero: contéstalo en la terminal, o agranda el panel.",
+    enElMovil: "Claude te pide permiso antes de ejecutar esto.",
+  },
+  pregunta: {
+    entero: "El agente te pregunta: elige una opción.",
+    recortado: "El agente te pregunta y aquí no cabe entero: contéstalo en la terminal, o agranda el panel.",
+    enElMovil: "El agente te pregunta: elige una opción.",
+  },
+};
 
 export interface ReglaDePregunta {
   /** Lo que tiene que haber en pantalla, tal cual. */
@@ -164,6 +183,11 @@ const CAJA_VACIA_DEBAJO = /\n\s*─{8,}[^\n]*\n[❯>][^\S\n]*(?:Try "[^\n]*)?\n\
 // on screen the bar arms; the moment the CLI erases it, the bar drops. No
 // stream heuristics: the screen is the single source of truth.
 export function parseAsk(screen: string, reglas: ReglaDePregunta[] = PREGUNTAS): Ask | null {
+  const dialogo = dialogoDeClaude(screen.split("\n"));
+  if (dialogo?.recortado) {
+    const d = DIALOGO_DE_CLAUDE[dialogo.clase];
+    return { hint: d.recortado, options: [], enter: false, regla: "el diálogo de Claude Code, recortado", enElMovil: d.enElMovil };
+  }
   for (const t of reglas) {
     const i = screen.lastIndexOf(t.test);
     if (i < 0) continue;
@@ -205,7 +229,11 @@ export function parseAsk(screen: string, reglas: ReglaDePregunta[] = PREGUNTAS):
       return { hint: t.hint, options: opts.slice(0, 4), enter: t.enter ?? false, regla: t.test };
     }
   }
-  return null;
+  if (!dialogo) return null;
+  return {
+    hint: DIALOGO_DE_CLAUDE[dialogo.clase].entero, enter: false, regla: "el diálogo de Claude Code",
+    options: dialogo.opciones.slice(0, 4).map((o) => ({ n: String(o.n), label: o.texto.replace(/^\[[ ✔]\]\s*/, "").slice(0, 70) })),
+  };
 }
 
 /**
@@ -225,6 +253,15 @@ export function pieDePantalla(fila: (y: number) => string, filas: number, cuanta
   const fuera: string[] = [];
   for (let y = Math.max(0, ultima - cuantas + 1); y <= ultima; y++) fuera.push(fila(y));
   return fuera.join("\n");
+}
+
+/** Lo que pregunta un panel: lo de encima del cursor (`screen`) o, si no, su pie. Recortado
+ *  manda el pie: por el cursor puede casar con las dos opciones que se ven de cuatro, y de una
+ *  pregunta larga que sí cabe solo llega el final. */
+export function preguntaDelPanel(screen: string, pie: string): Ask | null {
+  const abajo = parseAsk(pie);
+  const arriba = abajo?.enElMovil ? null : parseAsk(screen);
+  return arriba && !arriba.enElMovil ? arriba : abajo;
 }
 
 /** Qué le pasa a la sesión según lo que acaba de salir por la terminal:

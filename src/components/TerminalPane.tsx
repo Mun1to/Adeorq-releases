@@ -94,8 +94,7 @@ import { modoRendimiento } from "../lib/rendimiento";
 import { sessionIdOf } from "../lib/comandos";
 import { seguirSuSesion } from "../lib/seguirSesion";
 import { proveedorDe, sabe } from "../lib/providers";
-import { olvidarTerminal, registrarTerminal } from "../lib/terminales";
-import { elegirEnPanel } from "../lib/elegirEnPanel";
+import { estaEstirada, olvidarDialogo, olvidarTerminal, registrarTamano, registrarTerminal } from "../lib/terminales";
 import { contextoAlaVista, enPantalla, esperaEnSuCaja, finDesconocidoEnPantalla, nivelDeContexto, trabajaEnPantalla, useContextoDeSesion, useTraspaso, useTraspasoDelMovil } from "../lib/contexto";
 import { trabajoDeFondoEnPantalla } from "../lib/vueltaArriba";
 import { apuntarFin, engancharFinDeTurno, type LeerTrabajo } from "../lib/finDeTurno";
@@ -106,7 +105,7 @@ import AvisoContexto from "./AvisoContexto";
 import { useNombreSolo } from "../lib/nombreSolo";
 import { useDatosCabecera } from "../lib/cabeceraTerminal";
 import { archivoDelDiff } from "../lib/diffEspejo";
-import { estadoDelPanel, loginSegun, parseAsk, pieDePantalla, type Ask } from "../lib/reglasPantalla";
+import { estadoDelPanel, loginSegun, pieDePantalla, preguntaDelPanel, type Ask } from "../lib/reglasPantalla";
 import { copiarPorOsc52, engancharPegado } from "../lib/pegado";
 import { engancharCtrlCTrasArrastrar } from "../lib/ctrlCTrasArrastrar";
 import { repintarAlVolver } from "../lib/repintarAlVolver";
@@ -652,6 +651,7 @@ export default function TerminalPane({
     const fit = fitRef.current;
     const el = holder.current;
     if (!term || !fit || !el) return;
+    if (estaEstirada(id)) return; // agrandada un instante para leerla: al acabar llama otra vez aquí
     // Un panel oculto (o aún sin medir) mide 0: ajustarlo a 0 lo deja en el
     // mínimo de columnas y al volver a mostrarlo arrastra esa medida.
     if (el.clientWidth === 0 || el.clientHeight === 0) return;
@@ -897,7 +897,7 @@ export default function TerminalPane({
     setAsk(null);
     dismissedAskRef.current = Date.now();
     // Con flechas e Intro (`elegirEnMenu`); donde no se ve un menú así, su número.
-    void elegirEnPanel(id, n).then((r) => (r === "no-es-menu" ? writePty(id, enter ? `${n}\r` : n) : undefined)).catch(() => {});
+    void import("../lib/elegirEnPanel").then((m) => m.elegirEnPanel(id, n)).then((r) => (r === "no-es-menu" ? writePty(id, enter ? `${n}\r` : n) : undefined)).catch(() => {});
   };
 
   useEffect(() => {
@@ -1479,6 +1479,7 @@ export default function TerminalPane({
     const colaTamano = colaDeTamanos((t) => resizePty(id, t.cols, t.rows));
     colaTamano.esperar(arranque);
     colaTamanoRef.current = colaTamano;
+    registrarTamano(id, colaTamano, () => refitRef.current());
     void arranque
       .then(() => {
         if (disposed) return void (mudada || killPty(id)); // se cerró mientras nacía: la limpieza ya pasó sin PTY que matar
@@ -1551,6 +1552,8 @@ export default function TerminalPane({
     let hintTimer: number | undefined;
     const refreshHints = () => {
       hintTimer = undefined;
+      // Agrandada para leerla (`leerEstirada`), lo que se ve no es lo suyo.
+      if (estaEstirada(id)) return void (hintTimer = window.setTimeout(refreshHints, 200));
       const buf = term.buffer.active;
       const end = buf.baseY + buf.cursorY;
       const lines: string[] = [];
@@ -1559,7 +1562,7 @@ export default function TerminalPane({
       }
       const screen = lines.join("\n");
       const recentDismiss = Date.now() - dismissedAskRef.current < 2500;
-      const question = recentDismiss ? null : (parseAsk(screen) ?? parseAsk(pieDePantalla((y) => buf.getLine(buf.baseY + y)?.translateToString(true) ?? "", term.rows)));
+      const question = recentDismiss ? null : preguntaDelPanel(screen, pieDePantalla((y) => buf.getLine(buf.baseY + y)?.translateToString(true) ?? "", term.rows));
       setAsk((before) => {
         if (question && !before) {
           const n = notifyRef.current;
@@ -1571,9 +1574,9 @@ export default function TerminalPane({
             mode: n.mode,
             tag: `${id}:ask`,
             title: `${n.project || "Adeorq"} · espera tu OK`,
-            body: question.options.map((o) => `${o.n}. ${o.label}`).join("  ·  ").slice(0, 120),
+            body: question.options.map((o) => `${o.n}. ${o.label}`).join("  ·  ").slice(0, 120) || (question.enElMovil ?? question.hint),
             // «1. Yes · 2. No» no dice nada desde la calle: quién pregunta y qué.
-            enElMovil: `${n.name}: ${question.hint.replace(/(\.\s*Elige)?:$/, ".")}`,
+            enElMovil: `${n.name}: ${question.enElMovil ?? question.hint.replace(/(\.\s*Elige)?:$/, ".")}`,
             looking: n.focused,
             aLaVista: n.focused && document.hasFocus(),
             // En el móvil, tocar el aviso abre la pantalla de ESTA terminal,
@@ -1585,6 +1588,7 @@ export default function TerminalPane({
         }
         return question;
       });
+      if (!question) olvidarDialogo(id);
       // Which brain is in this pane: both CLIs print the model on their
       // welcome card and the effort in their footer, so read it off screen
       // (and keep the last one seen when it scrolls away).

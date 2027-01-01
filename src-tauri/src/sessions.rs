@@ -1932,7 +1932,7 @@ pub fn gemini_turnos_de(lineas: &[String], max: usize) -> Vec<Turno> {
                 if gemini_ignorado(&texto) {
                     continue;
                 }
-                Turno { rol: "tu".into(), texto, hora, herramientas: Vec::new(), pasos: Vec::new() }
+                Turno { rol: "tu".into(), texto, hora, ..Default::default() }
             }
             Some("gemini") => {
                 let llamadas: &[Value] = m["toolCalls"].as_array().map(Vec::as_slice).unwrap_or_default();
@@ -1943,7 +1943,7 @@ pub fn gemini_turnos_de(lineas: &[String], max: usize) -> Vec<Turno> {
                     continue;
                 }
                 let pasos = llamadas.iter().filter_map(paso_de_gemini).collect();
-                Turno { rol: "agente".into(), texto, hora, herramientas, pasos }
+                Turno { rol: "agente".into(), texto, hora, herramientas, pasos, ..Default::default() }
             }
             _ => continue,
         };
@@ -3076,8 +3076,12 @@ fn ultima_respuesta_de(path: &Path, max_chars: Option<usize>) -> Option<String> 
     None
 }
 
+fn es_cero(n: &u64) -> bool {
+    *n == 0
+}
+
 /// Un turno de la conversación, ya limpio para pintarlo como chat.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Default, Serialize)]
 pub struct Turno {
     /// "tu" o "agente". No "user"/"assistant": esto se pinta, no se manda a
     /// ninguna API, y el que lee la pantalla no es un modelo.
@@ -3086,6 +3090,13 @@ pub struct Turno {
     /// Tal como lo escribió el CLI (ISO). Se formatea en el front, que es quien
     /// sabe en qué idioma está la app.
     pub hora: String,
+    /// Cuándo acabó, si el turno son varias líneas: la hora de la última.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub fin: String,
+    /// En qué byte del transcript empieza: lo que distingue a un turno de otro y
+    /// por dónde se piden los de antes. 0 si no se sabe (Gemini).
+    #[serde(skip_serializing_if = "es_cero")]
+    pub pos: u64,
     /// Las herramientas que usó en ese turno, por su nombre. Un chat que
     /// esconde que el agente ha estado escribiendo archivos miente sobre lo que
     /// ha pasado; pero el volcado de cada llamada no es conversación, así que
@@ -3238,49 +3249,98 @@ fn herramientas_del_contenido(content: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Convierte las líneas de un transcript en turnos de conversación.
-///
-/// Aparte del comando para poder probarla: lo que decide qué se ve en el modo
-/// chat es esto, y compilar no demuestra que reparta bien los turnos.
-pub fn turnos_de(lineas: &[String], max: usize) -> Vec<Turno> {
-    let mut out: Vec<Turno> = Vec::new();
-    sumar_turnos(&mut out, lineas.iter().map(String::as_str));
-    // Los últimos, que son los que interesan al abrir una conversación.
-    if out.len() > max {
-        out.drain(..out.len() - max);
-    }
-    out
+/// Una línea de un transcript y en qué byte empieza.
+pub(crate) struct Linea {
+    pub en: u64,
+    pub texto: String,
 }
 
-/// Añade a `out` los turnos de unas líneas más del transcript. Aparte de
-/// `turnos_de` para poder seguir una conversación por lo que CRECE: un turno
-/// que el agente sigue escribiendo se junta con el que ya estaba.
-fn sumar_turnos<'a>(out: &mut Vec<Turno>, lineas: impl Iterator<Item = &'a str>) {
-    for linea in lineas {
+/// Si esa línea no la escribió la persona pero pone al agente a trabajar: el fin de
+/// una tarea de fondo, otro agente, un aviso de Adeorq, un Esc. Lo que el agente
+/// contesta a cada una es otra respuesta: pegadas en la misma burbuja salían 211
+/// mensajes de 50 minutos, 18 pantallas de móvil (Munir, 2027-01-01: «el historial
+/// de la terminal en móvil sigue un poco roto»). Lo que llega con el agente a media
+/// faena (`queued_command`) lo lee dentro del mismo turno, y no corta.
+fn despierta(v: &Value) -> bool {
+    let si = |x: &Value| x.as_bool().unwrap_or(false);
+    if v["type"] != "user" || si(&v["isSidechain"]) || si(&v["isCompactSummary"]) {
+        return false;
+    }
+    let c = &v["message"]["content"];
+    if c.as_array().is_some_and(|b| b.iter().any(|x| x["type"] == "tool_result")) {
+        return false;
+    }
+    if v["origin"]["kind"].as_str().is_some_and(|k| k != "human") {
+        return true;
+    }
+    let texto = sin_envoltorio(&texto_del_contenido(c));
+    !si(&v["isMeta"]) && LLEGA_SOLO.iter().any(|x| texto.starts_with(x))
+}
+
+/// Los turnos de una conversación según se leen sus líneas, en orden. Se guarda
+/// entre lecturas: una conversación se sigue por lo que CRECE, y un turno que el
+/// agente sigue escribiendo se junta con el que ya estaba.
+#[derive(Clone, Default)]
+struct Turnos {
+    lista: Vec<Turno>,
+    /// Lo último fue algo que lo despertó: lo siguiente que diga es otro turno.
+    corta: bool,
+}
+
+impl Turnos {
+    /// Los últimos `max`, que son los que interesan al abrir una conversación.
+    fn dejar(&mut self, max: usize) {
+        self.lista.drain(..self.lista.len().saturating_sub(max));
+    }
+
+    fn sumar<'a>(&mut self, lineas: impl Iterator<Item = &'a Linea>) {
+        for l in lineas {
+            self.una(l.en, &l.texto);
+        }
+    }
+
+    fn una(&mut self, pos: u64, linea: &str) {
         let Ok(v) = serde_json::from_str::<Value>(linea) else {
-            continue;
+            return;
         };
         let hora = v["timestamp"].as_str().unwrap_or_default().to_owned();
         if v["type"] != "assistant" {
             if let Some(texto) = lo_tuyo(&v) {
-                juntar_turno(out, Turno { rol: "tu".into(), texto, hora, herramientas: Vec::new(), pasos: Vec::new() });
+                self.corta = false;
+                juntar_turno(&mut self.lista, Turno { rol: "tu".into(), texto, hora, pos, ..Default::default() });
+            } else if despierta(&v) {
+                self.corta = true;
             }
-            continue;
+            return;
         }
         // Los subagentes tienen su propia conversación paralela. Mezclarla con
         // la principal es lo que convierte un chat en un revoltijo.
         if v["isSidechain"].as_bool().unwrap_or(false) || v["isMeta"].as_bool().unwrap_or(false) {
-            continue;
+            return;
         }
         let content = &v["message"]["content"];
         let texto = texto_del_contenido(content);
         let herramientas = herramientas_del_contenido(content);
         let pasos = pasos_del_contenido(content);
         if (texto.is_empty() && herramientas.is_empty()) || es_fontaneria(&texto) {
-            continue;
+            return;
         }
-        juntar_turno(out, Turno { rol: "agente".into(), texto, hora, herramientas, pasos });
+        let t = Turno { rol: "agente".into(), texto, hora, herramientas, pasos, pos, ..Default::default() };
+        if std::mem::take(&mut self.corta) {
+            self.lista.push(t);
+        } else {
+            juntar_turno(&mut self.lista, t);
+        }
     }
+}
+
+/// Los turnos de unas líneas sueltas, para probar qué se ve en el modo chat.
+#[cfg(test)]
+pub fn turnos_de(lineas: &[String], max: usize) -> Vec<Turno> {
+    let mut t = Turnos::default();
+    lineas.iter().for_each(|l| t.una(0, l));
+    t.dejar(max);
+    t.lista
 }
 
 /// Añade un turno a `out`, o lo junta con el último si los dos son del agente.
@@ -3289,7 +3349,7 @@ fn sumar_turnos<'a>(out: &mut Vec<Turno>, lineas: impl Iterator<Item = &'a str>)
 /// a una herramienta abre otro. Pintados por separado saldrían veinte burbujas
 /// de la misma frase, así que los seguidos del agente se juntan en uno. Los
 /// tuyos no: dos seguidos son dos cosas que mandaste, y pegados el móvil no
-/// reconocía ninguno de los dos. Lo usan los transcripts de Claude (`sumar_turnos`) y los de Gemini
+/// reconocía ninguno de los dos. Lo usan los transcripts de Claude (`Turnos`) y los de Gemini
 /// (`gemini_turnos_de`).
 fn juntar_turno(out: &mut Vec<Turno>, mut t: Turno) {
     match out.last_mut() {
@@ -3300,6 +3360,7 @@ fn juntar_turno(out: &mut Vec<Turno>, mut t: Turno) {
                 }
                 ult.texto.push_str(&t.texto);
             }
+            ult.fin = t.hora;
             ult.herramientas.append(&mut t.herramientas);
             ult.pasos.append(&mut t.pasos);
             if ult.pasos.len() > TOPE_PASOS {
@@ -3341,7 +3402,7 @@ struct Leida {
     path: PathBuf,
     max: usize,
     hasta: u64,
-    turnos: Vec<Turno>,
+    turnos: Turnos,
 }
 static CONVERSACIONES: Mutex<Vec<Leida>> = Mutex::new(Vec::new());
 const CONVERSACIONES_MAX: usize = 4;
@@ -3349,7 +3410,7 @@ const CONVERSACIONES_MAX: usize = 4;
 /// Las líneas ENTERAS de `desde..hasta`, y dónde acaba la última. Una línea a
 /// medio escribir al final no se cuenta: se lee entera la vuelta siguiente.
 /// Con `partida`, la primera se tira porque el corte cae a mitad de ella.
-pub(crate) fn lineas_entre(path: &Path, desde: u64, hasta: u64, partida: bool) -> std::io::Result<(Vec<String>, u64)> {
+pub(crate) fn lineas_entre(path: &Path, desde: u64, hasta: u64, partida: bool) -> std::io::Result<(Vec<Linea>, u64)> {
     let mut f = std::fs::File::open(path)?;
     f.seek(SeekFrom::Start(desde))?;
     let mut data = Vec::with_capacity((hasta - desde) as usize);
@@ -3362,8 +3423,22 @@ pub(crate) fn lineas_entre(path: &Path, desde: u64, hasta: u64, partida: bool) -
     if partida {
         empieza = data.iter().position(|&b| b == b'\n').map_or(data.len(), |c| c + 1);
     }
-    let lineas = String::from_utf8_lossy(&data[empieza..]).lines().map(|l| l.to_owned()).collect();
+    if empieza > ultimo {
+        return Ok((Vec::new(), desde + ultimo as u64 + 1));
+    }
+    let lineas = en_su_sitio(&data[empieza..ultimo], desde + empieza as u64)
+        .map(|(en, l)| Linea { en, texto: String::from_utf8_lossy(l).into_owned() })
+        .collect();
     Ok((lineas, desde + ultimo as u64 + 1))
+}
+
+/// Las líneas de `data` y el byte en que empieza cada una, si `data` empieza en `base`.
+fn en_su_sitio(data: &[u8], base: u64) -> impl Iterator<Item = (u64, &[u8])> {
+    data.split(|&b| b == b'\n').scan(base, |en, l| {
+        let aqui = *en;
+        *en += l.len() as u64 + 1;
+        Some((aqui, l))
+    })
 }
 
 /// La línea, si puede llevar algo de la conversación, mirando poco. Casi todo lo
@@ -3381,13 +3456,20 @@ fn puede_ser_conversacion(linea: &[u8]) -> Option<String> {
     ["\"user\"", "\"assistant\"", "\"queued_command\""].iter().any(|x| linea.contains(x)).then(|| linea.into_owned())
 }
 
-/// Las líneas del final de un transcript que pueden ser conversación, en orden, y
-/// dónde acaba la última entera. Se lee hacia atrás, a bloques, y cada vez más
-/// lejos hasta que `basta` diga que sí, se acabe el archivo o se llegue a `tope`.
-/// `basta` recibe todo lo leído hasta ahí, también la última vez.
-pub(crate) fn hacia_atras(path: &Path, size: u64, tope: u64, mut basta: impl FnMut(&[String]) -> bool) -> std::io::Result<u64> {
+/// Lo leído por `hacia_atras`: dónde empieza la primera línea y dónde acaba la última.
+pub(crate) struct Tramo {
+    pub desde: u64,
+    pub hasta: u64,
+}
+
+/// Las líneas de un transcript que pueden ser conversación, en orden, de `size` hacia
+/// atrás: el final del archivo, o donde empieza lo que ya se tiene para leer lo de
+/// antes. Se lee a bloques, y cada vez más lejos hasta que `basta` diga que sí, se
+/// acabe el archivo o se llegue a `tope`. `basta` recibe todo lo leído hasta ahí,
+/// también la última vez.
+pub(crate) fn hacia_atras(path: &Path, size: u64, tope: u64, mut basta: impl FnMut(&[Linea]) -> bool) -> std::io::Result<Tramo> {
     let mut f = std::fs::File::open(path)?;
-    let mut lineas: Vec<String> = Vec::new();
+    let mut lineas: Vec<Linea> = Vec::new();
     // El final de una línea que empieza más atrás de lo leído.
     let mut sobra: Vec<u8> = Vec::new();
     let mut hasta = None;
@@ -3415,13 +3497,14 @@ pub(crate) fn hacia_atras(path: &Path, size: u64, tope: u64, mut basta: impl FnM
                 Some(salto) => salto + 1,
                 None => data.len(),
             };
-            let nuevas = data[empieza..].split(|&b| b == b'\n').filter_map(puede_ser_conversacion);
+            let nuevas = en_su_sitio(&data[empieza..], desde + empieza as u64)
+                .filter_map(|(en, l)| puede_ser_conversacion(l).map(|texto| Linea { en, texto }));
             lineas.splice(0..0, nuevas.collect::<Vec<_>>());
             data.truncate(empieza);
             sobra = data;
         }
         if basta(&lineas) || desde == 0 || lejos >= tope {
-            return Ok(hasta.unwrap_or(desde));
+            return Ok(Tramo { desde: desde + sobra.len() as u64, hasta: hasta.unwrap_or(desde) });
         }
         lejos = (lejos * 4).min(tope);
     }
@@ -3436,26 +3519,63 @@ fn conversacion_de(path: &Path, max: usize) -> std::io::Result<Vec<Turno>> {
         let mut l = leidas.remove(i);
         if l.hasta < size {
             let (lineas, hasta) = lineas_entre(path, l.hasta, size, false)?;
-            sumar_turnos(&mut l.turnos, lineas.iter().map(String::as_str));
+            l.turnos.sumar(lineas.iter());
             l.hasta = hasta;
-            if l.turnos.len() > max {
-                l.turnos.drain(..l.turnos.len() - max);
-            }
+            l.turnos.dejar(max);
         }
-        let turnos = l.turnos.clone();
+        let turnos = l.turnos.lista.clone();
         leidas.insert(0, l);
         return Ok(turnos);
     }
 
-    let mut turnos = Vec::new();
-    let hasta = hacia_atras(path, size, TOPE_HACIA_ATRAS, |lineas| {
-        turnos = turnos_de(lineas, max);
-        turnos.len() >= max
-    })?;
+    let (turnos, Tramo { hasta, .. }) = turnos_hasta(path, size, TOPE_HACIA_ATRAS, max)?;
+    let lista = turnos.lista.clone();
     leidas.retain(|l| l.path != path || l.max != max);
-    leidas.insert(0, Leida { path: path.to_owned(), max, hasta, turnos: turnos.clone() });
+    leidas.insert(0, Leida { path: path.to_owned(), max, hasta, turnos });
     leidas.truncate(CONVERSACIONES_MAX);
-    Ok(turnos)
+    Ok(lista)
+}
+
+/// Los últimos `max` turnos de antes de `size`. En el tramo, `desde` es por dónde se
+/// piden los de antes de esos: 0 si no hay más.
+fn turnos_hasta(path: &Path, size: u64, tope: u64, max: usize) -> std::io::Result<(Turnos, Tramo)> {
+    let mut turnos = Turnos::default();
+    let mut tramo = hacia_atras(path, size, tope, |lineas| {
+        turnos = Turnos::default();
+        turnos.sumar(lineas.iter());
+        // Uno de más: el primero puede estar cortado por donde se empezó a leer.
+        turnos.lista.len() > max
+    })?;
+    // Y si se llegó al tope sin reunirlos, el primero también se deja para la tanda que
+    // viene: enseñado aquí, una respuesta larga salía partida en dos burbujas. Si no hay
+    // otro, se busca más lejos dónde empieza: en una conversación de verdad hay 120 MB
+    // seguidos de capturas entre dos mensajes.
+    if tramo.desde > 0 {
+        if turnos.lista.len() < 2 {
+            return turnos_hasta(path, size, tope.saturating_mul(4), max);
+        }
+        turnos.lista.remove(0);
+    }
+    if turnos.lista.len() > max || tramo.desde > 0 {
+        turnos.dejar(max);
+        tramo.desde = turnos.lista[0].pos;
+    }
+    Ok((turnos, tramo))
+}
+
+/// Hasta dónde se busca cada tanda de lo de antes.
+pub(crate) const TOPE_LO_DE_ANTES: u64 = 120_000_000;
+
+/// Lo de antes de un turno que ya se tiene (`pos`), para subir por la conversación
+/// sin que se acabe: los `max` de delante y por dónde se sigue pidiendo (0, no hay más).
+pub fn session_messages_antes(cwd: &str, sesion: &str, pos: u64, max: usize) -> Result<(Vec<Turno>, u64), String> {
+    let path = id_valido(sesion).then(|| transcript_de(cwd, Some(sesion))).flatten().ok_or("esa conversación no está en el disco")?;
+    conversacion_antes(&path, pos, max).map_err(|e| e.to_string())
+}
+
+fn conversacion_antes(path: &Path, pos: u64, max: usize) -> std::io::Result<(Vec<Turno>, u64)> {
+    let pos = pos.min(std::fs::metadata(path)?.len());
+    turnos_hasta(path, pos, TOPE_LO_DE_ANTES, max).map(|(turnos, tramo)| (turnos.lista, tramo.desde))
 }
 
 /// La conversación de una sesión, lista para pintarla sin pasar por la consola.
@@ -3528,7 +3648,7 @@ fn conversacion_gemini(path: &Path, max: usize) -> std::io::Result<Vec<Turno>> {
     let turnos = loop {
         let desde = size.saturating_sub(trozo);
         let (lineas, _) = lineas_entre(path, desde, size, desde > 0)?;
-        let turnos = gemini_turnos_de(&lineas, max);
+        let turnos = gemini_turnos_de(&lineas.into_iter().map(|l| l.texto).collect::<Vec<_>>(), max);
         if turnos.len() >= max || desde == 0 || trozo >= TOPE_CONVERSACION {
             break turnos;
         }
@@ -4210,6 +4330,135 @@ otra
         assert_eq!(t[27].texto, "respuesta 13");
     }
 
+    /// Lo que contesta a cada aviso es otra respuesta. Pegadas, 211 mensajes de 50
+    /// minutos eran una sola burbuja de 18 pantallas (2027-01-01).
+    #[test]
+    fn lo_que_contesta_a_cada_aviso_es_otra_burbuja() {
+        let dice = |x: &str, hora: &str| format!(r#"{{"type":"assistant","timestamp":"{hora}","message":{{"content":[{{"type":"text","text":"{x}"}}]}}}}"#);
+        let lineas: Vec<String> = vec![
+            r#"{"type":"user","origin":{"kind":"human"},"message":{"content":"mira el correo"}}"#.into(),
+            dice("Lo miro.", "10:00"),
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}}"#.into(),
+            // Dentro del mismo turno: una captura, un aviso que lee a media faena y una compactación.
+            r#"{"type":"user","isMeta":true,"message":{"content":[{"type":"text","text":"[Image: original 10x10]"}]}}"#.into(),
+            r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":"<task-notification>x</task-notification>","origin":{"kind":"task-notification"}}}"#.into(),
+            r#"{"type":"user","isCompactSummary":true,"message":{"content":"This session is being continued"}}"#.into(),
+            dice("Está contestado.", "10:05"),
+            r#"{"type":"user","origin":{"kind":"human"},"message":{"content":"[adeorq] Aviso de tus terminales: hecho"}}"#.into(),
+            dice("La otra terminal ha acabado.", "10:20"),
+            r#"{"type":"user","origin":{"kind":"task-notification"},"message":{"content":"<task-notification>y</task-notification>"}}"#.into(),
+            r#"{"type":"user","isMeta":true,"origin":{"kind":"peer"},"message":{"content":"<agent-message>z</agent-message>"}}"#.into(),
+            dice("Y el vídeo está montado.", "10:40"),
+            r#"{"type":"user","origin":{"kind":"human"},"message":{"content":"bien"}}"#.into(),
+            dice("Sigo.", "10:41"),
+        ];
+        let t = turnos_de(&lineas, 60);
+        let dicho: Vec<(&str, &str)> = t.iter().map(|t| (t.texto.as_str(), t.fin.as_str())).collect();
+        assert_eq!(
+            dicho,
+            vec![
+                ("mira el correo", ""),
+                ("Lo miro.\n\nEstá contestado.", "10:05"),
+                ("La otra terminal ha acabado.", ""),
+                ("Y el vídeo está montado.", ""),
+                ("bien", ""),
+                ("Sigo.", ""),
+            ]
+        );
+    }
+
+    /// Subiendo de tanda en tanda se ve la conversación entera: ni un hueco ni nada
+    /// dos veces, y cada turno en el byte en que empieza, también al crecer el archivo.
+    #[test]
+    fn lo_de_antes_llega_hasta_el_principio_sin_huecos() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join("adeorq-lo-de-antes");
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("s.jsonl");
+        let captura = format!(r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","content":"{}"}}]}}}}"#, "ñ".repeat(200_000));
+        let mut f = std::fs::File::create(&p).unwrap();
+        let mut todo = Vec::new();
+        for i in 0..90 {
+            writeln!(f, r#"{{"type":"user","message":{{"content":"mensaje {i}"}}}}"#).unwrap();
+            writeln!(f, r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":"año {i}"}}]}}}}"#).unwrap();
+            writeln!(f, "{captura}\r").unwrap();
+            writeln!(f, r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":"y más {i}"}}]}}}}"#).unwrap();
+            todo.extend([format!("mensaje {i}"), format!("año {i}\n\ny más {i}")]);
+        }
+        f.flush().unwrap();
+        let mut hay = conversacion_de(&p, 20).unwrap();
+        assert_eq!(hay.len(), 20);
+        // Lo que crece se apunta en su sitio.
+        let size = std::fs::metadata(&p).unwrap().len();
+        writeln!(f, r#"{{"type":"user","message":{{"content":"el último"}}}}"#).unwrap();
+        drop(f);
+        todo.push("el último".into());
+        let ahora = conversacion_de(&p, 20).unwrap();
+        assert_eq!(ahora.last().map(|t| t.pos), Some(size));
+        hay.push(ahora.last().unwrap().clone());
+        let mut desde = hay[0].pos;
+        while desde > 0 {
+            let (antes, sigue) = conversacion_antes(&p, desde, 13).unwrap();
+            assert!(sigue < desde, "no avanza en {desde}");
+            hay.splice(0..0, antes);
+            desde = sigue;
+        }
+        // Con un tope que no da para reunirlos, tampoco se parte ninguno en dos.
+        let (mut cortos, mut desde) = (Vec::new(), size);
+        while desde > 0 {
+            let (t, tramo) = turnos_hasta(&p, desde, 100_000, 13).unwrap();
+            assert!(tramo.desde < desde, "no avanza en {desde}");
+            cortos.splice(0..0, t.lista.into_iter().map(|t| t.texto));
+            desde = tramo.desde;
+        }
+        assert!(cortos == todo[..180], "{} turnos con un tope corto", cortos.len());
+        let entero = std::fs::read(&p).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(hay.iter().map(|t| t.texto.clone()).collect::<Vec<_>>(), todo);
+        for t in &hay {
+            let en = t.pos as usize;
+            assert!(en == 0 || entero[en - 1] == b'\n', "«{}» no empieza donde dice", t.texto);
+            assert!(String::from_utf8_lossy(&entero[en..entero.len().min(en + 80)]).contains(t.texto.lines().next().unwrap()));
+        }
+    }
+
+    /// Una conversación de verdad por su ruta (una copia), como la sube el móvil: las
+    /// dos caras, de tanda en tanda hasta el principio, contra leerla de una vez.
+    ///   ADEORQ_TRANSCRIPT=<copia.jsonl> cargo test --lib hasta_el_principio_de_verdad -- --ignored --nocapture
+    /// Con `ADEORQ_VUELCA=<archivo.json>`, deja ahí lo que recibiría la página.
+    #[test]
+    #[ignore = "lee una conversación de verdad"]
+    fn hasta_el_principio_de_verdad() {
+        use std::io::BufRead;
+        let p = PathBuf::from(std::env::var("ADEORQ_TRANSCRIPT").expect("falta ADEORQ_TRANSCRIPT"));
+        let mut todo = Turnos::default();
+        for l in std::io::BufReader::new(std::fs::File::open(&p).unwrap()).lines().map_while(Result::ok) {
+            todo.una(0, &l);
+        }
+        let t0 = std::time::Instant::now();
+        let mut hay = conversacion_de(&p, 80).unwrap();
+        eprintln!("al abrir: {} turnos ({} tuyos) en {:?}", hay.len(), hay.iter().filter(|t| t.rol == "tu").count(), t0.elapsed());
+        if let Ok(ruta) = std::env::var("ADEORQ_VUELCA") {
+            std::fs::write(ruta, serde_json::json!({ "turnos": hay, "piezas": crate::historia::del_archivo(&p, 250).unwrap() }).to_string()).unwrap();
+        }
+        let (mut desde, mut tandas, mut peor) = (hay[0].pos, 0, std::time::Duration::ZERO);
+        while desde > 0 {
+            let t = std::time::Instant::now();
+            let (antes, sigue) = conversacion_antes(&p, desde, 40).unwrap();
+            peor = peor.max(t.elapsed());
+            tandas += 1;
+            hay.splice(0..0, antes);
+            desde = sigue;
+        }
+        eprintln!("hasta el principio: {} turnos en {tandas} tandas, la más lenta {peor:?}", hay.len());
+        // Sin enseñar el texto, que es de una persona: por dónde se separan y cuánto mide.
+        let medida = |t: &[Turno], i: usize| t.get(i).map(|t| (t.rol.clone(), t.hora.clone(), t.pos, t.texto.len()));
+        let distinto = (0..hay.len().max(todo.lista.len())).find(|&i| hay.get(i).map(|t| &t.texto) != todo.lista.get(i).map(|t| &t.texto));
+        if let Some(i) = distinto {
+            panic!("el turno {i}: subiendo {:?} y {:?}, de una vez {:?}", medida(&hay, i), medida(&hay, i + 1), medida(&todo.lista, i));
+        }
+    }
+
     /// Una conversación de verdad, con lo que llama el móvil. Sale cada mensaje
     /// en cola de una persona y ningún aviso:
     ///   ADEORQ_CONVERSACION='C:\proyectos|<id>' cargo test --lib a_mitad_de_verdad -- --ignored --nocapture
@@ -4220,11 +4469,11 @@ otra
         use std::io::BufRead;
         let cual = std::env::var("ADEORQ_CONVERSACION").expect("falta ADEORQ_CONVERSACION");
         let (cwd, id) = cual.split_once('|').unwrap();
-        let (mut turnos, mut piezas) = (Vec::new(), Vec::new());
+        let (mut turnos, mut piezas) = (Turnos::default(), Vec::new());
         let (mut de_persona, mut del_movil, mut avisos) = (Vec::new(), 0, 0);
         for l in std::io::BufReader::new(std::fs::File::open(transcript_de(cwd, Some(id)).unwrap()).unwrap()).lines().map_while(Result::ok) {
-            sumar_turnos(&mut turnos, std::iter::once(l.as_str()));
-            crate::historia::sumar_piezas(&mut piezas, std::iter::once(l.as_str()));
+            turnos.una(0, &l);
+            crate::historia::una_linea(&mut piezas, 0, &l);
             if !l.contains("\"queued_command\"") {
                 continue;
             }
@@ -4240,10 +4489,10 @@ otra
                 de_persona.push(x);
             }
         }
-        let suyos: Vec<&str> = turnos.iter().filter(|t| t.rol == "tu").map(|t| t.texto.as_str()).collect();
+        let suyos: Vec<&str> = turnos.lista.iter().filter(|t| t.rol == "tu").map(|t| t.texto.as_str()).collect();
         let faltan = |hay: &dyn Fn(&str) -> bool| de_persona.iter().filter(|x| !hay(x)).count();
         let en_chat = faltan(&|x| suyos.contains(&x));
-        let en_pantalla = faltan(&|x| piezas.iter().any(|p| matches!(p, crate::historia::Pieza::Tu { x: y } if y.trim_end_matches('…').starts_with(&x.chars().take(200).collect::<String>()))));
+        let en_pantalla = faltan(&|x| piezas.iter().any(|p| matches!(&p.pieza, crate::historia::Pieza::Tu { x: y } if y.trim_end_matches('…').starts_with(&x.chars().take(200).collect::<String>()))));
         let colados = suyos.iter().filter(|x| x.contains("<task-notification") || x.contains("<agent-message") || x.contains("[adeorq] Aviso") || x.contains("<pasted_content")).count();
         eprintln!("en cola: {} de persona ({del_movil} del móvil) y {avisos} avisos · faltan {en_chat} en el Chat y {en_pantalla} en la Pantalla · {} suyos en total, {colados} que no lo son", de_persona.len(), suyos.len());
         let t0 = std::time::Instant::now();

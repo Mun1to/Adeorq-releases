@@ -1,11 +1,11 @@
 {
-  "version": "0.9.289",
-  "notes": "What you send from the phone while an agent works no longer vanishes, the chat goes further back, and no more false notices about stopped terminals",
-  "pub_date": "2027-01-01T13:46:51Z",
+  "version": "0.9.290",
+  "notes": "On the phone, a terminal's history now goes back to its first message, what is new shows at once, the light around working terminals moves smoothly, and Claude Code permissions can be answered",
+  "pub_date": "2027-01-01T19:26:49Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzFQUklwSC9jWlR5cmU0RmRFME9RdXZvOG5SWDNFSmxnUVZqT1YvdjZ5b0pKUzFybkJ5bnZ5eEZZTVRTYWNjcnRXS3ozUzZCR3NSMHNSUGtvdjcyM3dNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODExMjAwCWZpbGU6QWRlb3JxXzAuOS4yODlfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODkKVTVxSTM5Qy9Ia0pCUGNVTUEwcjRkWUxZMy8ydDlPcEk2UHY3OWYwWU8zcFlBSldBZ3ZTbkJqUmV1TEJnVVdEaHdpakpXS0FkaEVDVS9NUEVKNXVnQ3c9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.289/Adeorq_0.9.289_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLy9aUTN3R1lsL0V1Zi95SUM0RmdxQkFWYW0xWDNLdWhNYnZYV0c2aTVnRzhtUmpZSTFTTzh5T08xZXBBT2FsNUVJanBnZ0MzLzY2Snhvb1BEVkVPUndBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODMxNTA1CWZpbGU6QWRlb3JxXzAuOS4yOTBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yOTAKOUFjdWpvc2c5V3RDaktFNjNNcVRjRXRyUmt4UzBsRFBtTjM1NFFYeEthemJ4WGJsWm5PVkxIM2VjdGFseXIrc2lHSXdGNkZFSFI1ZnhyblByMGQwRHc9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.290/Adeorq_0.9.290_x64-setup.exe"
     }
   }
 }

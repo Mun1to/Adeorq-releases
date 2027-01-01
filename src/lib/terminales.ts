@@ -9,6 +9,7 @@
 
 import type { Terminal } from "@xterm/xterm";
 import { sinSugerencia, type FilaXterm } from "./cajaClaude";
+import type { ColaDeTamanos } from "./tamanoPty";
 
 const vivas = new Map<number, Terminal>();
 /** Lo que se ve en las terminales sacadas a su propia ventana, contado por ella
@@ -41,8 +42,38 @@ export function registrarTerminal(id: number, term: Terminal): void {
 export function olvidarTerminal(id: number, term?: Terminal): void {
   // Solo si sigue siendo la misma: un panel que renace registra la nueva antes
   // de que la vieja termine de limpiarse.
-  if (!term || vivas.get(id) === term) vivas.delete(id);
+  if (term && vivas.get(id) !== term) return;
+  vivas.delete(id);
+  tamanos.delete(id);
+  estiradas.delete(id);
+  callados.add(id);
 }
+
+const tamanos = new Map<number, { cola: ColaDeTamanos; ajustar: () => void }>();
+const estiradas = new Set<number>();
+
+/** Cómo se le cambia el tamaño al programa de un panel, y cómo vuelve al suyo. */
+export function registrarTamano(id: number, cola: ColaDeTamanos, ajustar: () => void = () => {}): void {
+  tamanos.set(id, { cola, ajustar });
+}
+
+/** Si ahora mismo está agrandada para leerla: lo que se ve no es lo suyo, y nadie
+ *  tiene que ajustarle el tamaño ni sacar conclusiones de su pantalla. */
+export const estaEstirada = (id: number): boolean => estiradas.has(id);
+
+/** La xterm de un panel y su tamaño, para agrandarla (`leerEstirada`, en `dialogoPanel.ts`,
+ *  aparte porque no hace falta al arrancar). */
+export function paraEstirar(id: number): { term: Terminal; cola: ColaDeTamanos; ajustar: () => void } | null {
+  const term = vivas.get(id);
+  const t = tamanos.get(id);
+  return term && t && !estiradas.has(id) ? { term, ...t } : null;
+}
+export const marcarEstirada = (id: number, si: boolean): void => void (si ? estiradas.add(id) : estiradas.delete(id));
+
+/** Ya no pregunta nada: su próximo diálogo, aunque recortado se vea igual, es otro. */
+const callados = new Set<number>();
+export const olvidarDialogo = (id: number): void => void callados.add(id);
+export const calloDesdeEntonces = (id: number): boolean => callados.delete(id);
 
 /** La xterm viva de un panel, para mirar su pantalla con las llaves de
  *  `contexto.ts` (`enPantalla`), que necesitan las celdas y no solo el texto. */

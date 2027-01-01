@@ -1,5 +1,5 @@
 {
-  "0.9.289": [
+  "0.9.290": [
     {
       "vista": "ajustes",
       "ajustes": "movil",
@@ -13,6 +13,51 @@
       "en": {
         "titulo": "What you send from the phone no longer vanishes",
         "texto": "While the agent works, your message stays in view as sent until it is read, and then keeps its place. The Chat goes further back and no longer mixes automatic notices with your words. A photo reads “Photo”."
+      }
+    },
+    {
+      "vista": "ajustes",
+      "ajustes": "movil",
+      "donde": [
+        ".movil-cab"
+      ],
+      "es": {
+        "titulo": "En el móvil, sube hasta el principio",
+        "texto": "El historial de una terminal llega hasta su primer mensaje, en Chat y en Pantalla, con la hora de cada cosa. Al encender el móvil sale lo nuevo enseguida, y cambiar de una a otra no te mueve del sitio."
+      },
+      "en": {
+        "titulo": "On the phone, scroll up to the very start",
+        "texto": "A terminal's history reaches its first message, in Chat and in Screen, with the time of each thing. Turn the phone on and what is new shows at once, and switching views keeps your place."
+      }
+    },
+    {
+      "vista": "ajustes",
+      "ajustes": "movil",
+      "donde": [
+        ".movil-cab"
+      ],
+      "es": {
+        "titulo": "Guarda y contesta lo que te enseñan",
+        "texto": "En «Para ver», un vídeo o una imagen se guarda en el móvil o se comparte. Y debajo puedes contestar al agente que te lo enseñó."
+      },
+      "en": {
+        "titulo": "Save and answer what you are shown",
+        "texto": "In “To look at”, a video or a picture is saved to your phone or shared. And below it you can answer the agent that showed it to you."
+      }
+    },
+    {
+      "vista": "ajustes",
+      "ajustes": "movil",
+      "donde": [
+        ".movil-cab"
+      ],
+      "es": {
+        "titulo": "Los permisos de Claude Code, en el móvil",
+        "texto": "Cuando Claude Code pide permiso, salen la orden entera y sus botones, aunque la terminal del PC sea bajita y lo enseñe cortado."
+      },
+      "en": {
+        "titulo": "Claude Code permissions, on the phone",
+        "texto": "When Claude Code asks for permission, you get the whole command and its buttons, even if the terminal on the PC is short and shows it cut off."
       }
     }
   ],

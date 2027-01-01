@@ -30,7 +30,11 @@ import {
 } from "../lib/novedades";
 import { leerPerfil, tocarPerfil } from "../lib/perfil";
 import type { View } from "../lib/vistas";
-import Tour, { type Parada } from "./Tour";
+import { perezoso } from "../lib/perezoso";
+import type { Parada } from "./Tour";
+
+/** Solo se ve en la bienvenida o al decir que sí a lo nuevo: no viaja en el arranque. */
+const Tour = perezoso(() => import("./Tour"));
 
 /** Lo que espera a que la ventana esté pintada antes de ofrecer lo nuevo: al
     arrancar todo se mueve, y un bocadillo que nace entonces se coloca mal. */

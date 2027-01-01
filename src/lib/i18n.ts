@@ -609,6 +609,10 @@ const EN: Record<string, string> = {
   "La terminal te pregunta algo: elige una opción (Esc en el teclado cancela).":
     "The terminal is asking something: pick an option (Esc on the keyboard cancels).",
   "El agente te pregunta: elige una opción.": "The agent is asking you: pick an option.",
+  "Claude te pide permiso y aquí no cabe entero: contéstalo en la terminal, o agranda el panel.":
+    "Claude is asking for permission and it does not fit here: answer it in the terminal, or make the panel bigger.",
+  "El agente te pregunta y aquí no cabe entero: contéstalo en la terminal, o agranda el panel.":
+    "The agent is asking you something and it does not fit here: answer it in the terminal, or make the panel bigger.",
   "✦ Claude": "✦ Claude",
   "Cerrar terminal": "Close terminal",
   "Adeorq se ha tropezado": "Adeorq tripped",

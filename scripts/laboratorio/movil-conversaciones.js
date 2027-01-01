@@ -24,6 +24,9 @@ async (page) => {
 
   // Mantener pulsado con el dedo (el reloj propio): sale la hoja y NO se abre la conversación.
   const fila = page.locator('#filas .fila[data-id="hola1"]');
+  // Con lo que hay encima puede caer bajo la caja de escribir; y la pantalla entra deslizándose.
+  await page.waitForTimeout(600);
+  await fila.evaluate((f) => f.scrollIntoView({ block: "center" }));
   const caja = await fila.boundingBox();
   await page.mouse.move(caja.x + 40, caja.y + caja.height / 2);
   await page.mouse.down();

@@ -20,7 +20,6 @@ import { marcarDelegada, type DetalleTraspaso, type FaseTraspaso } from "./conte
 import { apuntarDelegada, olvidarDelegada } from "./delegadas";
 import type { ModeloDelEncargo } from "./encargo";
 import { confiarCarpeta, listProjects, mainAccount, mcpReply, onPedidoMcp, shadowDisponible, shadowPendiente, type Account, type PaneStatus } from "./pty";
-import { elegirEnPanel } from "./elegirEnPanel";
 import { raiz } from "./perfil";
 import { apuntarCopia, copiaDe, copiaPorCarpeta, dondeNace, notaDeCopia, parteDeCopia, porQueNoSeCierra, proyectoDe, type Nace } from "./copiaAparte";
 import { pantallaDe } from "./terminales";
@@ -232,7 +231,7 @@ export function usePuenteMcp({ addPane, enlazarRef, cerrarRef, panelesRef, accou
             responder({ error: "Falta la terminal o la opción." });
             return;
           }
-          responder({ datos: { resultado: await elegirEnPanel(id, opcion) } });
+          responder({ datos: { resultado: await (await import("./elegirEnPanel")).elegirEnPanel(id, opcion) } });
           return;
         }
         // El nombre, el modelo y el estado de cada panel, que Rust no sabe:

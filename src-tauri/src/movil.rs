@@ -695,6 +695,32 @@ impl Respuesta {
 
 /// Una huella corta de un JSON (FNV-1a de 64 bits): no protege nada, solo dice
 /// si dos respuestas son la misma sin mandar la segunda.
+/// Qué cara de la conversación se está subiendo.
+#[derive(Clone, Copy)]
+pub enum LoDeAntes {
+    Chat,
+    Pantalla,
+}
+
+/// Lo que se manda de una conversación que se vigila cada 3 s, a menudo con datos
+/// móviles: nada si la firma (`si`) es la misma; y si el móvil ya tiene hasta `tras`
+/// (el byte en que empieza lo último suyo), solo de ahí en adelante, que es lo único
+/// que puede haber cambiado. Entera pesaba 170 KB en cada paso del agente
+/// (2027-01-01); así, lo que dura el último turno.
+fn lo_que_cambia(v: Value, campo: &str, sitio: &str, consulta: &HashMap<String, String>) -> Value {
+    let firma = firma_de(&v);
+    if consulta.get("si") == Some(&firma) {
+        return json!({ "firma": firma, "igual": true });
+    }
+    let tras = consulta.get("tras").and_then(|t| t.parse::<u64>().ok()).filter(|t| *t > 0);
+    if let (Some(tras), Some(lista)) = (tras, v.as_array()) {
+        if let Some(i) = lista.iter().position(|x| x[sitio].as_u64() == Some(tras)) {
+            return json!({ "firma": firma, "tras": tras, campo: &lista[i..] });
+        }
+    }
+    json!({ "firma": firma, campo: v })
+}
+
 fn firma_de(v: &Value) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in v.to_string().bytes() {
@@ -1047,6 +1073,11 @@ pub trait Casa {
         Err("Aquí no hay webs en vivo.".into())
     }
     /// El historial de una sesión en orden, para la Pantalla (`historia.rs`).
+    /// Lo de antes de un turno (`/api/sesion` con `antes`) o de una pieza
+    /// (`/api/historia`), para subir por la conversación sin que se acabe.
+    fn lo_de_antes(&self, _cual: LoDeAntes, _cwd: &str, _sesion: &str, _antes: u64) -> Result<Value, String> {
+        Err("No hay nada de antes.".into())
+    }
     fn historia(&self, _cwd: &str, _sesion: &str) -> Result<Value, String> {
         Err("Aquí no hay historial.".into())
     }
@@ -1528,15 +1559,14 @@ pub fn atender(
             if cwd.is_empty() || sesion.is_empty() {
                 return Respuesta::error(400, "Falta qué sesión.");
             }
+            if let Some(antes) = p.consulta.get("antes").and_then(|a| a.parse().ok()) {
+                return match casa.lo_de_antes(LoDeAntes::Pantalla, cwd, sesion, antes) {
+                    Ok(v) => Respuesta::json(200, v),
+                    Err(e) => Respuesta::error(404, &e),
+                };
+            }
             match casa.historia(cwd, sesion) {
-                Ok(v) => {
-                    let firma = firma_de(&v);
-                    if p.consulta.get("si") == Some(&firma) {
-                        Respuesta::json(200, json!({ "firma": firma, "igual": true }))
-                    } else {
-                        Respuesta::json(200, json!({ "firma": firma, "piezas": v }))
-                    }
-                }
+                Ok(v) => Respuesta::json(200, lo_que_cambia(v, "piezas", "p", &p.consulta)),
                 Err(e) => Respuesta::error(404, &e),
             }
         }
@@ -1589,11 +1619,17 @@ pub fn atender(
             // no haya un menú en pantalla al mandarlo lo mira la ventana.
             let menu = cuerpo["menu"].as_bool() == Some(true);
             let texto = if menu { texto.to_string() } else { con_marca_del_movil(texto) };
-            match casa.ventana("escribir", json!({ "panel": panel, "texto": texto, "menu": menu })) {
+            // Cuál era la pregunta que se contesta: la ventana no toca otra.
+            let mut pedido = json!({ "panel": panel, "texto": texto, "menu": menu });
+            if let Some(firma) = cuerpo["firma"].as_str().filter(|f| menu && f.len() <= 32) {
+                pedido["firma"] = json!(firma);
+            }
+            match casa.ventana("escribir", pedido) {
                 Ok(_) => {
                     // Escribirle a una terminal es hablar con ella: lo que te
                     // hubiera preguntado deja de esperarte (`Vigencia::Hablada`).
-                    if let (Ok(dir), Ok(panel)) = (casa.decisiones(), u32::try_from(panel)) {
+                    // Un comentario a algo que te enseñó (`sobre`) no contesta a eso.
+                    if let (Ok(dir), Ok(panel), false) = (casa.decisiones(), u32::try_from(panel), cuerpo["sobre"].is_string()) {
                         let ahora = reloj.1.saturating_mul(1000);
                         if !crate::decisiones::marcar_habladas(&dir, panel, casa.arranque(), ahora).is_empty() {
                             casa.decisiones_cambian();
@@ -1672,21 +1708,15 @@ pub fn atender(
             if cwd.is_empty() || sesion.is_empty() {
                 return Respuesta::error(400, "Falta qué sesión.");
             }
+            if let Some(antes) = p.consulta.get("antes").and_then(|a| a.parse().ok()) {
+                return match casa.lo_de_antes(LoDeAntes::Chat, cwd, sesion, antes) {
+                    Ok(v) => Respuesta::json(200, v),
+                    Err(e) => Respuesta::error(404, &e),
+                };
+            }
             match casa.sesion(cwd, sesion) {
-                // Con `si`, el chat del móvil pregunta si algo cambió desde esa
-                // firma: lo vigila cada 3 s, a menudo con datos móviles, y una
-                // conversación de verdad pesa 100 KB que casi nunca cambian.
-                Ok(v) => match p.consulta.get("si") {
-                    Some(si) => {
-                        let firma = firma_de(&v);
-                        if *si == firma {
-                            Respuesta::json(200, json!({ "firma": firma, "igual": true }))
-                        } else {
-                            Respuesta::json(200, json!({ "firma": firma, "turnos": v }))
-                        }
-                    }
-                    None => Respuesta::json(200, v),
-                },
+                Ok(v) if p.consulta.contains_key("si") => Respuesta::json(200, lo_que_cambia(v, "turnos", "pos", &p.consulta)),
+                Ok(v) => Respuesta::json(200, v),
                 Err(e) => Respuesta::error(404, &e),
             }
         }
@@ -1893,6 +1923,7 @@ pub fn atender(
             Ok(dir) => {
                 // `caduca` es cuándo se va de verdad: lo ya abierto, a la hora de mirarlo.
                 let yo = huella(clave);
+                let (arranque, abiertos) = (casa.arranque(), casa.paneles_abiertos());
                 let lista: Vec<Value> = crate::compartidos::vigentes(&dir, reloj.1.saturating_mul(1000))
                     .iter()
                     .map(|c| {
@@ -1900,6 +1931,10 @@ pub fn atender(
                         // Un vídeo, con la dirección por la que lo pide su `<video>`.
                         if c.tipo == crate::compartidos::Tipo::Video {
                             v["ver"] = json!(format!("/api/compartido/video?id={}&pase={}", c.id, pase_de_video(&yo, &c.id)));
+                        }
+                        // A qué terminal le contestas; `null` si la que lo enseñó ya no está.
+                        if c.panel.is_some() {
+                            v["contesta"] = c.contesta(arranque, &abiertos).map_or(Value::Null, |panel| json!({ "panel": panel, "arranque": arranque }));
                         }
                         v
                     })
@@ -2167,6 +2202,18 @@ impl Casa for CasaDeVerdad {
     }
     fn historia(&self, cwd: &str, sesion: &str) -> Result<Value, String> {
         crate::historia::de_sesion(cwd, sesion, 250).map(|v| json!(v))
+    }
+    fn lo_de_antes(&self, cual: LoDeAntes, cwd: &str, sesion: &str, antes: u64) -> Result<Value, String> {
+        Ok(match cual {
+            LoDeAntes::Chat => {
+                let (turnos, desde) = crate::sessions::session_messages_antes(cwd, sesion, antes, 40)?;
+                json!({ "turnos": turnos, "desde": desde })
+            }
+            LoDeAntes::Pantalla => {
+                let (piezas, desde) = crate::historia::de_antes(cwd, sesion, antes, 250)?;
+                json!({ "piezas": piezas, "desde": desde })
+            }
+        })
     }
     fn raiz(&self) -> Option<PathBuf> {
         Some(crate::workspace::raiz_por_defecto()).filter(|r| r.is_dir())
@@ -3068,6 +3115,12 @@ mod tests {
         fn sesion(&self, _: &str, _: &str) -> Result<Value, String> {
             Ok(json!([{ "rol": "tu", "texto": "hola", "hora": "", "herramientas": [], "pasos": [] }]))
         }
+        fn lo_de_antes(&self, cual: LoDeAntes, _: &str, _: &str, antes: u64) -> Result<Value, String> {
+            Ok(match cual {
+                LoDeAntes::Chat => json!({ "turnos": [], "desde": antes }),
+                LoDeAntes::Pantalla => json!({ "piezas": [], "desde": antes }),
+            })
+        }
         fn adjuntos(&self) -> Result<PathBuf, String> {
             let dir = std::env::temp_dir().join("adeorq-movil-adjuntos");
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -3122,6 +3175,28 @@ mod tests {
         assert!(serde_json::to_vec(&segunda).unwrap().len() < 64, "lo que viaja cuando nada cambia");
         // Una firma vieja trae los turnos otra vez.
         assert!(leer("/api/sesion?cwd=C:%5Cp&id=s1&si=0000000000000000")["turnos"].is_array());
+        // Y lo de antes va por su camino, con dónde sigue.
+        assert_eq!(leer("/api/sesion?cwd=C:%5Cp&id=s1&antes=900"), json!({ "turnos": [], "desde": 900 }));
+        assert_eq!(leer("/api/historia?cwd=C:%5Cp&id=s1&antes=900"), json!({ "piezas": [], "desde": 900 }));
+    }
+
+    /// Con el agente trabajando la conversación cambia en cada paso, y entera son
+    /// 170 KB cada 3 s: viaja solo desde lo último que el móvil ya tiene.
+    #[test]
+    fn de_una_conversacion_que_crece_viaja_solo_lo_ultimo() {
+        let turnos = |n: u64| Value::from_iter((1..=n).map(|i| json!({ "pos": i * 10, "texto": format!("t{i}") })));
+        let pide = |v: Value, si: &str, tras: &str| lo_que_cambia(v, "turnos", "pos", &HashMap::from([("si".into(), si.into()), ("tras".into(), tras.into())]));
+        let entera = pide(turnos(5), "", "");
+        assert_eq!(entera["turnos"].as_array().unwrap().len(), 5);
+        assert!(entera.get("tras").is_none());
+        let firma = entera["firma"].as_str().unwrap();
+        // El último puede haber crecido: va otra vez, con lo que venga detrás.
+        let nueva = pide(turnos(7), firma, "50");
+        assert_eq!((&nueva["tras"], nueva["turnos"].as_array().unwrap().iter().map(|t| t["pos"].as_u64().unwrap()).collect::<Vec<_>>()), (&json!(50), vec![50, 60, 70]));
+        assert_eq!(pide(turnos(5), firma, "50")["igual"], true);
+        // Uno que ya no está entre los que se leen: entera.
+        assert!(pide(turnos(7), firma, "15").get("tras").is_none());
+        assert_eq!(pide(turnos(7), firma, "0")["turnos"].as_array().unwrap().len(), 7);
     }
 
     /// El modo dormir pasa por la misma puerta que lo demás, y solo entiende un sí o un no.
@@ -3319,6 +3394,10 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(vigencias(), ["Me espera=viva", "Su terminal se cerró=huerfana", "De otro arranque=huerfana"]);
+        // Comentar algo que te enseñó su terminal no contesta a lo que te pregunta.
+        let comenta = atender(&pedir("POST", "/api/terminal/escribir", c, r#"{"panel":4,"arranque":77,"sobre":"abc","texto":"me gusta"}"#), &g, &casa, &nada, reloj);
+        assert_eq!((comenta.estado, vigencias()[0].as_str()), (202, "Me espera=viva"));
+        casa.enviados.borrow_mut().clear();
         let una = cuerpo_de(&atender(&pedir("GET", &format!("/api/decision?id={}", cerrada.id), c, ""), &g, &casa, &nada, reloj));
         assert_eq!((una["vigencia"].clone(), una["titulo"].clone()), (json!("huerfana"), json!("Su terminal se cerró")));
         // Si su respuesta se teclearía lo dice el PC: la de una terminal abierta
@@ -3475,6 +3554,15 @@ mod tests {
             crate::compartidos::guardar(&dir, c, 10_000).unwrap()
         };
         let (clip, otro) = (compartir("clip.mp4"), compartir("otro.webm"));
+        // Se contesta a la terminal que lo enseñó, solo si es la de este arranque y sigue abierta.
+        casa.abiertos.borrow_mut().push(4);
+        for (panel, arranque, va) in [(4, 77, json!({ "panel": 4, "arranque": 77 })), (4, 76, Value::Null), (5, 77, Value::Null)] {
+            let p = crate::compartidos::Pedido { titulo: "De una terminal".into(), ruta: Some(raiz.join("clip.mp4").display().to_string()), panel: Some(panel), arranque: Some(arranque), ..Default::default() };
+            let id = crate::compartidos::id_nuevo().unwrap();
+            crate::compartidos::guardar(&dir, crate::compartidos::preparar(&p, 10_000, &raices, id.clone()).unwrap(), 10_000).unwrap();
+            let lista = cuerpo_de(&atender(&pedir("GET", "/api/compartidos", c, ""), &g, &casa, &nada, reloj));
+            assert_eq!(lista["compartidos"].as_array().unwrap().iter().find(|x| x["id"] == json!(id)).unwrap()["contesta"], va);
+        }
 
         let lista = cuerpo_de(&atender(&pedir("GET", "/api/compartidos", c, ""), &g, &casa, &nada, reloj));
         let de_lista = |id: &str| lista["compartidos"].as_array().unwrap().iter().find(|x| x["id"] == json!(id)).cloned().unwrap();
@@ -4061,6 +4149,10 @@ mod tests {
         let n = manda("/api/terminal/escribir", r#"{"panel":1,"texto":"2","arranque":77,"menu":true}"#);
         assert_eq!((n["texto"].as_str(), n["menu"].as_bool()), (Some("2"), Some(true)));
         assert_eq!(manda("/api/terminal/escribir", r#"{"panel":1,"texto":"Estela de lunes","arranque":77,"menu":true}"#)["texto"], "Estela de lunes");
+        // Con cuál era la pregunta, para no contestar otra; un mensaje no la lleva.
+        assert!(n.get("firma").is_none());
+        assert_eq!(manda("/api/terminal/escribir", r#"{"panel":1,"texto":"2","arranque":77,"menu":true,"firma":"a1b2"}"#)["firma"], "a1b2");
+        assert!(manda("/api/terminal/escribir", r#"{"panel":1,"texto":"2","arranque":77,"firma":"a1b2"}"#).get("firma").is_none());
         // Las teclas no llevan texto: a la ventana le llega la tecla sola.
         for t in TECLAS_DEL_MOVIL {
             let k = manda("/api/terminal/tecla", &format!(r#"{{"panel":1,"tecla":"{t}","arranque":77}}"#));

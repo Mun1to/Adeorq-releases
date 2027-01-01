@@ -5,6 +5,8 @@
 //
 //   node scripts/laboratorio/bancos-movil.mjs              (todos)
 //   node scripts/laboratorio/bancos-movil.mjs chat ingles   (los que contienen eso)
+//   A_LA_VEZ=3 node scripts/laboratorio/bancos-movil.mjs    (tres a la vez, cada uno con su
+//                                          doble: 4390, 4400, 4410… y su Brave, unos 500 MB)
 //
 // `movil-ingles.js` va contra el doble en inglés (4392); el resto, contra el
 // 4390. Los que comparan con la página de antes en el 4391 (`movil-arranque`,
@@ -34,7 +36,8 @@ const ocupado = (puerto) =>
     s.setTimeout(3000, () => { s.destroy(); listo(false); });
   });
 
-for (const puerto of [4390, 4392]) {
+const tandas = Array.from({ length: Math.max(1, Number(process.env.A_LA_VEZ) || 1) }, (_, i) => i * 10);
+for (const puerto of tandas.flatMap((mas) => [4390 + mas, 4392 + mas])) {
   if (await ocupado(puerto)) {
     console.error(`El ${puerto} ya está cogido: para ese doble antes de lanzar los bancos.`);
     process.exit(2);
@@ -50,9 +53,14 @@ async function esperar(puerto) {
 }
 
 const resultados = [];
-for (const banco of bancos) {
+const cola = [...bancos];
+await Promise.all(tandas.map(async (mas) => {
+  for (let banco; (banco = cola.shift()); ) await pasar(banco, mas);
+}));
+
+async function pasar(banco, mas) {
   const ingles = banco === "movil-ingles.js";
-  const puerto = ingles ? 4392 : 4390;
+  const puerto = (ingles ? 4392 : 4390) + mas;
   const doble = spawn(process.execPath, [join(AQUI, "doble-movil.mjs"), String(puerto)], {
     env: { ...process.env, ...(ingles ? { IDIOMA: "en" } : {}) },
     stdio: "ignore",
@@ -60,11 +68,11 @@ for (const banco of bancos) {
   try {
     if (!(await esperar(puerto))) {
       resultados.push({ banco, ok: false, que: "el doble no arrancó" });
-      continue;
+      return;
     }
     const salida = await new Promise((listo) => {
       let texto = "";
-      const b = spawn(process.execPath, [join(AQUI, "banco-sin-mcp.mjs"), join(AQUI, banco)], { stdio: ["ignore", "pipe", "pipe"] });
+      const b = spawn(process.execPath, [join(AQUI, "banco-sin-mcp.mjs"), join(AQUI, banco)], { env: { ...process.env, DOBLE_MAS: String(mas) }, stdio: ["ignore", "pipe", "pipe"] });
       b.stdout.on("data", (d) => (texto += d));
       b.stderr.on("data", (d) => (texto += d));
       b.on("close", (codigo) => listo({ codigo, texto }));

@@ -142,7 +142,8 @@ async (page) => {
     vacio: document.querySelector("#filas .vacio")?.textContent ?? null,
   }));
   const ini = pasos.inicio;
-  debe(ini.orden[0] === "filas", `el inicio empieza por las conversaciones (${ini.orden})`);
+  // El modo dormir va siempre encima de lo que elijas, y solo sale si tu PC lo tiene.
+  debe(ini.orden.filter((x) => x !== "dormir")[0] === "filas", `el inicio empieza por las conversaciones (${ini.orden})`);
   debe(ini.marchaEscondida, "«En marcha» no sale");
   debe(!ini.adeoSeVe, "Adeo escondido no se ve");
   debe(!ini.caja, "sin la caja para escribir");

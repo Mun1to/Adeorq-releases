@@ -309,7 +309,7 @@
   .ver-vivo .boton { flex: none; text-decoration: none; }
   .ver-vivo .boton[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
   .ver-vivo small { font-size: calc(13.5px * var(--z)); line-height: 1.35; color: var(--suave); }
-  .ver-cuerpo { padding: 0; }
+  .ver-cuerpo { padding: 0; container-type: size; }
   .ver-cuerpo .nota { margin: 14px; }
   .ver-img { display: block; width: 100%; height: auto; }
   .ver-cuerpo.entera { overflow: auto; }
@@ -317,7 +317,16 @@
   .ver-pagina { display: block; width: 100%; height: 100%; min-height: 70vh; border: 0; background: #fff; }
   /* A la medida del vídeo, sin bandas negras: uno vertical en una pantalla ancha
      ocupaba toda la columna con dos franjas negras a los lados. */
-  .ver-video { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 140px); margin: 0 auto; background: #000; }
+  .ver-video { display: block; width: auto; height: auto; max-width: 100%; max-height: 100cqh; margin: 0 auto; background: #000; }
+  /* Debajo de lo que te enseñan: llevártelo al móvil y contestar a quien te lo enseñó. */
+  .pie-visto { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .pie-visto .ver-mandos { display: flex; gap: 8px; }
+  .pie-visto .ver-mandos button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 46px; padding: 0 14px; border-radius: var(--r-pastilla); border: 1px solid var(--borde-fuerte); background: var(--capa-fuerte); color: var(--tinta); font-size: calc(15.5px * var(--z)); cursor: pointer; }
+  .pie-visto .ver-mandos button:disabled { opacity: 0.55; }
+  .pie-visto .ver-mandos svg { flex: none; width: 18px; height: 18px; }
+  .pie-visto .ver-dice { margin: 0; font-size: calc(14px * var(--z)); line-height: 1.4; color: var(--tinta); }
+  .pie-visto .ver-dice[data-mal] { color: var(--mal); }
+  .pie-visto .ver-dice button { padding: 4px 2px; border: 0; background: none; color: var(--acento); font: inherit; text-decoration: underline; cursor: pointer; }
   .tarjeta[data-estado="trabajando"] { --c: var(--vivo); }
   .tarjeta[data-estado="pregunta"] { --c: var(--pregunta); }
   .tarjeta[data-estado="termino"] { --c: var(--termino); }
@@ -626,6 +635,21 @@
     border: 1px solid color-mix(in srgb, var(--acento) 32%, transparent);
   }
   #conversa .turno[data-rol="agente"] .burbuja, #hilo .turno[data-rol="agente"] .burbuja, #sesion .turno[data-rol="agente"] .burbuja { max-width: 100%; }
+  /* De cuándo es cada cosa: la hora debajo, y el día donde cambia. */
+  #turnos .turno, #sesion .turno { flex-direction: column; align-items: flex-start; }
+  #turnos .turno[data-rol="tu"], #sesion .turno[data-rol="tu"] { align-items: flex-end; }
+  .turno > .hora { margin-top: 5px; color: color-mix(in srgb, var(--tinta) 62%, transparent); font-size: calc(12.5px * var(--z)); line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .turno[data-rol="tu"] > .hora { margin-right: 6px; }
+  .dia { margin: 26px 0 -4px; text-align: center; color: color-mix(in srgb, var(--tinta) 70%, transparent); font-size: calc(13px * var(--z)); line-height: 1.4; }
+  /* Arriba del todo: que viene lo de antes, o que ahí empieza la conversación. */
+  .lo-de-antes { margin: 0; padding: 14px 16px 0; min-height: calc(36px * var(--z)); text-align: center; color: color-mix(in srgb, var(--tinta) 70%, transparent); font-size: calc(13px * var(--z)); line-height: 1.5; }
+  #marco .lo-de-antes { color: #93a4c2; }
+  .lo-de-antes button { padding: 4px 2px; border: 0; background: none; color: var(--acento); font: inherit; text-decoration: underline; cursor: pointer; }
+  /* Lo que contestaste en Decisiones: la pregunta, y tu respuesta. */
+  .contestada > small, .contestada dt { color: color-mix(in srgb, var(--tinta) 74%, transparent); font-size: calc(14px * var(--z)); line-height: 1.4; }
+  .contestada dl { margin: 6px 0 0; }
+  .contestada dd { margin: 2px 0 0; font-weight: 600; }
+  .contestada dd + dt { margin-top: 10px; }
   /* Lo que has mandado y aún no sale en la conversación que lee el PC. */
   .turno.por-llegar { flex-direction: column; align-items: flex-end; }
   .por-llegar small { max-width: 84%; margin-top: 6px; color: color-mix(in srgb, var(--tinta) 78%, transparent); font-size: calc(14px * var(--z)); line-height: 1.4; text-align: right; }
@@ -714,13 +738,18 @@
   .opciones-menu { display: grid; gap: 6px; margin-top: 8px; }
   .opciones-menu button {
     display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px; border-radius: var(--r-btn);
-    border: 1px solid var(--borde); background: var(--capa-fuerte); color: var(--tinta); font: inherit; font-size: calc(15px * var(--z)); text-align: left; cursor: pointer;
+    border: 1px solid var(--borde-fuerte); background: linear-gradient(var(--cristal), var(--cristal)), var(--fondo); color: var(--tinta); font: inherit; font-size: calc(15px * var(--z)); text-align: left; cursor: pointer;
   }
   .opciones-menu button .num {
-    flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 8px;
-    background: var(--hondo); border: 1px solid var(--borde-fuerte); color: var(--tinta); font-size: calc(12.5px * var(--z)); font-weight: 700; font-variant-numeric: tabular-nums;
+    flex: none; min-width: 20px; height: 24px; display: grid; place-items: center; border-radius: 8px;
+    color: var(--acento); font-size: calc(15px * var(--z)); font-weight: 750; font-variant-numeric: tabular-nums;
   }
   .opciones-menu button:disabled { opacity: 0.55; cursor: default; }
+  /* La que has pulsado, mientras llega: puede tardar lo que Claude Code en dejar contestar. */
+  .opciones-menu button[data-va] { opacity: 1; border-color: var(--acento); }
+  .opciones-menu button[data-va]::after { content: attr(data-va); margin-left: auto; color: var(--suave); font-size: calc(13px * var(--z)); }
+  /* «Yes» y «No», uno al lado del otro: con el teclado fuera no caben apilados. */
+  .opciones-menu[data-cortas="true"] { grid-template-columns: 1fr 1fr; }
   /* Lo que acompaña a una pregunta de la terminal (`menuHtml`): las pestañas
      de una con varias, de qué es un permiso y su comando, la descripción de
      cada opción, las casillas marcadas y la caja de escribir la tuya. La
@@ -734,6 +763,27 @@
   .menu-pasos span[data-hecha="true"] { color: var(--tinta); border-color: var(--borde-fuerte); }
   .menu-ctx { display: grid; gap: 2px; margin-top: 8px; color: var(--suave); font-size: calc(13.5px * var(--z)); line-height: 1.4; overflow-wrap: anywhere; }
   .menu-ctx b { color: var(--tinta); font-weight: 650; }
+  .menu-que { margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tinta); font-size: calc(14px * var(--z)); }
+  .menu-que b { font-weight: 650; }
+  /* Entera: una orden larga se desliza, que lo que importa suele ir al final. */
+  .menu-cuerpo { max-height: 32vh; overflow-y: auto; overscroll-behavior: contain; }
+  /* En su terminal, la tarjeta cabe entre la cabecera y la caja (`--sitio`, de `flotarCaja`).
+     Lo que cede es la orden: qué se va a ejecutar y los botones se ven siempre. */
+  .fila-caja > .ahora[data-tipo="pregunta"] { display: flex; flex-direction: column; max-height: var(--sitio, 60dvh); overflow-y: auto; overscroll-behavior: contain; }
+  .fila-caja > .ahora[data-tipo="pregunta"] > * { flex: none; }
+  .fila-caja > .ahora[data-tipo="pregunta"] > .menu-cuerpo { flex: 0 1 auto; min-height: 44px; max-height: none; }
+  /* Que se note que la orden sigue: lo peor de una suele ir al final. */
+  .menu-cuerpo[data-sigue="true"] { mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
+  /* Donde no cabe todo manda la pregunta: el aviso de compactar espera (el anillo sigue), y
+     con el teclado fuera, también el de las decisiones y el «Do you want to proceed?». */
+  @media (max-height: 760px) {
+    .vista:has(.fila-caja > .ahora[data-tipo="pregunta"]) .aviso-ctx { display: none; }
+  }
+  @media (max-height: 560px) {
+    .vista:has(.fila-caja > .ahora[data-tipo="pregunta"]) .aviso-dec, .menu-cuerpo + .ahora-que { display: none; }
+  }
+  .caja.flota .fila-caja > .nota { margin: 0; padding: 6px 8px 0; border: 0; background: none; }
+  .menu-aviso { font-size: calc(13px * var(--z)); }
   .menu-cmd {
     margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--hondo); border: 1px solid var(--borde);
     font: calc(12.5px * var(--z))/1.45 var(--mono); color: var(--tinta); white-space: pre-wrap; overflow-wrap: anywhere;
@@ -743,7 +793,7 @@
   .opciones-menu .op-txt { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
   .opciones-menu .op-txt small { color: var(--suave); font-size: calc(13px * var(--z)); line-height: 1.35; }
   .opciones-menu button[aria-pressed="true"] { border-color: var(--acento); background: color-mix(in srgb, var(--acento) 16%, var(--capa-fuerte)); }
-  .opciones-menu button[aria-pressed="true"] .num { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+  .opciones-menu button[aria-pressed="true"] .num { width: 24px; background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
   .menu-listo { justify-self: start; margin-top: 8px; }
   .menu-escribir { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; margin-top: 8px; }
   .menu-escribir[hidden] { display: none; }
@@ -1323,25 +1373,22 @@
   .enviar-dec { transition: transform 0.09s ease, opacity 0.25s ease; }
   /* El hilo de luz del escritorio (03-barra-lateral.css): un trocito de azul
      da la vuelta al borde de lo que está trabajando, para ver de reojo quién
-     escribe. Allí el fondo es opaco y el color asoma por el borde; aquí todo es
-     cristal, así que el cono va en una capa encima con una máscara que solo
-     deja ver su marco. `@property` es lo que deja animar el ángulo. */
-  @property --hilo-giro { syntax: "<angle>"; initial-value: 0turn; inherits: false; }
+     escribe. La luz se pinta una vez y se mueve entera con `transform`
+     (`encenderHilos`), por dentro de una máscara que solo deja ver el marco. Es
+     redonda para que doble la esquina repartida entre los dos lados: alargada, en
+     cada esquina giraba de golpe. */
   .hilo { position: relative; }
-  .hilo::before {
-    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none;
-    background: conic-gradient(from var(--hilo-giro), transparent 0 64%, color-mix(in srgb, var(--acento) 90%, transparent) 78%, transparent 90%);
+  .hilo > .marco {
+    position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; overflow: hidden; pointer-events: none;
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor; mask-composite: exclude;
-    animation: hilo-vuelta 3.2s linear infinite;
   }
-  @keyframes hilo-vuelta { to { --hilo-giro: 1turn; } }
+  .hilo > .marco i { position: absolute; left: calc(var(--luz) / -2); top: calc(var(--luz) / -2); width: var(--luz); height: var(--luz); background: radial-gradient(closest-side, var(--acento) 15%, color-mix(in srgb, var(--acento) 50%, transparent) 55%, transparent); }
   /* Con «reducir movimiento», menos recorrido pero nunca una pantalla muerta
      (la regla de la casa): el hilo va más despacio y Adeo sigue moviéndose. */
   @media (prefers-reduced-motion: reduce) {
     .vista, .nuevo, .ahora.cambia, .estado i, .punto, .pregunta-d, .dec-repaso { animation: none !important; }
     .tarjeta, .fila, .opcion, .opciones-menu button, .boton, .pastilla, .enviar, .cajon, .cajon-velo { transition: none; }
-    .hilo::before { animation-duration: 7s; }
   }
 
   /* ── 14. En un PC (2026-11-13) ──
@@ -1674,6 +1721,7 @@ const EN = {
   "sin terminales abiertas": "no terminals open",
   "Te esperan": "Waiting for you",
   "Terminales": "Terminals",
+  "y {n} más": "and {n} more",
   "y {n} más, en «Terminales».": "and {n} more, in “Terminals”.",
   "Conversación nueva": "New conversation",
   "1 sesión": "1 session",
@@ -1983,6 +2031,27 @@ const EN = {
   "Foto": "Photo",
   "Archivo": "File",
   "Enviado.": "Sent.",
+  "Guardar": "Save",
+  "Compartir": "Share",
+  "Ver la terminal": "See the terminal",
+  "La terminal que te lo enseñó ya no está abierta.": "The terminal that showed it to you is no longer open.",
+  "Decírselo a Adeo": "Tell Adeo",
+  "Sobre «{t}», que me habéis enseñado: ": "About “{t}”, which you showed me: ",
+  "Contesta a quien te lo enseña": "Answer the agent that showed you this",
+  "Bajándolo de tu PC…": "Downloading from your PC…",
+  "Bajándolo de tu PC… {n} %": "Downloading from your PC… {n}%",
+  "No se ha podido bajar entero. Prueba otra vez.": "It did not download completely. Try again.",
+  "Ya está listo: toca «Compartir» otra vez.": "Ready: tap Share again.",
+  "Tu móvil no deja compartirlo: guárdalo y compártelo desde ahí.": "Your phone cannot share it: save it and share it from there.",
+  "Guardado en las descargas de tu móvil.": "Saved to your phone's downloads.",
+  "Sobre «{t}», que me has enseñado: {x}": "About “{t}”, which you showed me: {x}",
+  "Trayendo lo de antes…": "Loading earlier messages…",
+  "Aquí empieza esta conversación.": "This conversation starts here.",
+  "No ha llegado lo de antes.": "Earlier messages did not load.",
+  "Hoy": "Today",
+  "Ayer": "Yesterday",
+  "Tu respuesta a «{t}»": "Your answer to “{t}”",
+  "Ninguna de las opciones": "None of the options",
   "Enviado. Lo lee en cuanto acabe este paso.": "Sent. It reads it as soon as this step ends.",
   "Aún no ha entrado en la conversación.": "It has not entered the conversation yet.",
   "Ver la pantalla": "See the screen",
@@ -2012,6 +2081,13 @@ const EN = {
   "Escribir otra respuesta": "Write another answer",
   "Hablarlo en el chat": "Talk it over in the chat",
   "Enviar respuestas": "Submit answers",
+  "¿Envías estas respuestas?": "Submit these answers?",
+  "Comando": "Command",
+  "Crear un archivo": "Create a file",
+  "Cambiar un archivo": "Edit a file",
+  "en {d}": "in {d}",
+  "Aquí no se ve entera: contéstala en el PC.": "You can't see all of it here: answer it on the PC.",
+  "Aquí no se ve entera: léela en el PC antes de contestar.": "You can't see all of it here: read it on the PC before answering.",
   "Listo, siguiente": "Done, next",
   "Marca las que quieras y pulsa «Listo».": "Tick the ones you want and press “Done”.",
   "Tu respuesta": "Your answer",
@@ -2059,6 +2135,7 @@ function tr(texto, vars) {
    mira que cada uno siga existiendo allí, y que lo nuevo de movil.rs tenga
    su traducción. Lo que no está en la lista sale como llegó. */
 const DEL_PC = {
+  "No hay nada de antes.": "There is nothing earlier.",
   // voz/movil.rs y voz/motor.rs
   "Ese dictado no tiene forma.": "That dictation is malformed.",
   "Hay demasiados dictados a la vez; espera a que acabe uno.": "Too many dictations at once; wait for one to finish.",
@@ -2127,6 +2204,11 @@ const DEL_PC = {
   "Esa tecla no se manda desde el móvil.": "That key cannot be sent from the phone.",
   "La terminal te está preguntando con un menú que hay que contestar en el PC.": "The terminal is asking you with a menu that has to be answered on the PC.",
   "La terminal te está preguntando con un menú: elige una de sus opciones.": "The terminal is asking you with a menu: pick one of its options.",
+  "La terminal te está preguntando: contéstala primero. Tu mensaje sigue en la caja.":
+    "The terminal is asking you something: answer it first with its buttons. Your message is still in the box.",
+  "Ahora te pregunta otra cosa: léela antes de contestar.": "It is asking you something else now: read it before answering.",
+  "Esa terminal ya no te está preguntando nada.": "That terminal is not asking you anything any more.",
+  "No ha entrado, prueba otra vez.": "It did not go through, try again.",
   "No he podido llevar la terminal a esa opción: mírala en el PC.": "I could not move the terminal to that option: look at it on the PC.",
   "La terminal te está preguntando: contéstala antes de cambiar de modo.": "The terminal is asking you something: answer it before changing mode.",
   "Esta página es de antes de actualizar Adeorq: recárgala.": "This page is from before Adeorq was updated: reload it.",
@@ -2628,6 +2710,53 @@ function marchaDe(clave, animo) {
 }
 /** Con «reducir movimiento», los mismos gestos y el salto a un cuarto (G1, 2026-11-15). */
 const MENOS_MOVIMIENTO = matchMedia("(prefers-reduced-motion: reduce)");
+/* El hilo de luz da saltos (Munir, 2027-01-01: «de repente salta y no es fluido»). Eran tres
+   cosas: cada vez que la lista se rehacía, la luz volvía a empezar; giraba un ángulo, y en
+   una fila ancha y baja eso es ir a paso de tortuga por el centro y volar en las esquinas
+   (de 73 a 600 px por segundo); y ese ángulo lo calculaba la página en cada fotograma.
+   Ahora recorre el borde siempre a la misma velocidad, lo mueve la gráfica, y por dónde va
+   sale del reloj de la página: una fila recién pintada sigue donde iba la de antes. */
+const VUELTA_MS = 3200;
+const hilos = new ResizeObserver((filas) => filas.forEach((f) => darLaVuelta(f.target)));
+function darLaVuelta(marco) {
+  const [w, h] = [marco.offsetWidth, marco.offsetHeight];
+  const luz = marco.firstElementChild;
+  luz.getAnimations().forEach((a) => a.cancel());
+  if (!w || !h) return;
+  // Que no llegue al borde de enfrente: en una fila baja se veían dos luces.
+  marco.style.setProperty("--luz", `${Math.min(110, h * 1.7)}px`);
+  const m = 0.75;
+  const r = Math.min(parseFloat(getComputedStyle(marco).borderTopLeftRadius) || 0, w / 2, h / 2);
+  const [x, y, arco] = [w - 2 * r, h - 2 * r, (Math.PI * (r - m)) / 2];
+  const P = 2 * (x + y) + 4 * arco;
+  let va = 0;
+  // Dónde está el centro de cada esquina, cuánto ha girado la luz y cuánto falta hasta la siguiente parada.
+  const pasos = [[r, r, 0, x], [w - r, r, 0, arco], [w - r, r, 90, y], [w - r, h - r, 90, arco], [w - r, h - r, 180, x], [r, h - r, 180, arco], [r, h - r, 270, y], [r, r, 270, arco], [r, r, 360, 0]]
+    .map(([cx, cy, giro, largo]) => {
+      const paso = { transform: `translate(${cx}px, ${cy}px) rotate(${giro}deg) translate(0px, ${m - r}px)`, offset: Math.min(1, va / P) };
+      va += largo;
+      return paso;
+    });
+  luz.animate(pasos, { duration: MENOS_MOVIMIENTO.matches ? VUELTA_MS * 2 : VUELTA_MS, iterations: Infinity }).startTime = 0;
+}
+/** Pone la luz a las filas `.hilo` de `el` que aún no la tienen. */
+function encenderHilos(el) {
+  for (const fila of el.querySelectorAll(".hilo")) {
+    if (fila.querySelector(":scope > .marco")) continue;
+    const marco = elemento(`<span class="marco" aria-hidden="true"><i></i></span>`);
+    fila.append(marco);
+    darLaVuelta(marco);
+    hilos.observe(marco);
+  }
+}
+// Y el punto que late, igual: repintado, sigue por donde iba. Se pone en hora en cuanto entra
+// en la página: al empezar su animación ya se había pintado entero, y era un destello.
+const LATEN = '.punto[data-tono="trabajando"], .estado i';
+const alCompas = (el) => { for (const a of el.getAnimations({ subtree: true })) if (a.animationName === "late") a.startTime = 0; };
+document.addEventListener("animationstart", (ev) => { if (ev.animationName === "late") alCompas(ev.target); });
+new MutationObserver((cambios) => {
+  for (const { addedNodes } of cambios) for (const n of addedNodes) if (n.nodeType === 1 && (n.matches(LATEN) || n.querySelector(LATEN))) alCompas(n);
+}).observe(document.body, { childList: true, subtree: true });
 const cuadrosHtml = (m) =>
   MASCOTA.cuadrosDe(sinMovimiento() ? MASCOTA.reposoDe(m.animo) : m.marcha.pose, m.mirada, undefined, MASCOTA.recorridoDe(MENOS_MOVIMIENTO.matches))
     .map((q) => `<rect x="${q.x}" y="${q.y}" width="1.02" height="1.02" fill="${q.c}"/>`).join("");
@@ -2758,9 +2887,13 @@ function entradas() {
   const nacio = new Map();
   let primera = true;
   return {
-    de(clave) {
+    /** Hace cuánto que nació, en milisegundos. */
+    edad(clave) {
       if (!nacio.has(clave)) nacio.set(clave, primera ? 0 : Date.now());
-      const ms = Date.now() - nacio.get(clave);
+      return Date.now() - nacio.get(clave);
+    },
+    de(clave) {
+      const ms = this.edad(clave);
       return ms < ENTRADA_MS ? ` nuevo" style="animation-delay:-${ms}ms` : "";
     },
     /** Lo que ya se estaba viendo de otra manera: no entra desde abajo. */
@@ -3227,8 +3360,18 @@ function flotarCaja(caja) {
   cajaVigilada?.disconnect();
   cajaVigilada = null;
   let antes = "";
+  const vista = caja.parentElement;
+  const cabecera = vista.querySelector(".barra");
   // `suelta`: dentro de un `sinMover`, que ya cuida de lo que se lee.
   const medir = medirCaja = (suelta = false) => {
+    // Lo que puede medir una pregunta sin meterse detrás de la cabecera.
+    const suya = caja.querySelector(".fila-caja > .ahora");
+    if (suya && cabecera) {
+      const resto = caja.offsetHeight - suya.offsetHeight;
+      vista.style.setProperty("--sitio", `${Math.max(200, Math.floor(vista.clientHeight - cabecera.offsetHeight - resto - 8))}px`);
+    }
+    const orden = suya?.querySelector(".menu-cuerpo");
+    if (orden) orden.dataset.sigue = String(orden.scrollHeight - orden.scrollTop - orden.clientHeight > 4);
     const alto = `${Math.ceil(caja.offsetHeight)}px`;
     if (alto === antes) return;
     antes = alto;
@@ -3241,9 +3384,10 @@ function flotarCaja(caja) {
     poner();
     el.scrollTop = el.scrollHeight;
   };
+  caja.addEventListener("scroll", (ev) => { if (ev.target.classList.contains("menu-cuerpo")) medir(); }, { capture: true, passive: true });
   if (window.ResizeObserver) {
     cajaVigilada = new ResizeObserver(() => medir());
-    cajaVigilada.observe(caja, { box: "border-box" });
+    for (const x of [caja, vista, cabecera]) if (x) cajaVigilada.observe(x, { box: "border-box" });
   }
   medir();
 }
@@ -3343,26 +3487,6 @@ function sinMover(el, cambiar) {
   });
 }
 const sinCorregir = new WeakMap();
-/** Repinta entero `el` y deja a la misma altura la línea que se tenía delante, buscada por su texto y por lo que tenía al lado. */
-function repintarSinMover(el, pintar) {
-  const leer = () => { const lineas = [...el.querySelectorAll(LINEAS_QUE_SE_LEEN)]; return { lineas, dicen: lineas.map((x) => norma(x.textContent)) }; };
-  const antes = leer();
-  const vistas = aLaVista(el, antes.lineas).map((x) => ({ i: antes.lineas.indexOf(x), top: x.getBoundingClientRect().top }));
-  pintar();
-  const ahora = leer();
-  for (const { i, top } of vistas) {
-    let mejor = null;
-    ahora.dicen.forEach((dice, j) => {
-      if (!dice || dice !== antes.dicen[i]) return;
-      let puntos = 0;
-      for (let d = 1; d <= 6; d++) puntos += Number(antes.dicen[i - d] === ahora.dicen[j - d]) + Number(antes.dicen[i + d] === ahora.dicen[j + d]);
-      if (!mejor || puntos >= mejor.puntos) mejor = { j, puntos };
-    });
-    if (!mejor) continue;
-    el.scrollTop += ahora.lineas[mejor.j].getBoundingClientRect().top - top;
-    return;
-  }
-}
 /* Un hueco donde se lee. `entero` lo pinta de cero (abajo del todo, donde nadie nota
    el cambio) y `seguido` pone lo que faltaba sin mover lo de delante. */
 function lector(el, { entero, seguido, alCambiar }) {
@@ -3389,14 +3513,91 @@ function lector(el, { entero, seguido, alCambiar }) {
   }, { passive: true });
   return l;
 }
+/* Una conversación que crece, en trozos. `h` guarda lo que se tiene (`h[campo]`, cada cosa
+   con el byte del transcript en que empieza) y por dónde se pide lo de antes (`h.desde`:
+   0 si no hay más, sin nada si el PC no lo dice). Del PC llega solo lo último
+   (`lo_que_cambia` en movil.rs), y lo que se ha traído de más arriba no se pierde. */
+const loQueTengo = (h, campo, sitio) => {
+  const hasta = h[campo].at(-1)?.[sitio];
+  return `&si=${encodeURIComponent(h.firma)}${hasta ? `&tras=${hasta}` : ""}`;
+};
+/** Devuelve `false` si lo que llega no empalma con lo que se tenía: pasó tanto que hay un hueco. */
+function juntarLoNuevo(h, campo, sitio, r) {
+  const nuevo = Array.isArray(r[campo]) ? r[campo] : [];
+  const tengo = h[campo];
+  // Una respuesta sin nada no borra lo que ya había de esa misma sesión.
+  if (r.igual || (!nuevo.length && tengo.length)) return true;
+  const corte = r.tras ?? nuevo[0]?.[sitio];
+  // El del principio del archivo no trae su byte: es el 0.
+  const en = (x) => x[sitio] ?? 0;
+  const sigue = corte !== undefined && tengo.length > 0 && corte >= en(tengo[0]) && corte <= en(tengo.at(-1));
+  h[campo] = sigue ? [...tengo.filter((x) => en(x) < corte), ...nuevo] : nuevo;
+  if (!sigue) h.desde = nuevo[0]?.[sitio];
+  h.firma = r.firma || "";
+  // Sin saber por qué byte va, no se puede decir que falte nada.
+  return sigue || !tengo.length || corte === undefined;
+}
+/* Al acercarse arriba se pide lo de antes, de tanda en tanda, hasta donde empieza la
+   conversación. Antes se acababa a media frase, sin decir que había más: 250 piezas eran
+   55 minutos y 7 mensajes suyos de 115 (2027-01-01). `pedir` lo trae y devuelve cómo
+   ponerlo, que se hace sin mover la línea que se lee. Se pide doce pantallas antes de llegar
+   (una tanda son unas catorce): a dos y media, con una red de 600 ms el dedo topaba arriba
+   diez veces en 400 turnos. */
+function loDeAntes(el, h, pedir) {
+  const letrero = el.querySelector(".lo-de-antes");
+  let va = false;
+  // "red": no ha llegado, y se vuelve a pedir en cuanto el PC conteste. "parado": contesta y no avanza.
+  let fallo = "";
+  let deQuien = "";
+  const decir = () => {
+    const html = h.desde === undefined ? "" : fallo ? `${tr("No ha llegado lo de antes.")} <button type="button">${tr("Reintentar")}</button>` : h.desde ? tr("Trayendo lo de antes…") : tr("Aquí empieza esta conversación.");
+    if (letrero.dataset.dice === html) return;
+    letrero.dataset.dice = html;
+    sinMover(el, () => { letrero.hidden = !html; letrero.innerHTML = html; });
+  };
+  const mirar = async () => {
+    decir();
+    if (va || fallo || !h.desde || !el.clientHeight || el.scrollTop > el.clientHeight * 12) return;
+    va = true;
+    const { de, desde } = h;
+    try {
+      const poner = await pedir(desde);
+      if (!el.isConnected || h.de !== de || h.desde !== desde) return;
+      sinMover(el, poner);
+      // Sin avanzar se pediría lo mismo para siempre.
+      if (h.desde >= desde) fallo = "parado";
+    } catch (_) {
+      fallo = "red";
+    } finally {
+      va = false;
+    }
+    if (el.isConnected) mirar();
+  };
+  letrero.addEventListener("click", (ev) => { if (ev.target.closest("button")) { fallo = ""; mirar(); } });
+  el.addEventListener("scroll", mirar, { passive: true });
+  return () => {
+    if (fallo === "red" || deQuien !== h.de) fallo = "";
+    deQuien = h.de;
+    mirar();
+  };
+}
 const conRutas = (texto, rutas) => [texto, ...rutas].filter(Boolean).join(" ");
 
+/* Las lecturas que esperan respuesta. Con el móvil bloqueado a mitad de una, su conexión
+   muere sin que nadie lo diga, y al encenderlo se seguía esperando hasta el plazo: 22
+   segundos viendo lo de antes (2027-01-01). Al volver, o al cambiar de red, se sueltan y
+   se piden otra vez; quien esperaba no se entera. */
+const leyendo = new Set();
+const soltarLecturas = () => { for (const l of [...leyendo]) l.otraVez(); };
 /** `limite`, en milisegundos: pasado ese tiempo se deja de esperar, como si no hubiera contestado. `alIrse`: la petición sobrevive a que la página se cierre. */
 async function api(metodo, ruta, cuerpo, limite = 0, alIrse = false) {
   const cabeceras = { Authorization: `Bearer ${clave || ""}` };
   if (cuerpo) cabeceras["Content-Type"] = "application/json";
-  const corte = limite ? new AbortController() : null;
+  const corte = limite || metodo === "GET" ? new AbortController() : null;
   const plazo = limite ? setTimeout(() => corte.abort(), limite) : 0;
+  let suelta = false;
+  const lectura = { otraVez: () => { suelta = true; corte.abort(); } };
+  if (metodo === "GET") leyendo.add(lectura);
   let r;
   let v;
   try {
@@ -3404,9 +3605,11 @@ async function api(metodo, ruta, cuerpo, limite = 0, alIrse = false) {
     v = await r.json().catch(() => ({}));
     if (corte?.signal.aborted) throw new Error("cortada");
   } catch (_) {
+    if (suelta) return api(metodo, ruta, cuerpo, limite, alIrse);
     throw new Error(tr("No llego a tu PC. ¿Está encendido, con Adeorq abierto y Tailscale activo en los dos?"));
   } finally {
     clearTimeout(plazo);
+    leyendo.delete(lectura);
   }
   if (r.status === 401) {
     olvidarClave();
@@ -3420,6 +3623,14 @@ async function api(metodo, ruta, cuerpo, limite = 0, alIrse = false) {
   return v;
 }
 /** El PC dice que esa terminal se cerró, o que era de antes de reiniciar Adeorq (410). Sin red no lo dice nadie. */
+// Lo que ya dice entero qué ha pasado va sin «No se ha mandado:» delante.
+const DICHO_ENTERO = [
+  delPc("La terminal te está preguntando: contéstala primero. Tu mensaje sigue en la caja."),
+  delPc("Ahora te pregunta otra cosa: léela antes de contestar."),
+  delPc("Esa terminal ya no te está preguntando nada."),
+  delPc("No ha entrado, prueba otra vez."),
+];
+const porQueNo = (err) => (DICHO_ENTERO.includes(err.message) ? err.message : tr("No se ha mandado: {e}", { e: err.message }));
 const yaNoEsta = (err) => err.estado === 410 || err.message === delPc("Esa terminal ya no está.");
 
 function olvidarClave() {
@@ -3471,6 +3682,18 @@ if (e.vista === "esperando") {
   setTimeout(() => { if (e.vista === "esperando") ir({ vista: "emparejar" }); }, 1500);
 }
 
+/* La terminal que se está leyendo, mientras dure esta pestaña (`sessionStorage`). */
+const DONDE = "adeorq-movil-donde";
+function dondeEstaba() {
+  try { return JSON.parse(sessionStorage.getItem(DONDE)); } catch (_) { return null; }
+}
+function apuntarDonde() {
+  try {
+    if (e.vista === "terminal") sessionStorage.setItem(DONDE, JSON.stringify({ panel: e.panel, arranque: e.arranque, cara: e.cara }));
+    else sessionStorage.removeItem(DONDE);
+  } catch (_) { /* sin almacén, a la portada como siempre */ }
+}
+
 /* El aviso de una terminal trae su panel y el arranque de Adeorq en que era
    ese panel (`/#terminal=3@<arranque>`, `sellar_aviso` en movil.rs): el PC no
    deja leer ni escribir con el de otro arranque, que el «panel 3» de anoche
@@ -3504,6 +3727,12 @@ function terminalDelAviso(hash) {
   if (mh && clave) e = { vista: "tarea", id: mh[1] };
   // Recién cambiado el idioma en Ajustes, se vuelve a Ajustes.
   if (location.hash === "#ajustes" && clave) e = { vista: "ajustes" };
+  // Con el móvil bloqueado un rato, el sistema cierra la página y al volver la abre de
+  // cero: se sigue en la terminal que se estaba leyendo, no en la portada.
+  else if (!location.hash && clave && (document.wasDiscarded || performance.getEntriesByType("navigation")[0]?.type === "reload")) {
+    const estaba = dondeEstaba();
+    if (estaba) e = { vista: "terminal", ...estaba, devuelta: true };
+  }
   if (location.hash) history.replaceState(null, "", location.pathname);
 }
 
@@ -3994,6 +4223,7 @@ function pintarCajon() {
     <div class="pc"><i class="punto" ${d.vt.fallo ? "data-mal" : 'data-tono="trabajando"'}></i><span>${d.vt.fallo ? tr("Tu PC no contesta") : tr("Tu PC, conectado")}</span><button class="a-ajustes" data-ir="ajustes" aria-current="${aqui("ajustes")}">${ICONO.ajustes}<b>${tr("Ajustes")}</b></button></div>
     <button class="nuevo-encargo" id="nuevo-encargo">${ICONO.mas}${tr("Nuevo encargo")}</button>`;
   ponerLogos(cajon);
+  encenderHilos(cajon);
 }
 cajon.addEventListener("click", (ev) => {
   const b = ev.target.closest("button");
@@ -4139,6 +4369,7 @@ function ir(cambio, atras = cambio.vista === "lista") {
 /** Se va a pintar otra pantalla: el sondeo de la de antes ya no vale. */
 function sinSondeo() {
   clearTimeout(reloj);
+  vuelta = null;
   pantalla += 1;
   alVolver = null;
   alEnvio = null;
@@ -4148,21 +4379,31 @@ function sinSondeo() {
    rearmaba siempre: la que seguía en el aire al cambiar de pantalla acababa
    después, y su `clearTimeout` borraba el sondeo de la pantalla nueva, que
    dejaba de ponerse al día (revisión del 2026-11-18). */
+/** La vuelta que está esperando su hora, para adelantarla; `null` mientras corre. */
+let vuelta = null;
 function sondear(ms, fn) {
   clearTimeout(reloj);
   const mia = pantalla;
-  reloj = setTimeout(async () => {
+  vuelta = async () => {
+    vuelta = null;
+    clearTimeout(reloj);
     if (document.visibilityState === "visible") await fn().catch(() => {});
     if (mia === pantalla) sondear(ms, fn);
-  }, ms);
+  };
+  reloj = setTimeout(vuelta, ms);
 }
 
-// Con la pantalla apagada no se sondea; al encenderla se mira en el acto, sin esperar a la vuelta.
-document.addEventListener("visibilitychange", () => {
+// Con la pantalla apagada no se sondea; al encenderla, o si vuelve la red, se mira en el
+// acto, sin esperar a la vuelta ni a lo que se quedó a medias.
+function mirarYa() {
   if (document.visibilityState !== "visible") return;
+  soltarLecturas();
   if (e.vista === "hilo") cargarHilo().catch(() => {});
-  else alVolver?.().catch(() => {});
-});
+  else if (alVolver) alVolver().catch(() => {});
+  else vuelta?.();
+}
+document.addEventListener("visibilitychange", mirarYa);
+window.addEventListener("online", mirarYa);
 
 /* El aspecto del PC (acento y foto) se pregunta una vez por visita, en cuanto
    hay clave: hasta entonces vale lo que se guardó la vez anterior. */
@@ -4173,6 +4414,7 @@ function pintar() {
     traerDelPc().catch(() => { delPcTraido = false; });
   }
   fijarCajon();
+  apuntarDonde();
   if (e.vista === "esperando") { app.innerHTML = `<p class="vacio">${tr("Conectando con tu PC…")}</p>`; return; }
   if (e.vista === "emparejar") return pintarEmparejar();
   if (e.vista === "lista") return pintarLista();
@@ -4429,6 +4671,7 @@ async function pintarLista() {
       : enMarcha.length
         ? `<h2 class="seccion"><span>${tr("En marcha")}</span></h2><div class="grupo">${enMarcha.slice(0, 5).map(filaTerminal).join("")}${enMarcha.length > 5 ? `<p class="seccion-nota">${tr("y {n} más, en «Terminales».", { n: enMarcha.length - 5 })}</p>` : ""}</div>`
         : "";
+    encenderHilos(document.getElementById("portada-term"));
     reclaman.querySelectorAll(".fila[data-id]").forEach((b) => b.addEventListener("click", () => ir({ vista: "decision", id: b.dataset.id, volver: "lista" })));
     document.querySelectorAll("#reclaman [data-panel], #portada-term [data-panel]").forEach((b) => b.addEventListener("click", () => ir({ vista: "terminal", panel: Number(b.dataset.panel), arranque: vt.arranque, volver: "lista" })));
   };
@@ -4917,6 +5160,7 @@ async function pintarTerminales() {
       <main class="cuerpo" id="terminales"></main>
     </div>`;
   montarBotonCajon();
+  let pintado = "";
   const cargar = async () => {
     const v = await api("GET", "/api/terminales");
     const aqui = document.getElementById("terminales");
@@ -4942,12 +5186,16 @@ async function pintarTerminales() {
         <i class="punto" data-tono="${tono}"></i>
       </button>`;
     };
+    const firma = JSON.stringify([lista, v.arranque]);
+    if (firma === pintado) return;
+    pintado = firma;
     aqui.innerHTML = lista.length
       ? apartados.map(([tono, titulo]) => {
         const de = lista.filter((t) => estadoTerminal(t)[1] === tono);
         return de.length ? `<h2 class="seccion"><span>${titulo}</span></h2><div class="grupo">${de.map(fila).join("")}</div>` : "";
       }).join("")
       : `<p class="vacio">${tr("No hay ninguna terminal abierta en Adeorq.")}</p>`;
+    encenderHilos(aqui);
     aqui.querySelectorAll(".fila[data-panel]").forEach((b) => b.addEventListener("click", () => ir({ vista: "terminal", panel: Number(b.dataset.panel), arranque: v.arranque })));
   };
   try { await cargar(); } catch (err) {
@@ -5136,6 +5384,7 @@ function pintarProgramados() {
         [tr("Parados"), encargos.filter((x) => !x.activo || x.cortado).map(fila)],
       ]) + (v.puede === false ? `<p class="seccion-nota">${tr("En este sistema todavía no se lanzan solos.")}</p>` : "")
       : `<p class="vacio">${tr("No tienes encargos programados. Se crean en la Agenda del PC.")}</p>`;
+    encenderHilos(aqui);
   }, 15000);
 }
 
@@ -7277,6 +7526,108 @@ async function pintarTarea() {
   lista.addEventListener("click", () => esperar(contestarTarea(t, elegidas(), dicho())));
 }
 
+/** Un archivo compartido, entero. Un vídeo va a trozos, que es como lo sirve el PC: `va` dice cuánto lleva (0 a 1). */
+async function archivoCompartido(c, va) {
+  if (c.tipo !== "video") return (await bajarCompartido(c.id, false)).blob();
+  const trozos = [];
+  let [desde, total, tipo] = [0, Infinity, ""];
+  while (desde < total) {
+    let r;
+    let trozo;
+    try {
+      r = await fetch(c.ver, { headers: { Range: `bytes=${desde}-` }, cache: "no-store" });
+      trozo = r.ok && (await r.blob());
+    } catch (_) { /* se ha cortado: se dice abajo */ }
+    if (!trozo) throw new Error(tr("No se ha podido bajar entero. Prueba otra vez."));
+    tipo = r.headers.get("Content-Type") || "video/mp4";
+    trozos.push(trozo);
+    desde += trozo.size;
+    total = r.status === 206 ? Number(r.headers.get("Content-Range")?.split("/")[1]) || desde : desde;
+    va(desde / total);
+  }
+  return new Blob(trozos, { type: tipo });
+}
+const EXTENSION = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/svg+xml": "svg", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" };
+/* Debajo de lo que te enseñan. Un vídeo solo se podía ver, y Munir lo quería en el móvil
+   («dame el vídeo para descargar», 2027-01-01); y una página que pedía respuestas no tenía
+   dónde darlas: contestas aquí, y va a la terminal que te lo enseñó si sigue abierta. */
+function pieDeVisto(c) {
+  const pie = document.getElementById("pie-visto");
+  const seLleva = c.tipo === "imagen" || c.tipo === "video";
+  if (!seLleva && c.contesta === undefined) return;
+  const comparte = Boolean(navigator.canShare?.({ files: [new File([""], "a.png", { type: "image/png" })] }));
+  pie.innerHTML = `${seLleva ? `<div class="ver-mandos"><button data-lleva="guardar">${ICONO.bajar}<span>${tr("Guardar")}</span></button>${comparte ? `<button data-lleva="compartir">${ICONO.subir}<span>${tr("Compartir")}</span></button>` : ""}</div>` : ""}
+    <p class="ver-dice" role="status" hidden></p>
+    ${c.contesta ? `<div class="fila-caja decir" id="contestar-visto"><textarea rows="1" placeholder="${tr("Contesta a quien te lo enseña")}" aria-label="${tr("Contesta a quien te lo enseña")}"></textarea>
+      <div class="mandos"><span class="hueco"></span><button class="hablar" type="button" aria-label="${tr("Hablar en vez de escribir")}">${ICONO.micro}</button><button class="enviar" type="button" aria-label="${tr("Enviar")}" disabled>${ICONO.subir}</button></div></div>` : c.contesta === null ? `<p class="ver-dice" id="ver-cerrada">${tr("La terminal que te lo enseñó ya no está abierta.")} <button type="button">${tr("Decírselo a Adeo")}</button></p>` : ""}`;
+  pie.hidden = false;
+  document.getElementById("ver-cerrada")?.querySelector("button").addEventListener("click", () => {
+    const id = nuevoId();
+    const caja = document.createElement("textarea");
+    caja.value = tr("Sobre «{t}», que me habéis enseñado: ", { t: c.titulo });
+    borrador(`c:${id}`, caja)();
+    ir({ vista: "hilo", id });
+  });
+  const linea = pie.querySelector(".ver-dice");
+  const dice = (html, mal = false) => { linea.hidden = !html; linea.innerHTML = html; linea.toggleAttribute("data-mal", mal); };
+  let fichero = null;
+  pie.querySelectorAll("[data-lleva]").forEach((b) => b.addEventListener("click", async () => {
+    const mandos = [...pie.querySelectorAll("[data-lleva]")];
+    mandos.forEach((x) => { x.disabled = true; });
+    try {
+      if (!fichero) {
+        dice(tr("Bajándolo de tu PC…"));
+        const datos = await archivoCompartido(c, (va) => dice(tr("Bajándolo de tu PC… {n} %", { n: Math.round(va * 100) })));
+        fichero = new File([datos], `${c.titulo.replace(/[\\/:*?"<>|\s]+/g, " ").trim().slice(0, 80) || "Adeorq"}.${EXTENSION[datos.type.split(";")[0]] || "bin"}`, { type: datos.type });
+      }
+      dice("");
+      if (b.dataset.lleva === "compartir") {
+        // El móvil solo deja compartir justo después de un toque: si bajarlo ha tardado, pide otro.
+        await navigator.share({ files: [fichero] }).catch((err) => { if (err.name === "NotAllowedError") dice(tr("Ya está listo: toca «Compartir» otra vez.")); else if (err.name !== "AbortError") throw new Error(tr("Tu móvil no deja compartirlo: guárdalo y compártelo desde ahí.")); });
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(fichero);
+      a.download = fichero.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      dice(tr("Guardado en las descargas de tu móvil."));
+    } catch (err) {
+      dice(esc(err.message), true);
+    } finally {
+      mandos.forEach((x) => { x.disabled = false; });
+    }
+  }));
+  const caja = document.getElementById("contestar-visto");
+  if (!caja) return;
+  const texto = caja.querySelector("textarea");
+  const enviar = caja.querySelector(".enviar");
+  const medir = () => {
+    texto.style.height = "auto";
+    texto.style.height = `${Math.min(texto.scrollHeight, 120)}px`;
+    enviar.disabled = !texto.value.trim();
+  };
+  texto.addEventListener("input", medir);
+  const guardar = borrador(`v:${c.id}`, texto);
+  medir();
+  enviar.addEventListener("click", async () => {
+    const txt = texto.value.trim();
+    if (!txt) return;
+    enviar.disabled = true;
+    try {
+      await api("POST", "/api/terminal/escribir", { ...c.contesta, sobre: c.id, texto: tr("Sobre «{t}», que me has enseñado: {x}", { t: c.titulo, x: txt }) });
+      texto.value = "";
+      guardar();
+      dice(`${tr("Enviado.")} <button type="button">${tr("Ver la terminal")}</button>`);
+      linea.querySelector("button").addEventListener("click", () => ir({ vista: "terminal", ...c.contesta }));
+    } catch (err) {
+      dice(esc(porQueNo(err)), true);
+    }
+    medir();
+  });
+  montarVoz(caja, texto, () => enviar.click(), `v:${c.id}`);
+}
+
 async function pintarVisto() {
   app.innerHTML = `
     <div class="vista">
@@ -7286,6 +7637,7 @@ async function pintarVisto() {
         <button class="atras" id="ver-otra" aria-label="${tr("Capturar otra vez")}" title="${tr("Capturar otra vez")}" hidden>${ICONO.recargar}</button>
       </header>
       <main class="cuerpo ver-cuerpo" id="visto"></main>
+      <footer class="caja pie-visto" id="pie-visto" hidden></footer>
     </div>`;
   document.getElementById("atras").addEventListener("click", () => ir({ vista: "compartidos" }, true));
   const aqui = document.getElementById("visto");
@@ -7307,6 +7659,7 @@ async function pintarVisto() {
     Object.assign(c, { caduca: v.caduca, abierto: v.abierto });
     if (document.getElementById("titulo")?.isConnected) titular();
   }, () => {});
+  pieDeVisto(c);
   const cargar = async (nueva) => {
     aqui.classList.remove("entera");
     aqui.innerHTML = `<p class="vacio">${c.tipo === "web" ? tr("Capturando la web en tu PC…") : tr("cargando…")}</p>`;
@@ -7412,8 +7765,15 @@ function loUltimoQuePregunta(filas) {
 const GIRO = /^\s*[·✻✳✢✶✽*•◦]\s+\S[^(]*\((\d[^)·•]*)/;
 function ahoraDe(v) {
   const filas = (v.filas || []).map((f) => f.replace(/\s+$/, ""));
-  if (["pregunta", "ofrece"].includes(v.estado)) {
-    const m = menuDe(filas);
+  // El diálogo de Claude Code que la ventana reconoce manda sobre el estado, y viene entero
+  // aunque en el PC salga recortado: con 9 filas solo se veía «1. Yes», y aquí no salían
+  // los botones (el vídeo de Munir del 2027-01-01).
+  const d = v.dialogo;
+  if (d || ["pregunta", "ofrece"].includes(v.estado)) {
+    const m = d ? menuDe(d.filas, true) ?? { pregunta: "", opciones: [], contexto: [], comando: "", encima: "" } : menuDe(filas);
+    if (m && d) Object.assign(m, { firma: d.firma, parcial: Boolean(d.parcial), donde: dondeCorre(m.comando) || hoja(v.carpeta), encima: menuDe(filas)?.encima ?? "" });
+    // Sin haber visto todas sus opciones no hay botones: con solo «Yes» no se decide nada.
+    if (m && d?.faltan) m.opciones = [];
     // Sin menú que pulsar sigue siendo tu turno: se dice, y contestas en la caja.
     return m ? { tipo: "pregunta", ...m } : { tipo: "espera", que: estadoTerminal(v)[0], ...loUltimoQuePregunta(filas) };
   }
@@ -7466,9 +7826,43 @@ function ahoraDe(v) {
    la terminal la partió porque la palabra siguiente ya no cabía en la raya. */
 const RAYA_LLENA = /^\s*[─━═]{8,}\s*$/;
 const RAYA_DE_PUNTOS = /^\s*[╌┄┈╍┅┉]{8,}\s*$/;
-const OPCION = /^\s*([❯›>]\s*)?(\d{1,2})[.)]\s+(.+?)\s*$/;
+/** Qué va a ejecutar una orden, en pocas palabras: cada cosa que corre, sin lo que solo mira,
+ *  y primero la que hace que Claude Code pregunte («Rule Bash(git push:*)»). Lo que no cabe se
+ *  cuenta («y 2 más»), y de lo que no se ve a simple vista no se dice nada: que se lea la orden. */
+const DE_PASO = /^(cd|pushd|popd|echo|printf|tail|head|grep|sort|wc|cat|ls|true|sleep|set-location|write-host|write-output|select-object)$/i;
+const CON_ORDEN = /^(git|gh|npm|pnpm|yarn|npx|cargo|docker|adb|uv|pip|supabase|wrangler|vercel|stripe|adeorq|kubectl)$/i;
+const ESCONDE = /\$\(|`|<<|\b(xargs|eval|source)\b|-exec\b|\b(ba|z|power)?sh(ell)?(\.exe)?\s+-\w*(c|enc)/i;
+function queEjecuta(comando, contexto) {
+  if (!comando || ESCONDE.test(comando)) return "";
+  const dice = [];
+  const limpia = comando.replace(/"[^"]*"|'[^']*'/g, "…").replace(/\d?>&\d/g, "").replace(/&>/g, " >");
+  for (const trozo of limpia.split(/&&?|\|\|?|[;\n]/)) {
+    const [nombre = "", ...resto] = trozo.trim().split(/\s+/).filter((p) => !/^\w+=/.test(p));
+    const corto = nombre.split(/[\\/]/).pop();
+    const escribe = />>?\s*([^\s>]+)/.exec(trozo.replace(/\d?>\s*(\/dev\/null|nul|\$null)\b/gi, ""));
+    if (!corto || (DE_PASO.test(corto) && !escribe)) continue;
+    const orden = CON_ORDEN.test(corto) ? resto.find((p) => /^[a-z]/i.test(p)) : "";
+    const x = `${corto}${orden ? ` ${orden}` : ""}${escribe ? ` > ${escribe[1].split(/[\\/]/).pop()}` : ""}`;
+    if (!dice.includes(x)) dice.push(x);
+  }
+  const regla = (contexto || []).map((x) => /\bRule (?:Bash|PowerShell)\(([^)*]+?):?\s*\*?\)/.exec(x)).find(Boolean)?.[1];
+  const primera = regla ? dice.findIndex((x) => x.startsWith(regla) || regla.startsWith(x)) : -1;
+  if (primera > 0) dice.unshift(...dice.splice(primera, 1));
+  const caben = dice.join(", ").length <= 24 ? dice.length : 1;
+  return dice.slice(0, caben).join(", ") + (dice.length > caben ? ` ${tr("y {n} más", { n: dice.length - caben })}` : "");
+}
+const OPCION = /^\s*([❯›>]\s*|[↑↓]\s+)?(\d{1,2})[.)]\s+(.+?)\s*$/;
 const PESTANAS = /[☐☒]\s+\S/;
-const PIE_DEL_MENU = /^\s*(Enter to |Esc to |↑\/↓ |Tab to )/;
+// También lo que dice que tapa cuando no le cabe («↑ 7 more lines», «+3 more options»).
+const PIE_DEL_MENU = /^\s*(Enter to |Esc to |↑\/↓ |Tab to |Ctrl\+x r |[↑↓] \d+ more |\+\d+ more )/i;
+// La cabecera de una pregunta suya desde la 2.1.358: «Ask · Color», o con varias
+// «Ask  Partes ✔   Hora   Submit».
+const CABECERA = /^\s*Ask(\s+·\s+|\s{2,})\S/;
+/** La carpeta a la que entra una orden antes de correr («cd … && …», «git -C …»). */
+function dondeCorre(comando) {
+  const m = /^\s*(?:cd\s+(?:\/d\s+)?|git\s+-C\s+|Set-Location\s+)("[^"]+"|'[^']+'|[^\s;&|]+)/i.exec(comando || "");
+  return m ? m[1].replace(/^(["'])(.*)\1$/, "$2") : "";
+}
 // El botón sin número de las casillas, y si el cursor está bajado en él.
 const ENVIAR_CASILLAS = /^\s*([❯›>]\s*)?(Submit|Next)\s*$/;
 // Una bola en la primera columna es otro mensaje del agente: lo de encima es historia.
@@ -7488,21 +7882,24 @@ const pideElegir = (texto) => {
   return PIDE_ELEGIR.test(abre >= 0 ? texto.slice(abre, fin) : texto.slice(0, fin).split(/[.!?:]\s/).pop());
 };
 const RECOMIENDA = /recom|aconsej|yo (iría|haría|elegiría|tiraría)|suggest|i('d| would) (go|pick|choose)/i;
-function menuDe(filas) {
+/* `entero`: es el diálogo de Claude Code, recortado y limpio por la ventana
+   (`dialogoClaude.ts`), y no una pantalla en la que buscar: vale con una opción. */
+function menuDe(filas, entero = false) {
   // El borde de un recuadro («│ ¿Dónde…») se cambia por espacios y no se
   // quita: lo que se mide para saber si una línea sigue debajo es el ancho
   // que ocupaba en la terminal.
   const sinBorde = (f) => f.replace(/^(\s*)([│┃|]\s?)/, (_, s, b) => s + " ".repeat(b.length)).replace(/\s?[│┃|]\s*$/, "");
-  const abajo = filas.slice(-45).map(sinBorde);
+  const crudas = entero ? filas : filas.slice(-45);
+  const abajo = crudas.map(sinBorde);
   let opciones = [];
   abajo.forEach((f, k) => {
     const m = OPCION.exec(f);
     if (!m) return;
     const n = Number(m[2]);
     if (n === 1) opciones = [];
-    if (n === opciones.length + 1) opciones.push({ n, fila: k, texto: m[3], sel: Boolean(m[1]) });
+    if (n === opciones.length + 1) opciones.push({ n, fila: k, texto: m[3], sel: /[❯›>]/.test(m[1] || "") });
   });
-  if (opciones.length < 2) return null;
+  if (opciones.length < (entero ? 1 : 2)) return null;
   const primera = opciones[0].fila;
   const ultima = opciones[opciones.length - 1].fila;
   // Un menú del programa lleva su cursor («❯») en una de las opciones (o en el
@@ -7512,7 +7909,7 @@ function menuDe(filas) {
   // tomaría por una tecla de menú y dejaría escrito en su caja sin mandarlo
   // (medido el 2026-11-11 con `movil-elegir-de-verdad.mjs`): con un mensaje
   // que dice la opción.
-  const prosa = !opciones.some((o) => o.sel) && !abajo.slice(primera).some((f) => /[❯›>]/.test(f) && ENVIAR_CASILLAS.test(f));
+  const prosa = !entero && !opciones.some((o) => o.sel) && !abajo.slice(primera).some((f) => /[❯›>]/.test(f) && ENVIAR_CASILLAS.test(f));
   // Lo que escribiste tú también sale con «❯» delante: si era una lista, con la
   // respuesta del agente debajo, no es un menú.
   if (!prosa && abajo.slice(ultima + 1).some((f) => OTRO_MENSAJE.test(f))) return null;
@@ -7550,10 +7947,12 @@ function menuDe(filas) {
     const caja = /^\[([ ✔✓xX■])\]\s+/.exec(o.texto);
     if (caja) { o.marcada = caja[1] !== " "; o.texto = o.texto.slice(caja[0].length); }
     // Las de Claude Code que no son una respuesta: escribir la tuya y hablarlo.
-    if (/^Type something\.?$/i.test(o.texto)) { o.escribir = true; o.texto = tr("Escribir otra respuesta"); }
+    if (/^Type something( else)?\.?$/i.test(o.texto)) { o.escribir = true; o.texto = tr("Escribir otra respuesta"); }
     else if (/^Chat about this$/i.test(o.texto)) o.texto = tr("Hablarlo en el chat");
     else if (/^Submit answers$/i.test(o.texto)) o.texto = tr("Enviar respuestas");
     else if (/^Cancel$/i.test(o.texto)) o.texto = tr("Cancelar");
+    // La del cursor, abierta con Tab en el PC para añadirle algo: sigue siendo su «Yes».
+    o.texto = o.texto.replace(/,? (and )?tell Claude what to do next$/i, "");
     delete o.fila;
   });
   const multi = opciones.some((o) => o.marcada !== undefined);
@@ -7563,10 +7962,12 @@ function menuDe(filas) {
   const deLaPregunta = [];
   for (; k >= 0; k--) {
     const f = abajo[k];
-    if (!f.trim() || RAYA_LLENA.test(f) || RAYA_DE_PUNTOS.test(f) || PESTANAS.test(f)) break;
+    if (!f.trim() || RAYA_LLENA.test(f) || RAYA_DE_PUNTOS.test(f) || PESTANAS.test(f) || CABECERA.test(f)) break;
     deLaPregunta.unshift(f);
   }
-  const pregunta = parrafos(deLaPregunta).join(" ");
+  // El repaso de la 2.1.358 no pregunta nada: lo de encima es lo que contestaste.
+  const repaso = entero && opciones[0].texto === tr("Enviar respuestas");
+  const pregunta = repaso ? tr("¿Envías estas respuestas?") : parrafos(deLaPregunta).join(" ");
   if (prosa) {
     // La lista de un mensaje solo es una pregunta si el mensaje acaba en ella:
     // con su pregunta de elegir justo debajo (o tras un párrafo o dos que
@@ -7603,12 +8004,20 @@ function menuDe(filas) {
   while (desde >= 0 && !RAYA_LLENA.test(abajo[desde])) desde--;
   const encima = abajo.slice(desde + 1, k + 1);
   let pasos = [];
-  const contexto = [];
+  const contexto = repaso ? deLaPregunta.map((f) => f.trim().replace(/\s{2,}/g, " ")) : [];
   const comando = [];
   let enComando = false;
+  // Hasta dónde llega una línea de la orden antes de que la terminal la parta.
+  const tope = Math.max(0, ...encima.filter((f) => RAYA_DE_PUNTOS.test(f)).map((f) => f.length)) - 1;
+  let largo = 0;
   let tramo = [];
   const cerrarTramo = () => { if (tramo.length) contexto.push(...parrafos(tramo)); tramo = []; };
-  for (const f of encima) {
+  for (const [i, f] of encima.entries()) {
+    if (CABECERA.test(f)) {
+      pasos = f.trim().split(/\s{2,}/).slice(1).filter((x) => x !== "Submit")
+        .map((x) => ({ nombre: x.replace(/\s*[✔✓]$/, ""), hecha: /[✔✓]$/.test(x) }));
+      continue;
+    }
     if (PESTANAS.test(f) && !pasos.length) {
       pasos = f.replace(/[←→]/g, "").trim().split(/\s{2,}/)
         .map((x) => /^([☐☒])\s+(.+)$/.exec(x.trim()))
@@ -7616,15 +8025,26 @@ function menuDe(filas) {
       continue;
     }
     if (RAYA_DE_PUNTOS.test(f)) { cerrarTramo(); enComando = !enComando; continue; }
-    if (enComando) { comando.push(f.trim()); continue; }
-    if (!f.trim() || /^\s*Tip:/.test(f)) { cerrarTramo(); continue; }
+    if (enComando) {
+      // Una orden larga va con su «│», y lo que la terminal partió se vuelve a pegar tal
+      // cual (trae su espacio): se lee entera, y se ve adónde va el `git push` del final.
+      const cruda = crudas[desde + 1 + i];
+      const orden = /^\s*│ ?(.*)$/.exec(cruda);
+      const llena = orden && largo >= tope;
+      const noCabia = orden && largo > 0 && /^\s/.test(orden[1]) && largo + /^\s*\S*/.exec(orden[1])[0].length > tope;
+      if (llena || noCabia) comando[comando.length - 1] += orden[1];
+      else comando.push(orden ? orden[1] : f.trim());
+      largo = orden ? cruda.length : 0;
+      continue;
+    }
+    if (!f.trim() || /^\s*(Tip:|\/permissions to let auto mode decide)/.test(f)) { cerrarTramo(); continue; }
     tramo.push(f);
   }
   cerrarTramo();
   const corto = (lista, tope) => (lista.length > tope ? [...lista.slice(0, tope), "…"] : lista);
   return {
     pregunta, opciones, multi, pasos,
-    contexto: corto(contexto, 6), comando: corto(comando, 8).join("\n"),
+    contexto: corto(contexto, 6), comando: (entero ? comando : corto(comando, 8)).join("\n"),
     encima: loDeEncima(abajo.slice(0, desde + 1)),
   };
 }
@@ -7714,17 +8134,27 @@ const botonCerrarPregunta = () => `<button class="cerrar-preg" type="button" ari
 /* Una pregunta de la terminal, con sus opciones a un toque. La misma en su
    chat (`ahoraHtml`) y en Decisiones (`tarjetaPregunta`): eran dos copias del
    mismo HTML, y una opción nueva salía en una y en la otra no. */
+const DE_QUE = { "Bash command": tr("Comando"), "PowerShell command": tr("Comando"), "Create file": tr("Crear un archivo"), "Edit file": tr("Cambiar un archivo") };
+/** Una ruta larga, por su final, que es lo que la distingue. */
+const rutaCorta = (r) => (r.length > 34 ? `…/${r.split(/[\\/]/).filter(Boolean).slice(-2).join("/")}` : r);
 function menuHtml(a, claseDeLaPregunta) {
   const pasos = a.pasos?.length > 1
     ? `<div class="menu-pasos">${a.pasos.map((p) => `<span data-hecha="${p.hecha}">${p.hecha ? "✓ " : ""}${esc(p.nombre)}</span>`).join("")}</div>` : "";
-  const contexto = a.contexto?.length
+  // Un permiso, en una línea: qué va a ejecutar y dónde. Debajo, la orden entera y lo demás.
+  const [de, ...dice] = a.comando ? a.contexto : [];
+  const ejecuta = a.comando && a.donde ? (DE_QUE[de] === tr("Comando") && queEjecuta(a.comando, dice)) || (DE_QUE[de] ?? de ?? "") : "";
+  const que = ejecuta ? `<div class="menu-que"><b>${esc(ejecuta)}</b> ${tr("en {d}", { d: esc(rutaCorta(a.donde)) })}</div>` : "";
+  const contexto = que
+    ? (dice.length ? `<div class="menu-ctx menu-aviso">${dice.map((x) => `<span>${esc(x)}</span>`).join("")}</div>` : "")
+    : a.contexto?.length
     ? `<div class="menu-ctx">${a.contexto.map((x, i) => (i === 0 && a.comando ? `<b>${esc(x)}</b>` : `<span>${esc(x)}</span>`)).join("")}</div>` : "";
   const comando = a.comando ? `<pre class="menu-cmd">${esc(a.comando)}</pre>` : "";
   // Las de una lista en un mensaje llevan la frase con que se contestan.
   const opcion = (o) => `<button data-num="${o.n}"${a.prosa ? ` data-mensaje="${esc(`${o.n}. ${o.texto}`)}"` : ""}${o.escribir ? ' data-escribir="true"' : ""}${o.marcada !== undefined ? ` aria-pressed="${o.marcada}"` : ""}><span class="num">${o.n}</span><span class="op-txt"><span>${esc(o.texto)}</span>${o.desc ? `<small>${esc(o.desc)}</small>` : ""}</span></button>`;
-  return `${pasos}${contexto}${comando}${a.pregunta ? `<div class="${claseDeLaPregunta}">${esc(a.pregunta)}</div>` : ""}
+  const cuerpo = que ? comando + contexto : contexto + comando;
+  return `${pasos}${que}${a.comando ? `<div class="menu-cuerpo">${cuerpo}</div>` : cuerpo}${a.parcial ? `<p class="menu-nota">${a.opciones.length ? tr("Aquí no se ve entera: léela en el PC antes de contestar.") : tr("Aquí no se ve entera: contéstala en el PC.")}</p>` : ""}${a.pregunta ? `<div class="${claseDeLaPregunta}">${esc(a.pregunta)}</div>` : ""}
     ${a.multi ? `<p class="menu-nota">${tr("Marca las que quieras y pulsa «Listo».")}</p>` : ""}
-    <div class="opciones-menu"${a.multi ? ' data-multi="true"' : ""}>${a.opciones.map(opcion).join("")}</div>
+    <div class="opciones-menu"${a.multi ? ' data-multi="true"' : ""}${!a.multi && a.opciones.length === 2 && a.opciones.every((o) => !o.desc && !o.escribir && o.texto.length <= 12) ? ' data-cortas="true"' : ""}${a.firma ? ` data-firma="${esc(a.firma)}"` : ""}>${a.opciones.map(opcion).join("")}</div>
     ${a.multi ? `<button class="mini menu-listo" type="button" data-tecla="right">${tr("Listo, siguiente")}</button>` : ""}
     <div class="menu-escribir" hidden><textarea rows="2" aria-label="${tr("Tu respuesta")}" placeholder="${tr("Tu respuesta")}"></textarea><button class="mini menu-mandar" type="button">${tr("Mandar")}</button></div>`;
 }
@@ -7746,10 +8176,13 @@ async function contestarMenu(caja, panel, arranque, ev) {
     return "enviado";
   }
   const area = caja.querySelector(".menu-escribir");
+  // Cuál era la pregunta: si en el PC ya hay otra, la ventana no la contesta.
+  const firma = caja.querySelector(".opciones-menu")?.dataset.firma;
+  const numero = (texto) => api("POST", "/api/terminal/escribir", { panel, arranque, texto, menu: true, ...(firma ? { firma } : {}) });
   if (ev.target.closest(".menu-mandar")) {
     const texto = area.querySelector("textarea").value.trim();
     if (!texto) return null;
-    await api("POST", "/api/terminal/escribir", { panel, arranque, texto: area.dataset.num, menu: true });
+    await numero(area.dataset.num);
     await new Promise((r) => setTimeout(r, 350));
     await api("POST", "/api/terminal/escribir", { panel, arranque, texto, menu: true });
     return "enviado";
@@ -7769,7 +8202,7 @@ async function contestarMenu(caja, panel, arranque, ev) {
     area.querySelector("textarea").focus();
     return null;
   }
-  await api("POST", "/api/terminal/escribir", { panel, arranque, texto: b.dataset.num, menu: true });
+  await numero(b.dataset.num);
   return b.closest("[data-multi]") ? "marcado" : "enviado";
 }
 /* Lo que escribiste en «Escribir otra respuesta» sobrevive a que se repinte
@@ -7852,7 +8285,10 @@ const textoDePieza = (p) => (p.t === "uso" ? `${p.n}${p.d}` : p.x);
    partido al ancho del PC y sin el markdown, y el transcript, entero y con él.
    La primera línea de la pantalla con texto que salga cerca del FINAL del
    historial marca el corte; si sale muy atrás, es que en el PC subieron con la
-   rueda (o una frase repetida) y no se corta: se pinta todo y una raya. */
+   rueda (o una frase repetida) y no se corta: se pinta todo y una raya.
+   Cómo de atrás se mide en lo que se ha DICHO: Claude Code pliega las herramientas
+   («Ran 12 shell commands») y aquí van una a una, así que contadas por letras lo
+   último se pintaba dos veces del 8 al 50 % del tiempo (2027-01-01). */
 const norma = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 /** Por dónde cortar `x` para que delante queden `cuantas` de sus letras y números. */
 function corteEn(x, cuantas) {
@@ -7872,9 +8308,11 @@ function cortarHistoria(piezas, pantalla) {
     if (k.length < 14) continue;
     const pos = todo.lastIndexOf(k);
     if (pos < 0) continue;
-    if (todo.length - pos > norma(pantalla.slice(j).join("")).length * 2 + 600) break;
     let i = inicio.length - 1;
     while (i > 0 && inicio[i] > pos) i--;
+    let dicho = 0;
+    for (let q = i; q < piezas.length; q++) if (piezas[q].t !== "uso") dicho += (inicio[q + 1] ?? todo.length) - Math.max(inicio[q], pos);
+    if (dicho > norma(pantalla.slice(j).join("")).length * 2 + 600) break;
     const quedan = piezas.slice(0, i);
     const p = piezas[i];
     // El principio de esa pieza, que en la pantalla ya no cabe: hasta el corte.
@@ -8011,8 +8449,9 @@ function pintarTerminal() {
         <div class="aviso-ctx" id="aviso-ctx" role="status" hidden></div>
       </header>
       <div class="lee">
-      <main class="cuerpo" id="conversa" hidden><div id="turnos"></div><div id="mandados"></div><div class="ahora" id="ahora" hidden></div></main>
+      <main class="cuerpo" id="conversa" hidden><p class="lo-de-antes" hidden></p><div id="turnos"></div><div id="mandados"></div><div class="ahora" id="ahora" hidden></div></main>
       <main class="cuerpo" id="marco">
+        <p class="lo-de-antes" hidden></p>
         <p class="nota-pantalla" id="nota-pantalla" hidden>${tr("Lo de antes de esta pantalla está en el {chat}.", { chat: "<button data-ir-chat>Chat</button>" })}</p>
         <pre class="pantalla" id="pantalla"></pre>
       </main>
@@ -8063,22 +8502,23 @@ function pintarTerminal() {
   // que no llega nunca dejaba la página parada. Lo que pesa tiene más.
   const PLAZO_MS = 20000;
   const PLAZO_LARGO_MS = 60000;
+  const laConversacion = (v) => `cwd=${encodeURIComponent(v.carpeta)}&id=${encodeURIComponent(v.sesion)}`;
   // El historial de la Pantalla (`/api/historia`), con su firma para que el PC
   // conteste «igual» si no cambió. Es de UNA sesión: otra empieza de cero.
-  const historia = { de: "", firma: "", piezas: [] };
-  const leerHistoria = async (v) => {
+  const historia = { de: "", firma: "", piezas: [], desde: undefined };
+  const leerHistoria = async (v, tarde) => {
     const de = deQuien(v);
-    if (historia.de !== de) Object.assign(historia, { de, firma: "", piezas: [] });
+    if (historia.de !== de) Object.assign(historia, { de, firma: "", piezas: [], desde: undefined });
     try {
-      const r = await api("GET", `/api/historia?cwd=${encodeURIComponent(v.carpeta)}&id=${encodeURIComponent(v.sesion)}&si=${encodeURIComponent(historia.firma)}`, null, PLAZO_LARGO_MS);
-      // Una respuesta sin nada no borra lo que ya había de esa misma sesión.
-      if (historia.de === de && !r.igual && (r.piezas?.length || !historia.piezas.length)) Object.assign(historia, { firma: r.firma || "", piezas: Array.isArray(r.piezas) ? r.piezas : [] });
+      const r = await api("GET", `/api/historia?${laConversacion(v)}${loQueTengo(historia, "piezas", "p")}`, null, PLAZO_LARGO_MS);
+      // Con un hueco por medio se pinta de cero: si no, lo de antes de lo nuevo caía encima de lo viejo.
+      if (historia.de === de && !tarde() && !juntarLoNuevo(historia, "piezas", "p", r)) pintado.pantalla = null;
     } catch (_) {
       // Sin historial (la sesión aún no escribió nada, o no se llega al PC): se queda lo que hubiera.
     }
   };
   // Lo mismo con los turnos del Chat (`/api/sesion`).
-  const charla = { de: "", firma: "", turnos: [] };
+  const charla = { de: "", firma: "", turnos: [], desde: undefined };
   /* El PC saca de quién es la terminal, su estado, su modelo y su contexto de la
      conversación que lee. Si un momento no la lee, contesta como si acabara de
      nacer, y aquí se iban Chat y Pantalla, el historial, el anillo y «Parar»
@@ -8131,6 +8571,7 @@ function pintarTerminal() {
   bajar.addEventListener("click", irAlFinal);
   /* La Pantalla: lo que hay por pintar (la pantalla del PC, el historial y la firma
      de las dos cosas) y los renglones que están puestos (`renglonesDe`). */
+  const PIEZAS_A_MANO = 250;
   const elMarco = document.getElementById("marco");
   const elTexto = document.getElementById("pantalla");
   let porPintar = null;
@@ -8147,6 +8588,13 @@ function pintarTerminal() {
   const leePantalla = lector(elMarco, {
     alCambiar: () => mirarBajar(),
     entero: () => {
+      // Abajo del todo, lo que se trajo de muy arriba se suelta: se vuelve a pedir al subir.
+      if (historia.piezas.length > PIEZAS_A_MANO * 3) {
+        let i = historia.piezas.length - PIEZAS_A_MANO;
+        while (i > 0 && historia.piezas[i].p === historia.piezas[i - 1].p) i--;
+        Object.assign(historia, { piezas: historia.piezas.slice(i), desde: historia.piezas[i].p });
+        if (porPintar.piezas) porPintar.piezas = historia.piezas;
+      }
       const { v, piezas, nota } = porPintar;
       document.getElementById("nota-pantalla").hidden = !nota;
       puestos = renglonesDe(v, piezas);
@@ -8192,12 +8640,7 @@ function pintarTerminal() {
     el.innerHTML = html;
   };
   elChat.addEventListener("click", (ev) => {
-    if (ev.target.closest("[data-ver-pantalla]")) {
-      e.cara = "pantalla";
-      pintado.pantalla = null;
-      cargar();
-      return;
-    }
+    if (ev.target.closest("[data-ver-pantalla]")) return ensenar("pantalla");
     const b = ev.target.closest("[data-reescribir]");
     if (!b) return;
     // Vuelve a la caja, y no se manda solo: si se quedó escrito en la del PC, llegaría dos veces.
@@ -8215,16 +8658,60 @@ function pintarTerminal() {
     turnosPintados = charla.turnos;
     ponerMandados();
     const lista = document.getElementById("turnos");
-    // Repintar cerraba los pasos que tenías abiertos: se recuerdan por su hora.
-    const abiertos = new Set([...lista.querySelectorAll("details.pasos[open]")].map((d) => d.dataset.k));
-    lista.innerHTML = charla.turnos.length ? turnosHtml(charla.turnos, ent) : `<p class="vacio">${tr("Esta sesión todavía no ha dicho nada.")}</p>`;
-    lista.querySelectorAll("details.pasos").forEach((d) => { if (abiertos.has(d.dataset.k)) d.open = true; });
+    if (charla.turnos.length) ponerTurnos(lista, charla.turnos, ent);
+    else lista.innerHTML = `<p class="vacio">${tr("Esta sesión todavía no ha dicho nada.")}</p>`;
     pintado.conversa = charla.firma;
   };
-  const leeCharla = lector(elChat, { entero: pintarCharla, seguido: () => repintarSinMover(elChat, pintarCharla), alCambiar: () => mirarBajar() });
+  const leeCharla = lector(elChat, { entero: pintarCharla, seguido: () => sinMover(elChat, pintarCharla), alCambiar: () => mirarBajar() });
+  // Subir: lo de antes, de tanda en tanda, hasta donde empieza la conversación.
+  const subirCharla = loDeAntes(elChat, charla, async (desde) => {
+    const r = await api("GET", `/api/sesion?${laConversacion(ultima)}&antes=${desde}`, null, PLAZO_LARGO_MS);
+    return () => {
+      for (const t of r.turnos) ent.ya(claveDeUnTurno(t));
+      Object.assign(charla, { turnos: [...r.turnos, ...charla.turnos], desde: r.desde });
+      if (r.turnos.length) pintarCharla();
+    };
+  });
+  const subirPantalla = loDeAntes(elMarco, historia, async (desde) => {
+    const r = await api("GET", `/api/historia?${laConversacion(ultima)}&antes=${desde}`, null, PLAZO_LARGO_MS);
+    return () => {
+      Object.assign(historia, { piezas: [...r.piezas, ...historia.piezas], desde: r.desde });
+      if (porPintar?.piezas) porPintar.piezas = historia.piezas;
+      const encima = ponerPiezas(r.piezas);
+      elTexto.insertAdjacentHTML("afterbegin", aHtml(encima));
+      puestos = [...encima, ...puestos];
+    };
+  });
+  /* Cambiar de cara es inmediato: sale lo que ya había, por donde se iba leyendo, y lo
+     nuevo llega después. Antes esperaba al PC para cambiar y volvía siempre al final:
+     mirar un momento la Pantalla costaba perder el sitio en el Chat (2027-01-01). */
+  const sitios = {};
+  const ensenar = (cual) => {
+    const antes = visible();
+    if (antes) sitios[antes.id] = sigueSola(antes) ? null : antes.scrollTop;
+    e.cara = cual;
+    apuntarDonde();
+    ponerCara();
+    const el = visible();
+    if (pintado[cara()] === null) {
+      const hueco = cara() === "pantalla" ? elTexto : document.getElementById("turnos");
+      if (!hueco.childElementCount) hueco.innerHTML = cara() === "pantalla" ? `<span class="l">${tr("cargando…")}</span>` : `<p class="vacio">${tr("cargando…")}</p>`;
+    }
+    el.scrollTop = sitios[el.id] ?? el.scrollHeight;
+    mirarBajar();
+    cargar();
+  };
+  const ponerCara = () => {
+    const ahora = cara();
+    document.querySelectorAll(".pestanas .pastilla").forEach((b) => { b.dataset.on = String(b.dataset.cara === ahora); });
+    elMarco.hidden = ahora !== "pantalla";
+    elChat.hidden = ahora !== "conversa";
+  };
   const cargar = () => {
     if (vueltas++ % 4 === 0) mirarDecisiones().catch(() => {});
-    return leer().then(mirarBajar, (err) => {
+    return leer().then(() => { mirarBajar(); subirCharla(); subirPantalla(); }, (err) => {
+      // La que se estaba leyendo cuando el móvil cerró la página ya no está: a la portada.
+      if (e.devuelta && !ultima && yaNoEsta(err)) return ir({ vista: "lista" });
       // Una terminal cerrada en el PC se dice arriba en vez de dejar la última
       // pantalla como si siguiera viva, y en el chat la mascota se duerme: ahí ya no
       // hay nadie. Un corte (sin red, el PC reiniciándose) solo se avisa arriba: la
@@ -8234,13 +8721,24 @@ function pintarTerminal() {
       if (ultima?.conversa && yaNoEsta(err)) pintarAhora({ tipo: "cerrada", que: err.message });
     });
   };
+  /* Con poca red hay dos a la vez (la vuelta de cada 3 s y la de justo después de mandar
+     algo), y la que salió antes puede llegar después: trae lo de antes, y se llevaba por
+     delante el mensaje que ya se veía, 3 segundos (Munir, 2027-01-01: «he escrito una
+     cosa y ha desaparecido»). La que llega tarde no pinta nada. */
+  let pedidas = 0;
+  let puesta = 0;
   const leer = async () => {
+    const mia = ++pedidas;
+    const tarde = () => mia < puesta;
     // Con una pregunta cerrada, cuándo escribió por última vez su agente: antes
     // que la pantalla, para no tomar una nueva por la que cerraste.
     const activo = lasCerradas()[claveCerrada(e.panel, e.arranque)]
       ? (await api("GET", "/api/terminales").catch(() => null))?.terminales?.find((t) => t.panel === e.panel)?.activo
       : undefined;
-    const v = conLoSabido(await api("GET", `/api/terminal?panel=${e.panel}&arranque=${e.arranque}`, null, PLAZO_MS));
+    const llega = await api("GET", `/api/terminal?panel=${e.panel}&arranque=${e.arranque}`, null, PLAZO_MS);
+    if (tarde()) return;
+    puesta = mia;
+    const v = conLoSabido(llega);
     // Con color, el PC manda solo los trozos: el texto de cada línea sale de ellos.
     if (!v.filas && Array.isArray(v.trozos)) v.filas = v.trozos.map((t) => t.map((x) => x[0]).join(""));
     if (!elMarco.isConnected) return;
@@ -8268,9 +8766,7 @@ function pintarTerminal() {
       const [palabra] = estadoTerminal(v);
       document.getElementById("titulo").innerHTML = `${esc(v.nombre)}<small id="sub">${esc(hoja(v.carpeta))} · ${palabra}${modo ? ` · ${tr("modo {m}", { m: esc(modo) })}` : ""}</small>`;
       document.getElementById("pestanas").hidden = !ultima.conversa;
-      document.querySelectorAll(".pestanas .pastilla").forEach((b) => { b.dataset.on = String(b.dataset.cara === ahora); });
-      elMarco.hidden = ahora !== "pantalla";
-      elChat.hidden = ahora !== "conversa";
+      ponerCara();
       // La tarjeta vive en la caja, que se ve en las dos caras: sin esto, desde
       // «Pantalla» se quedaba la última aunque la terminal ya hubiera seguido.
       // Y en el Chat va antes que el transcript: se ve aunque este tarde o falle.
@@ -8283,8 +8779,9 @@ function pintarTerminal() {
       // lo de antes viene del transcript. Si no hay (aún no escribió nada), la
       // nota con el camino al chat.
       const sinBufer = ultima.conversa && v.alterna !== false;
-      if (sinBufer) await leerHistoria(v);
-      if (!elMarco.isConnected) return;
+      if (sinBufer) await leerHistoria(v, tarde);
+      else Object.assign(historia, { de: "", firma: "", piezas: [], desde: undefined });
+      if (!elMarco.isConnected || tarde() || cara() !== ahora) return;
       const piezas = sinBufer ? historia.piezas : null;
       const firma = sinBufer ? historia.firma : "";
       porPintar = { v, piezas, firma, texto: JSON.stringify(v.trozos ?? v.filas ?? []) + firma, de: v.sesion ? deQuien(v) : "", nota: sinBufer && !piezas.length };
@@ -8303,16 +8800,16 @@ function pintarTerminal() {
     }
     const de = deQuien(v);
     if (charla.de !== de) {
-      Object.assign(charla, { de, firma: "", turnos: [] });
+      Object.assign(charla, { de, firma: "", turnos: [], desde: undefined });
       pintado.conversa = null;
       turnosPintados = [];
     }
     let r;
     try {
       // `si`: la firma de lo último que llegó. Si no cambió, el PC contesta solo «igual».
-      r = await api("GET", `/api/sesion?cwd=${encodeURIComponent(v.carpeta)}&id=${encodeURIComponent(v.sesion)}&si=${encodeURIComponent(charla.firma)}`, null, PLAZO_LARGO_MS);
+      r = await api("GET", `/api/sesion?${laConversacion(v)}${loQueTengo(charla, "turnos", "pos")}`, null, PLAZO_LARGO_MS);
     } catch (err) {
-      if (!elChat.isConnected || charla.de !== de) return;
+      if (!elChat.isConnected || charla.de !== de || tarde()) return;
       // Con mensajes delante, un fallo no los quita.
       if (charla.turnos.length) r = { igual: true };
       else {
@@ -8322,9 +8819,10 @@ function pintarTerminal() {
         return;
       }
     }
-    if (!elChat.isConnected || charla.de !== de) return;
-    // Y una respuesta vacía de la misma sesión, tampoco.
-    if (!r.igual && (r.turnos.length || !charla.turnos.length)) Object.assign(charla, { firma: r.firma || "", turnos: r.turnos });
+    if (!elChat.isConnected || charla.de !== de || tarde()) return;
+    juntarLoNuevo(charla, "turnos", "pos", r);
+    // Cambió de cara mientras llegaba: se pinta al volver a ella.
+    if (cara() !== ahora) return;
     if (charla.firma === pintado.conversa) leeCharla.nada();
     else leeCharla.hay(pintado.conversa === null);
   };
@@ -8493,6 +8991,11 @@ function pintarTerminal() {
     const fila = document.querySelector("#caja .fila-caja");
     if (a?.tipo === "pregunta" && fila && el.parentElement !== fila) fila.prepend(el);
     else if (a?.tipo !== "pregunta" && el.parentElement !== document.getElementById("conversa")) document.getElementById("conversa")?.append(el);
+    // Y lo que no haya salido se dice entre sus botones y donde escribes, no encima de todo.
+    const nota = document.getElementById("fallo");
+    if (nota && a?.tipo === "pregunta") el.after(nota);
+    else if (nota && fila && nota.parentElement === fila) fila.before(nota);
+    if (a?.tipo === "pregunta") medirCaja?.();
     // Solo al cambiar de estado llega desde abajo: que «26s» pase a «27s» no es llegar.
     if (cambiaDeTipo && a) { el.classList.remove("cambia"); void el.offsetWidth; el.classList.add("cambia"); }
   };
@@ -8509,6 +9012,8 @@ function pintarTerminal() {
       return contarEsperan();
     }
     const botones = [...ahoraEl.querySelectorAll("button")];
+    const pulsada = ev.target.closest(".opciones-menu button:not([data-escribir])");
+    if (pulsada) pulsada.dataset.va = tr("Mandando…");
     botones.forEach((x) => { x.disabled = true; });
     try {
       const hecho = await contestarMenu(ahoraEl, e.panel, e.arranque, ev);
@@ -8518,18 +9023,17 @@ function pintarTerminal() {
         enSeguida();
       }
       // Si la pantalla no cambia (una tecla que no llegó), los botones vuelven.
-      if (hecho !== "enviado") botones.forEach((x) => { x.disabled = false; });
-      else setTimeout(() => botones.forEach((x) => { x.disabled = false; }), 4000);
+      const vuelven = () => { botones.forEach((x) => { x.disabled = false; }); delete pulsada?.dataset.va; };
+      if (hecho !== "enviado") vuelven();
+      else setTimeout(vuelven, 4000);
     } catch (err) {
-      fallo(tr("No se ha mandado: {e}", { e: err.message }));
+      fallo(porQueNo(err));
       botones.forEach((x) => { x.disabled = false; });
+      delete pulsada?.dataset.va;
+      enSeguida();
     }
   });
-  document.querySelector("[data-ir-chat]").addEventListener("click", () => {
-    e.cara = "conversa";
-    pintado.conversa = null;
-    cargar();
-  });
+  document.querySelector("[data-ir-chat]").addEventListener("click", () => ensenar("conversa"));
   // Las decisiones pendientes, cada cuatro vueltas (12 s): no cambian a menudo.
   let vueltas = 0;
   const mirarDecisiones = async () => {
@@ -8549,12 +9053,7 @@ function pintarTerminal() {
     });
     b.onclick = () => ir(pend.length === 1 ? { vista: "decision", id: pend[0].id, volverPanel: e.panel, volverArranque: e.arranque } : { vista: "decisiones", volverPanel: e.panel, volverArranque: e.arranque });
   };
-  document.querySelectorAll(".pestanas .pastilla").forEach((b) => b.addEventListener("click", () => {
-    e.cara = b.dataset.cara;
-    // Al volver a una cara, se repinta y se baja al final, como al entrar.
-    pintado[e.cara] = null;
-    cargar();
-  }));
+  document.querySelectorAll(".pestanas .pastilla").forEach((b) => b.addEventListener("click", () => ensenar(b.dataset.cara)));
   // Tras escribir, la pantalla tarda un instante en reflejarlo: se vuelve a
   // pedir en seguida en vez de esperar a la vuelta siguiente del sondeo.
   const enSeguida = () => setTimeout(cargar, 700);
@@ -8566,7 +9065,7 @@ function pintarTerminal() {
       // Un número suelto con un menú del programa delante lo elige (sin marca ni
       // Intro); si no, es un mensaje, y el PC le pone la marca y su Intro.
       const alMenu = menuDelPrograma && !texto.dataset.hablado && /^[1-9]$/.test(txt);
-      const r = await api("POST", "/api/terminal/escribir", { panel: e.panel, arranque: e.arranque, texto: txt, ...(alMenu ? { menu: true } : {}) });
+      const r = await api("POST", "/api/terminal/escribir", { panel: e.panel, arranque: e.arranque, texto: txt, ...(alMenu ? { menu: true, ...(ahoraLeido?.firma ? { firma: ahoraLeido.firma } : {}) } : {}) });
       const el = visible();
       const cerca = el && loQueQueda(el) < 60;
       // Una orden («/compact», «!ls») no es un mensaje y no sale en la conversación.
@@ -8586,8 +9085,10 @@ function pintarTerminal() {
       if (cerca) irAlFinal();
       enSeguida();
     } catch (err) {
-      fallo(tr("No se ha mandado: {e}", { e: err.message }));
+      fallo(porQueNo(err));
       listo();
+      // Si es que te está preguntando algo, que salgan ya sus botones.
+      enSeguida();
     }
   });
   // `hablado`: lo dicho nunca elige en un menú del programa, aunque sea un número.
@@ -8602,7 +9103,7 @@ function pintarTerminal() {
       salioBien();
       enSeguida();
     } catch (err) {
-      fallo(tr("No se ha mandado: {e}", { e: err.message }));
+      fallo(porQueNo(err));
     }
   }));
   cargar();
@@ -8637,10 +9138,6 @@ function resumenHerramientas(lista) {
   return [...n].map(([k, v]) => (v > 1 ? `${k} ×${v}` : k)).join(" · ");
 }
 
-/** Los turnos de un transcript (`session_messages`), como burbujas. Con `ent`,
-    los que llegan desde el último pintado entran desde abajo; un turno se
-    reconoce por su hora (o por cómo empieza, si no la trae), no por su sitio
-    en la lista, que son «los últimos 80» y se corre con cada turno nuevo. */
 /* Lo que escribiste, para leerlo. Lo que adjuntas viaja como su ruta en el PC, que es
    lo que lee el agente, y en la burbuja salían cuatro renglones de «C:\\Users\\…\\pastes\\
    movil-…jpg» (2027-01-01): aquí, «Foto», o el nombre si es otra cosa. «[Image #1]» es
@@ -8657,16 +9154,87 @@ function loTuyoHtml(texto) {
     .replace(/\[adjunto (\d+)\]/g, (tal, i) => (van[i] === undefined ? tal : `<span class="chip-img">${esc(van[i])}</span>`))
     .replace(/\[Image #(\d+)\]/g, (_, n) => `<span class="chip-img">${tr("imagen {n}", { n })}</span>`);
 }
-const claveDeUnTurno = (t) => `${t.rol}|${t.hora || t.texto.slice(0, 48)}`;
-const turnosHtml = (turnos, ent) => {
-  const html = turnos.map((t) => {
-    const texto = t.rol === "tu" ? loTuyoHtml(t.texto) : md(t.texto);
-    const llega = ent ? ent.de(claveDeUnTurno(t)) : "";
-    return `<div class="turno${llega}" data-rol="${t.rol === "tu" ? "tu" : "agente"}"><div class="burbuja">${texto}${pasosHtml(t)}</div></div>`;
-  }).join("");
+/** Un turno se reconoce por el byte del transcript en que empieza (o por su hora, o por cómo empieza), no por su sitio en la lista. */
+const claveDeUnTurno = (t) => `${t.rol}|${t.pos || t.hora || t.texto.slice(0, 48)}`;
+const enElIdioma = (cuando, como) => cuando.toLocaleString(INGLES ? "en-GB" : "es", como);
+const htmlDeTurno = new WeakMap();
+function turnoHtml(t) {
+  if (!htmlDeTurno.has(t)) {
+    const cuando = new Date(t.fin || t.hora || NaN);
+    const hora = Number.isNaN(+cuando) ? "" : `<small class="hora">${enElIdioma(cuando, { hour: "2-digit", minute: "2-digit" })}</small>`;
+    htmlDeTurno.set(t, `<div class="turno" data-rol="${t.rol === "tu" ? "tu" : "agente"}"><div class="burbuja">${t.rol === "tu" ? contestadaHtml(t.texto) || loTuyoHtml(t.texto) : md(t.texto)}${pasosHtml(t)}</div>${hora}</div>`);
+  }
+  return htmlDeTurno.get(t);
+}
+/** El día de un turno, si no es el del de delante. */
+function diaHtml(dia) {
+  const hoy = new Date();
+  const ayer = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 1);
+  const dice = dia.toDateString() === hoy.toDateString() ? tr("Hoy") : dia.toDateString() === ayer.toDateString() ? tr("Ayer") : enElIdioma(dia, { weekday: "long", day: "numeric", month: "long" });
+  return `<p class="dia">${esc(dice)}</p>`;
+}
+/* Lo que contestaste en Decisiones llega al agente como «… ha contestado a «X» (decisión
+   d1a2…): A) …: opción 1, «Sí»» (`respuesta_para_el_agente`, decisiones.rs), y en tu
+   burbuja parecía que lo contaba otro. Aquí, la pregunta y lo que elegiste; lo que no
+   encaje, tal cual llegó. */
+function contestadaHtml(texto) {
+  const m = /^.{1,60}? ha contestado a «([\s\S]+?)» \(decisión d[0-9a-f]+\):\n([\s\S]+)$/.exec(sinMarca(texto));
+  if (!m) return "";
+  const filas = [];
+  for (const una of m[2].split(/\n(?=\S{1,12}\) )/)) {
+    const r = /^\S{1,12}\) ([\s\S]*?): (?:opción \d+, «([\s\S]*?)»|ninguna de las opciones)(?:\. Con sus palabras: «([\s\S]*)»)?$/.exec(una);
+    if (!r) return "";
+    filas.push(`<dt>${esc(r[1])}</dt><dd>${[r[2], r[3]].filter(Boolean).map(esc).join("<br>") || tr("Ninguna de las opciones")}</dd>`);
+  }
+  return `<div class="contestada"><small>${tr("Tu respuesta a «{t}»", { t: esc(m[1]) })}</small><dl>${filas.join("")}</dl></div>`;
+}
+const elemento = (html) => { const t = document.createElement("template"); t.innerHTML = html; return t.content.firstElementChild; };
+/** El turno que el agente sigue escribiendo: se completa por el final, sin rehacer lo que ya se lee. */
+function completar(viejo, nuevo) {
+  const [de, a] = [viejo, nuevo].map((x) => x.querySelector(".burbuja") ?? x);
+  const abiertos = Boolean(de.querySelector("details.pasos[open]"));
+  let i = 0;
+  while (de.children[i] && a.children[i] && de.children[i].isEqualNode(a.children[i])) i++;
+  while (de.children.length > i) de.lastElementChild.remove();
+  if (!a.children.length) de.innerHTML = a.innerHTML;
+  while (a.children.length > i) de.append(a.children[i]);
+  if (abiertos) for (const d of de.querySelectorAll("details.pasos")) d.open = true;
+  if (de === viejo) return;
+  viejo.querySelector(":scope > .hora")?.remove();
+  const hora = nuevo.querySelector(":scope > .hora");
+  if (hora) viejo.append(hora);
+}
+/* Pone los turnos en `lista`, cada uno su elemento, y solo toca el que cambia: repintada
+   entera en cada vuelta, una conversación de verdad paraba la página hasta 0,7 s con el
+   procesador de un móvil (2027-01-01). */
+function ponerTurnos(lista, turnos, ent) {
+  const van = new Map();
+  let dia = "";
+  for (const t of turnos) {
+    const cuando = new Date(t.hora || NaN);
+    const suyo = Number.isNaN(+cuando) ? dia : cuando.toDateString();
+    if (suyo !== dia) van.set(`dia|${suyo}|${claveDeUnTurno(t)}`, { html: diaHtml(cuando) });
+    dia = suyo;
+    let k = claveDeUnTurno(t);
+    while (van.has(k)) k += "+";
+    van.set(k, { html: turnoHtml(t), ms: ent?.edad(k) });
+  }
   ent?.pintado();
-  return html;
-};
+  const hay = new Map();
+  for (const x of [...lista.children]) if (van.has(x.dataset.k)) hay.set(x.dataset.k, x); else x.remove();
+  let sitio = lista.firstElementChild;
+  for (const [k, { html, ms }] of van) {
+    let el = hay.get(k);
+    if (!el) {
+      el = elemento(html);
+      el.dataset.k = k;
+      if (ms < ENTRADA_MS) { el.classList.add("nuevo"); el.style.animationDelay = `-${ms}ms`; }
+    } else if (el.dicho !== html) completar(el, elemento(html));
+    el.dicho = html;
+    if (el === sitio) sitio = el.nextElementSibling;
+    else lista.insertBefore(el, sitio);
+  }
+}
 
 /** Los pasos de un turno, plegados: cuántos, de qué, y al abrir qué hizo cada
     uno (`pasos`, de sessions.rs; los últimos 30 del turno). */
@@ -8709,9 +9277,10 @@ function pintarSesion() {
   let pintada = null;
   const escribir = () => {
     pintada = JSON.stringify(turnos);
-    cuerpo.innerHTML = turnos.length ? turnosHtml(turnos) : `<p class="vacio">${tr("Todavía no hay nada que leer.")}</p>`;
+    if (turnos.length) ponerTurnos(cuerpo, turnos);
+    else cuerpo.innerHTML = `<p class="vacio">${tr("Todavía no hay nada que leer.")}</p>`;
   };
-  const lee = lector(cuerpo, { entero: escribir, seguido: () => repintarSinMover(cuerpo, escribir) });
+  const lee = lector(cuerpo, { entero: escribir, seguido: () => sinMover(cuerpo, escribir) });
   const cargar = async () => {
     const llegan = await api("GET", `/api/sesion?cwd=${encodeURIComponent(w.carpeta)}&id=${encodeURIComponent(e.sid)}`);
     if (!cuerpo.isConnected || (!llegan.length && turnos.length)) return;

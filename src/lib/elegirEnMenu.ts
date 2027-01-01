@@ -47,7 +47,7 @@ const ABAJO = 40;
 /** Detrás de la última opción solo puede quedar su pie: más, y es un menú viejo. */
 const PIE = 8;
 const CASILLA = /^(\[[ xX✔✓]\]|[☐☑☒])/;
-const ESCRIBIR = /^Type something\.?$/i;
+const ESCRIBIR = /^Type something( else)?\.?$/i;
 const ABAJO_TECLA = "\x1b[B";
 const ARRIBA_TECLA = "\x1b[A";
 const VACIAR = "\x15";
@@ -79,7 +79,7 @@ export function menuEnPantalla(filas: string[] | null): MenuEnPantalla | null {
   const cursor = opciones.find((o) => o.cursor);
   const enmienda =
     /tell Claude what to do/i.test(cursor?.texto ?? "") ||
-    (pie.includes("Esc to cancel") && !pie.some((l) => /Tab to amend/.test(l)));
+    (pie.some((l) => /^(ctrl\+x r to report unwanted prompt · )?esc to cancel$/i.test(l)) && !pie.some((l) => /tab to amend/i.test(l)));
   return { opciones, enmienda, casillas: opciones.some((o) => CASILLA.test(o.texto)) };
 }
 

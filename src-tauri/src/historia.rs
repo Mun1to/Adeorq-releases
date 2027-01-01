@@ -19,7 +19,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use crate::sessions::{es_fontaneria, hacia_atras, lineas_entre, lo_tuyo, transcript_de};
+use crate::sessions::{es_fontaneria, hacia_atras, id_valido, lineas_entre, lo_tuyo, transcript_de, Linea, Tramo, TOPE_LO_DE_ANTES};
 
 /// Una pieza del historial, en el orden del transcript.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -35,42 +35,61 @@ pub enum Pieza {
     Uso { n: String, d: String },
 }
 
+/// Una pieza y el byte del transcript en que empieza su línea: por ahí se piden las
+/// de antes, y se sabe cuáles ya se tienen. Las de una misma línea lo comparten.
+#[derive(Clone, Debug, Serialize)]
+pub struct EnSuSitio {
+    #[serde(flatten)]
+    pub pieza: Pieza,
+    pub p: u64,
+}
+
 /// Hasta dónde se insiste hacia atrás si no cabían las piezas pedidas (casi todo
 /// un transcript son resultados).
 const TOPE: u64 = 48_000_000;
 /// Un mensaje muy largo del agente se corta: es la pantalla, no el archivo.
 const TOPE_TEXTO: usize = 6_000;
 
-/// Las piezas de unas líneas de transcript, sumadas a `out`.
-pub fn sumar_piezas<'a>(out: &mut Vec<Pieza>, lineas: impl Iterator<Item = &'a str>) {
-    for linea in lineas {
-        let Ok(v) = serde_json::from_str::<Value>(linea) else { continue };
-        if let Some(texto) = lo_tuyo(&v) {
-            out.push(Pieza::Tu { x: recortar(&texto) });
-            continue;
-        }
-        // Lo de los subagentes no es de esta terminal.
-        if v["type"] != "assistant" || v["isSidechain"].as_bool().unwrap_or(false) || v["isMeta"].as_bool().unwrap_or(false) {
-            continue;
-        }
-        let Some(bloques) = v["message"]["content"].as_array() else { continue };
-        for b in bloques {
-            match b["type"].as_str() {
-                Some("text") => {
-                    let texto = b["text"].as_str().unwrap_or_default().trim();
-                    if texto.is_empty() || es_fontaneria(texto) {
-                        continue;
-                    }
-                    out.push(Pieza::Dice { x: recortar(texto) });
+/// Las piezas de una línea de transcript, sumadas a `out`.
+pub(crate) fn una_linea(out: &mut Vec<EnSuSitio>, p: u64, linea: &str) {
+    let Ok(v) = serde_json::from_str::<Value>(linea) else { return };
+    let mut poner = |pieza| out.push(EnSuSitio { pieza, p });
+    if let Some(texto) = lo_tuyo(&v) {
+        return poner(Pieza::Tu { x: recortar(&texto) });
+    }
+    // Lo de los subagentes no es de esta terminal.
+    if v["type"] != "assistant" || v["isSidechain"].as_bool().unwrap_or(false) || v["isMeta"].as_bool().unwrap_or(false) {
+        return;
+    }
+    for b in v["message"]["content"].as_array().into_iter().flatten() {
+        match b["type"].as_str() {
+            Some("text") => {
+                let texto = b["text"].as_str().unwrap_or_default().trim();
+                if !texto.is_empty() && !es_fontaneria(texto) {
+                    poner(Pieza::Dice { x: recortar(texto) });
                 }
-                Some("tool_use") => {
-                    let (n, d) = uso_en_terminal(b["name"].as_str().unwrap_or("?"), &b["input"]);
-                    out.push(Pieza::Uso { n, d });
-                }
-                _ => {}
             }
+            Some("tool_use") => {
+                let (n, d) = uso_en_terminal(b["name"].as_str().unwrap_or("?"), &b["input"]);
+                poner(Pieza::Uso { n, d });
+            }
+            _ => {}
         }
     }
+}
+
+fn sumar(out: &mut Vec<EnSuSitio>, lineas: &[Linea]) {
+    lineas.iter().for_each(|l| una_linea(out, l.en, &l.texto));
+}
+
+/// Las últimas `max`, sin partir las de una línea: a las que se fueran ya no se
+/// llegaría pidiendo las de antes.
+fn dejar(piezas: &mut Vec<EnSuSitio>, max: usize) {
+    let mut sobran = piezas.len().saturating_sub(max);
+    while sobran > 0 && piezas[sobran].p == piezas[sobran - 1].p {
+        sobran -= 1;
+    }
+    piezas.drain(..sobran);
 }
 
 fn recortar(s: &str) -> String {
@@ -124,12 +143,18 @@ pub fn uso_en_terminal(name: &str, input: &Value) -> (String, String) {
 struct Leida {
     path: PathBuf,
     hasta: u64,
-    piezas: Vec<Pieza>,
+    piezas: Vec<EnSuSitio>,
 }
 static LEIDAS: Mutex<Vec<Leida>> = Mutex::new(Vec::new());
 const LEIDAS_MAX: usize = 3;
 
-fn piezas_de(path: &Path, max: usize) -> std::io::Result<Vec<Pieza>> {
+/// Las de un archivo, para el banco de la conversación de verdad.
+#[cfg(test)]
+pub(crate) fn del_archivo(path: &Path, max: usize) -> std::io::Result<Vec<EnSuSitio>> {
+    piezas_de(path, max)
+}
+
+fn piezas_de(path: &Path, max: usize) -> std::io::Result<Vec<EnSuSitio>> {
     let size = std::fs::metadata(path)?.len();
     let mut leidas = LEIDAS.lock().unwrap_or_else(|e| e.into_inner());
     // Ya leído y solo ha crecido: se suma lo nuevo.
@@ -137,39 +162,56 @@ fn piezas_de(path: &Path, max: usize) -> std::io::Result<Vec<Pieza>> {
         let mut l = leidas.remove(i);
         if l.hasta < size {
             let (lineas, hasta) = lineas_entre(path, l.hasta, size, false)?;
-            sumar_piezas(&mut l.piezas, lineas.iter().map(String::as_str));
+            sumar(&mut l.piezas, &lineas);
             l.hasta = hasta;
-            if l.piezas.len() > max {
-                l.piezas.drain(..l.piezas.len() - max);
-            }
+            dejar(&mut l.piezas, max);
         }
         let piezas = l.piezas.clone();
         leidas.insert(0, l);
         return Ok(piezas);
     }
-    let mut piezas = Vec::new();
-    let hasta = hacia_atras(path, size, TOPE, |lineas| {
-        piezas.clear();
-        sumar_piezas(&mut piezas, lineas.iter().map(String::as_str));
-        piezas.len() >= max
-    })?;
-    if piezas.len() > max {
-        piezas.drain(..piezas.len() - max);
-    }
+    let (piezas, Tramo { hasta, .. }) = piezas_hasta(path, size, TOPE, max)?;
     leidas.retain(|l| l.path != path);
     leidas.insert(0, Leida { path: path.to_owned(), hasta, piezas: piezas.clone() });
     leidas.truncate(LEIDAS_MAX);
     Ok(piezas)
 }
 
-/// El historial de una sesión de Claude Code: sus últimas `max` piezas.
-pub fn de_sesion(cwd: &str, sesion: &str, max: usize) -> Result<Vec<Pieza>, String> {
+/// Las últimas `max` piezas de antes de `size`, y lo que se ha leído para tenerlas.
+fn piezas_hasta(path: &Path, size: u64, tope: u64, max: usize) -> std::io::Result<(Vec<EnSuSitio>, Tramo)> {
+    let mut piezas = Vec::new();
+    let tramo = hacia_atras(path, size, tope, |lineas| {
+        piezas.clear();
+        sumar(&mut piezas, lineas);
+        piezas.len() >= max
+    })?;
+    dejar(&mut piezas, max);
+    Ok((piezas, tramo))
+}
+
+fn el_transcript(cwd: &str, sesion: &str) -> Result<PathBuf, String> {
     // El id viaja en una ruta: sin esto, «../../algo» leería cualquier archivo.
-    if sesion.is_empty() || !sesion.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+    if !id_valido(sesion) {
         return Err("id de sesión no válido".into());
     }
-    let path = transcript_de(cwd, Some(sesion)).ok_or("esa conversación no está en el disco")?;
-    piezas_de(&path, max).map_err(|e| e.to_string())
+    transcript_de(cwd, Some(sesion)).ok_or_else(|| "esa conversación no está en el disco".into())
+}
+
+/// El historial de una sesión de Claude Code: sus últimas `max` piezas.
+pub fn de_sesion(cwd: &str, sesion: &str, max: usize) -> Result<Vec<EnSuSitio>, String> {
+    piezas_de(&el_transcript(cwd, sesion)?, max).map_err(|e| e.to_string())
+}
+
+/// Las de antes de una que ya se tiene (`p`), para subir sin que se acabe: las `max`
+/// de delante y por dónde se sigue pidiendo (0, no hay más).
+pub fn de_antes(cwd: &str, sesion: &str, p: u64, max: usize) -> Result<(Vec<EnSuSitio>, u64), String> {
+    antes_de(&el_transcript(cwd, sesion)?, p, max).map_err(|e| e.to_string())
+}
+
+fn antes_de(path: &Path, p: u64, max: usize) -> std::io::Result<(Vec<EnSuSitio>, u64)> {
+    let (piezas, tramo) = piezas_hasta(path, p.min(std::fs::metadata(path)?.len()), TOPE_LO_DE_ANTES, max)?;
+    let desde = if piezas.len() < max { tramo.desde } else { piezas[0].p };
+    Ok((piezas, desde))
 }
 
 #[cfg(test)]
@@ -178,8 +220,8 @@ mod tests {
 
     fn piezas(lineas: &[&str]) -> Vec<Pieza> {
         let mut out = Vec::new();
-        sumar_piezas(&mut out, lineas.iter().copied());
-        out
+        lineas.iter().for_each(|l| una_linea(&mut out, 0, l));
+        out.into_iter().map(|x| x.pieza).collect()
     }
 
     #[test]
@@ -239,6 +281,35 @@ mod tests {
                 Pieza::Dice { x: "Paro.".into() },
             ]
         );
+    }
+
+    /// Subiendo de tanda en tanda no se pierde ni se repite nada, aunque una línea
+    /// traiga varias piezas y la tanda acabe en medio de ella.
+    #[test]
+    fn lo_de_antes_llega_hasta_el_principio_sin_partir_una_linea() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join("adeorq-historia-antes");
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("s.jsonl");
+        let mut f = std::fs::File::create(&p).unwrap();
+        let mut todo = Vec::new();
+        for i in 0..60 {
+            writeln!(f, r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":"a{i}"}},{{"type":"tool_use","name":"Read","input":{{"file_path":"b{i}"}}}},{{"type":"text","text":"c{i}"}}]}}}}"#).unwrap();
+            todo.extend([format!("a{i}"), format!("b{i}"), format!("c{i}")]);
+        }
+        drop(f);
+        let dice = |x: &EnSuSitio| match &x.pieza {
+            Pieza::Tu { x } | Pieza::Dice { x } => x.clone(),
+            Pieza::Uso { d, .. } => d.clone(),
+        };
+        let mut hay = piezas_de(&p, 10).unwrap();
+        assert_eq!(hay.len(), 12, "la línea entera");
+        while hay[0].p > 0 {
+            let (antes, _) = antes_de(&p, hay[0].p, 10).unwrap();
+            hay.splice(0..0, antes);
+        }
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(hay.iter().map(dice).collect::<Vec<_>>(), todo);
     }
 
     #[test]

@@ -67,7 +67,14 @@ export const EN_DURO_A_PROPOSITO = [
   "const PIDE_ELEGIR = ",
   'texto.lastIndexOf("¿", fin)',
   "const RECOMIENDA = ",
+  // Leen la respuesta a una decisión, que `como_texto` escribe en español (`CONTESTADA`).
+  "const m = /^.{1,60}? ha contestado a",
+  "ninguna de las opciones)(?:",
 ];
+
+/** Los trozos con que `como_texto` (decisiones.rs) escribe una respuesta, y que la página
+    lee para pintarla como tuya (`contestadaHtml`): si cambian allí, vuelve a salir en bruto. */
+export const CONTESTADA = [" ha contestado a «{}» (decisión {}):", '"\\n{}) {}: "', "opción {n}, «{}»", '"ninguna de las opciones"', ". Con sus palabras: «{t}»"];
 
 const ESPANOL = /[áéíóúüñ¿¡«»]/i;
 // Hasta el primer módulo de tests: `sessions.rs` tiene otros `#[cfg(test)]` sueltos antes.
@@ -172,6 +179,8 @@ export function revisar(pagina, fuentes) {
   for (const msg of mensajesDelPc(fuentes["src-tauri/src/movil.rs"], fuentes["src/lib/movil.ts"], fuentes["src/lib/selectorDeModelo.ts"])) {
     if (!delPc.pares.has(msg) && !(msg in SOLO_EN_EL_PC)) fallos.push(`le puede llegar al móvil sin traducir: "${msg}" (añádelo a DEL_PC)`);
   }
+
+  for (const t of CONTESTADA) if (!fuentes["src-tauri/src/decisiones.rs"]?.includes(t)) fallos.push(`la respuesta a una decisión ya no se escribe así: «${t}» (ponlo al día con contestadaHtml)`);
 
   // 4. Lo que se quedó en duro.
   loQueQueda(pagina).split("\n").forEach((l) => {

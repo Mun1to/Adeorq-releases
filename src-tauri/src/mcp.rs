@@ -153,8 +153,8 @@ fn es_suya(madre: Option<&Madre>, mi_panel: Option<u32>, mi_sesion: Option<&str>
 /// Quién puede dar por resuelta una decisión (`close_decision`) o retirarla con
 /// otra (`replaces`): la terminal que la pidió, o la que abrió esa terminal (la
 /// Sesión Suprema que le pasó la respuesta). Una sin terminal detrás (sin panel,
-/// o de otro arranque, donde ese número ya es otra) la cierra cualquiera de
-/// casa; desde fuera de Adeorq, solo la de una terminal suya.
+/// con esa terminal ya cerrada, o de otro arranque, donde ese número ya es otra)
+/// la cierra cualquiera de casa; desde fuera de Adeorq, solo la de una terminal suya.
 fn puede_cerrar_decision(
     id: &str,
     panel_vivo: Option<u32>,
@@ -176,8 +176,15 @@ fn puede_cerrar_decision(
     }
 }
 
+/// La terminal que pidió la decisión, si aún existe. Cerrada, su número seguía
+/// contando como si esperase: su madre, que tenía la respuesta, no podía darla por
+/// resuelta y se quedaba en el móvil de Munir (panel 60, 2027-01-01).
+fn panel_que_espera(panel: Option<u32>, suyo: Option<u64>, arranque: u64, abiertos: &[u32]) -> Option<u32> {
+    panel.filter(|p| suyo == Some(arranque) && abiertos.contains(p))
+}
+
 fn decision_de_quien_pide(app: &tauri::AppHandle, d: &crate::decisiones::Decision, quien: Option<u32>, conexion: u64, de_fuera: Option<DeFuera>) -> Result<(), String> {
-    let panel_vivo = d.panel.filter(|_| d.arranque == Some(crate::conserje::arranque()));
+    let panel_vivo = panel_que_espera(d.panel, d.arranque, crate::conserje::arranque(), &crate::pty::paneles_abiertos(app));
     let madre = panel_vivo.and_then(|p| app.state::<Puente>().delegadas.lock().unwrap().get(&p).cloned());
     let mi_sesion = quien.and_then(|p| sesion_del_panel(app, p));
     puede_cerrar_decision(&d.id, panel_vivo, madre.as_ref(), quien, mi_sesion.as_deref(), conexion, de_fuera.is_some())
@@ -965,8 +972,9 @@ pub fn se_quedo_en_la_caja(pantalla: &[String]) -> bool {
     // de `/resume` lleva el cursor sin número, o ninguno si no hay sesiones, y el
     // último glifo a la vista era el eco de la historia (2.1.328, 2026-11-20).
     let pie: Vec<&str> = pantalla.iter().rev().take(4).map(|l| l.trim()).collect();
-    let pie = pie.into_iter().rev().collect::<Vec<_>>().join(" ");
-    if pie.contains("Esc to close") || pie.contains("Esc to cancel") {
+    // En minúsculas desde la 2.1.358.
+    let pie = pie.into_iter().rev().collect::<Vec<_>>().join(" ").to_lowercase();
+    if pie.contains("esc to close") || pie.contains("esc to cancel") {
         return false;
     }
     if let Some((fila, dentro)) = pantalla.iter().rev().find_map(|l| fila_de_caja(l).map(|d| (l, d))) {
@@ -1682,7 +1690,7 @@ fn numero_dudoso(
     }
     let claves: &[&str] = match herramienta {
         "send_command" | "send_keys" | "read_pane_screen" | "read_pane_transcript" | "close_pane" | "ask_decision"
-        | "compactar_terminal" => &["paneId"],
+        | "compactar_terminal" | "compartir_en_el_movil" => &["paneId"],
         "link_panes" => &["from", "to"],
         "open_pane" => &["from"],
         _ => return None,
@@ -3028,6 +3036,14 @@ fn linea_sin_comando(f: &crate::pty::Ficha, etiqueta: Option<(String, String, St
 }
 
 fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Option<u32>, conexion: u64, de_fuera: Option<DeFuera>, escribe: bool) -> Result<Value, String> {
+    // Con qué no puede quien está fuera: que una respuesta acabe tecleada en una terminal que no abrió él.
+    let ajena_desde_fuera = |panel: u32| {
+        de_fuera.is_some_and(DeFuera::sin_manos) && {
+            let madre = app.state::<Puente>().delegadas.lock().unwrap().get(&panel).cloned();
+            let mi_sesion = quien.and_then(|p| sesion_del_panel(app, p));
+            !es_suya(madre.as_ref(), quien, mi_sesion.as_deref(), conexion)
+        }
+    };
     match name {
         "get_mods" => {
             let carpeta = crate::dir_datos()?.join("mods");
@@ -3267,10 +3283,12 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
             // (`lib/elegirEnMenu.ts`): con la opción del cursor abierta para
             // enmendar (Tab o Shift+Tab en Claude Code 2.1.332), el número se
             // escribía dentro y no elegía nada (Orquio, 2026-11-30). Si la ventana
-            // no ve un menú así, o no contesta, el número como siempre.
+            // no ve un menú así, o no contesta, el número como siempre. Veinte
+            // segundos: espera a que Claude Code deje contestar, y rendirse antes
+            // pulsaría el número dos veces.
             if ficha.pegado && crate::pty::es_tecla_de_menu(&texto) {
                 let pedido = json!({ "paneId": pane_id, "opcion": texto.trim() });
-                let resultado = pedir_a_la_ventana_con(app, "elegir", pedido, Duration::from_secs(8))
+                let resultado = pedir_a_la_ventana_con(app, "elegir", pedido, Duration::from_secs(20))
                     .ok()
                     .and_then(|r| r.datos?.get("resultado")?.as_str().map(str::to_string));
                 match resultado.as_deref() {
@@ -3840,14 +3858,10 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
         "ask_decision" => {
             // Lo que se conteste se teclea en `paneId`, y las opciones las puso quien
             // pregunta: desde fuera, solo en una terminal que abrió él.
-            if let Some(panel) = args["paneId"].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|_| de_fuera.is_some_and(DeFuera::sin_manos)) {
-                let madre = app.state::<Puente>().delegadas.lock().unwrap().get(&panel).cloned();
-                let mi_sesion = quien.and_then(|p| sesion_del_panel(app, p));
-                if !es_suya(madre.as_ref(), quien, mi_sesion.as_deref(), conexion) {
-                    return Err(format!(
-                        "Desde fuera de Adeorq, la respuesta de una decisión solo se teclea en una terminal que abrió quien pregunta, y la {panel} no lo es. Quita `paneId` y léela con get_decision."
-                    ));
-                }
+            if let Some(panel) = args["paneId"].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|p| ajena_desde_fuera(*p)) {
+                return Err(format!(
+                    "Desde fuera de Adeorq, la respuesta de una decisión solo se teclea en una terminal que abrió quien pregunta, y la {panel} no lo es. Quita `paneId` y léela con get_decision."
+                ));
             }
             let texto = |v: &Value| v.as_str().map(str::to_string);
             let preguntas = args["questions"]
@@ -3992,6 +4006,14 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
         // Lo que un agente le enseña a Munir en el móvil (`compartidos.rs`): un
         // archivo que se comprueba, o una web de este PC que viaja como captura.
         "compartir_en_el_movil" => {
+            // Lo que se conteste debajo se teclea en esa terminal: la de quien comparte, que
+            // la presenta su puente. El número que diga solo vale si no se sabe cuál es.
+            let panel = quien.or_else(|| args["paneId"].as_u64().and_then(|n| u32::try_from(n).ok()));
+            if let Some(panel) = panel.filter(|p| quien.is_none() && ajena_desde_fuera(*p)) {
+                return Err(format!(
+                    "Desde fuera de Adeorq, lo que se conteste a lo que compartes solo se teclea en una terminal que abriste tú, y la {panel} no lo es. Quita `paneId`."
+                ));
+            }
             let texto = |k: &str| args[k].as_str().map(str::to_string).filter(|s| !s.trim().is_empty());
             let pedido = crate::compartidos::Pedido {
                 titulo: texto("title").unwrap_or_default(),
@@ -4000,7 +4022,8 @@ fn handle_tool_call(name: &str, args: Value, app: &tauri::AppHandle, quien: Opti
                 camino: texto("urlPath"),
                 horas: args["hours"].as_u64(),
                 proyecto: texto("project"),
-                panel: args["paneId"].as_u64().and_then(|n| u32::try_from(n).ok()),
+                panel,
+                arranque: Some(crate::conserje::arranque()),
             };
             let ahora = ahora_ms();
             let c = crate::compartidos::preparar(&pedido, ahora, &crate::compartidos::raices_de_verdad(), crate::compartidos::id_nuevo()?)?;
@@ -4987,6 +5010,10 @@ mod tests {
         // Sin terminal detrás no espera a nadie: la cierra cualquiera de casa, y desde fuera nadie.
         assert!(puede_cerrar_decision("d1", None, None, Some(7), None, 4, false).is_ok());
         assert!(puede_cerrar_decision("d1", None, None, None, None, 4, true).unwrap_err().contains("fuera de Adeorq"));
+        // La que preguntó ya está cerrada: quien la abrió tiene la respuesta y la cierra.
+        assert_eq!(panel_que_espera(Some(60), Some(7), 7, &[5, 60]), Some(60));
+        assert_eq!(panel_que_espera(Some(60), Some(7), 7, &[5]), None, "cerrada");
+        assert_eq!(panel_que_espera(Some(60), Some(6), 7, &[5, 60]), None, "de otro arranque, ese 60 es otra");
     }
 
     /// Un cliente en «plan» cierra lo que abrió él: por esta conexión, o por su
@@ -5182,6 +5209,9 @@ mod tests {
         assert!(numero_dudoso("open_pane", &json!({ "from": 1 }), Some(1), false, false, |_| false).is_none());
         // Sin número no hay nada que dudar.
         assert!(numero_dudoso("ask_decision", &json!({ "title": "x" }), None, false, false, |_| false).is_none());
+        // Lo que se conteste a lo compartido se teclea ahí: ni el número de ayer ni el de otra.
+        assert!(numero_dudoso("compartir_en_el_movil", &json!({ "paneId": 4, "title": "x" }), Some(1), false, false, |_| false).is_some());
+        assert!(numero_dudoso("compartir_en_el_movil", &json!({ "title": "x" }), Some(1), false, false, |_| false).is_none());
         assert!(numero_dudoso("open_pane", &json!({ "cwd": "C:\\x" }), None, false, false, |_| false).is_none());
         // Ya miró la lista en esta conexión, o es de casa: pasa.
         assert!(numero_dudoso("close_pane", &cerrar4, Some(1), true, false, |_| false).is_none());
@@ -5540,6 +5570,9 @@ mod tests {
             "  Enter to set as default · s to use this session only · Esc to cancel",
         ]);
         assert!(!se_quedo_en_la_caja(&menu));
+        // El permiso de la 2.1.358 con 9 filas: una sola opción, y el pie en minúsculas.
+        let recortado = filas(&[" Do you want to proceed?", " ❯ 1. Yes", " ↑ 7 more lines", " tab to amend · esc to cancel"]);
+        assert!(!se_quedo_en_la_caja(&recortado));
         // Una lista empezada en la caja sí es texto que se quedó sin mandar,
         // aunque encima haya otra lista numerada (la respuesta de antes).
         assert!(se_quedo_en_la_caja(&filas(&["────", "❯ 1. arregla el scroll", "────"])));

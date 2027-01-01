@@ -88,7 +88,7 @@ async (page) => {
       debe(vistos.every((v) => Math.abs(v.sitio - leyendo.sitio) <= 1), `${paso}: lo que se lee se mueve de ${leyendo.sitio} a ${peor.sitio}`);
       if (que === "vacía") debe(vistos.every((v) => v.sub === leyendo.sub), `${paso}: arriba pasa de «${leyendo.sub}» a «${peor.sub}»`);
       // Y se sube hasta el principio, también en pleno corte.
-      const arriba = await page.evaluate(() => { const m = ["marco", "conversa"].map((id) => document.getElementById(id)).find((x) => !x.hidden); m.scrollTop = 0; return { quedan: m.scrollTop, texto: m.innerText.trim().slice(0, 60) }; });
+      const arriba = await page.evaluate(() => { const m = ["marco", "conversa"].map((id) => document.getElementById(id)).find((x) => !x.hidden); m.scrollTop = 0; return { quedan: m.scrollTop, texto: m.innerText.trim().slice(0, 120) }; });
       debe(leyendo.historial > 0 && /arregla lo de las decisiones|\S/.test(arriba.texto) && arriba.quedan === 0, `${paso}: no se sube al principio (${JSON.stringify(arriba)})`);
       if (cara === "pantalla") debe(/arregla lo de las decisiones/.test(arriba.texto), `${paso}: arriba del todo no está el principio del historial (${arriba.texto})`);
       corte = "";

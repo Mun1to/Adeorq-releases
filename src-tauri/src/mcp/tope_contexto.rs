@@ -164,7 +164,9 @@ fn menu_en_pantalla(pantalla: &[String]) -> bool {
         .filter(|l| !l.is_empty())
         .take(12)
         .take_while(|l| *l != "❯" && *l != ">")
-        .any(|l| l.contains("Esc to cancel") || l.starts_with("Enter to ") || l.contains("Do you want to proceed?"))
+        // En minúsculas desde la 2.1.358: «tab to amend · … · esc to cancel».
+        .map(str::to_lowercase)
+        .any(|l| l.contains("esc to cancel") || l.starts_with("enter to ") || l.contains("do you want to proceed?"))
 }
 
 /// Si `send_command` se queda con un texto para una terminal que ya pasó el
@@ -434,6 +436,9 @@ mod tests {
             "Enter to select · Tab/Arrow keys to navigate · Esc to cancel",
         ]);
         assert!(espera_respuesta("a_medias", Some(&pregunta)));
+        // Y los de la 2.1.358, con 9 filas: una sola opción a la vista.
+        let recortado = filas(&["  Ask · Color", "", "  ¿Qué color?", "  ❯ 1. Azul", "  +3 more options", "  ↑/↓ to navigate · enter to select · esc to cancel"]);
+        assert!(espera_respuesta("a_medias", Some(&recortado)));
         // Parada sin preguntar nada, o trabajando: un mensaje sí es trabajo nuevo.
         assert!(!espera_respuesta("lista", Some(&caja)));
         assert!(!espera_respuesta("a_medias", Some(&filas(&["✻ Pensando… (12s · esc to interrupt)", "────", "❯ ", "────"]))));

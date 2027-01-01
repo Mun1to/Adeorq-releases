@@ -24,6 +24,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
+import { leerTranscript, piezasDe, turnosDe } from "./transcript-real.mjs";
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 // `PAGINA=<ruta>` sirve otra versión de la página, para mirar el antes y el después.
@@ -42,13 +43,15 @@ const ahora = () => Math.floor(Date.now() / 1000);
 const pantallaDe = (n) => path.join(RAIZ, "web", "assets", "screens", "es", n);
 const DE_FABRICA = [
   { titulo: "La web de la pastelería: encargos para Reyes y horario de fiestas", tipo: "web", proyecto: "Pasteleria", hace: 34, foto: pantallaDe("canvas-960.png"), lista: true },
-  { titulo: "El vídeo de hoy: cómo se monta el escaparate", tipo: "video", proyecto: "Escaparates", hace: 180, foto: pantallaDe("cockpit-960.png"), lista: true },
+  { titulo: "El vídeo de hoy: cómo se monta el escaparate", tipo: "video", proyecto: "Escaparates", hace: 180, foto: pantallaDe("cockpit-960.png"), lista: true, contesta: { panel: 2, arranque: 111 } },
   { titulo: "El plano del obrador, con las medidas del horno nuevo y la salida de humos", tipo: "pagina", proyecto: "Pasteleria", hace: 200 },
   { titulo: "Tu año en veinte fotos", tipo: "pagina", proyecto: "Webs", hace: 260, foto: pantallaDe("files-960.png") },
-  { titulo: "Cartel de enero", tipo: "imagen", proyecto: "Escaparates", hace: 320, foto: pantallaDe("phone-concierge.png"), lista: true },
+  { titulo: "Cartel de enero", tipo: "imagen", proyecto: "Escaparates", hace: 320, foto: pantallaDe("phone-concierge.png"), lista: true, contesta: null },
 ];
 const compartir = (cosas) => cosas.map((c, i) => ({ ...c, id: String(i + 1).padStart(32, "0"), creado: Date.now() - c.hace * 60000, caduca: Date.now() + 9 * 3600000 }));
 let compartidos = compartir(process.env.VER ? JSON.parse(fs.readFileSync(process.env.VER, "utf8")) : DE_FABRICA);
+/** Nueve megas que no son un vídeo de verdad, para ver que llegan enteros. */
+const VIDEO = Buffer.alloc(9_000_000, (() => { const b = Buffer.alloc(251); for (let i = 0; i < 251; i++) b[i] = i; return b; })());
 const mimeDe = (f) => ({ ".png": "image/png", ".webp": "image/webp" })[path.extname(f)] || "image/jpeg";
 const convs = new Map();
 const nueva = (id) => {
@@ -179,7 +182,7 @@ const ULTIMOS = {
 // el nivel del aviso que el PC saca de los tokens (`nivelDeContexto`): 1 avisa,
 // 2 compacta, 3 terminal nueva; las tres son de un millón de ventana.
 const terminales = [
-  { panel: 1, nombre: "claude", carpeta: "C:\\proyectos\\Adeorq", agente: true, modelo: "Opus 5.5", esfuerzo: "xhigh", estado: "a_medias", sesion: "s-1", contexto: 45, nivelCtx: 2 },
+  { panel: 1, nombre: "claude", carpeta: "C:\\proyectos\\Adeorq", agente: true, modelo: "Opus 5.6", esfuerzo: "xhigh", estado: "a_medias", sesion: "s-1", contexto: 45, nivelCtx: 2 },
   { panel: 2, nombre: "codex", carpeta: "C:\\proyectos\\crypto\\radar-bot", agente: true, modelo: "gpt-5.6-terra", estado: "pregunta", sesion: "s-2" },
   { panel: 3, nombre: "consola", carpeta: "C:\\proyectos\\Vidorq", agente: false, modelo: null, estado: "", sesion: null },
   { panel: 4, nombre: "claude", carpeta: "C:\\proyectos\\Webs", agente: true, modelo: "Sonnet 5", estado: "pregunta", sesion: "s-4", contexto: 83, nivelCtx: 3 },
@@ -297,6 +300,41 @@ function pantallaDelMenu(m) {
     `${cursor(4)} 4. Type something.`, LLENA, "  5. Chat about this", "", PIE,
   ];
 }
+/* Un diálogo de la 2.1.358 en una terminal de 9 filas, que es como grabó Munir el suyo
+   el 2027-01-01. Lo pinta el Claude Code de mentira de `permiso-movil-check`, y a la
+   página le llega como lo manda la ventana: recortado en `filas` y entero en `dialogo`. */
+const recortados = new Map();
+async function recortar(t, cual) {
+  const { ClaudeDeMentira, PERMISO_DEL_VIDEO, PREGUNTA_DE_COLOR } = await import("../claude-de-mentira.ts");
+  recortados.set(t.panel, new ClaudeDeMentira([cual === "color" ? PREGUNTA_DE_COLOR : PERMISO_DEL_VIDEO], 120, 9));
+  t.estado = "pregunta";
+}
+async function dialogoEntero(c) {
+  const { dialogoDeClaude } = await import("../../src/lib/dialogoClaude.ts");
+  const visto = dialogoDeClaude(c.pintar());
+  if (!visto) return undefined;
+  // En su propia ventana no se puede agrandar: lo que se ve, y dicho.
+  if (c.suelta) return { filas: visto.filas, firma: visto.firma, parcial: true, faltan: true };
+  await c.tamano(120, 60);
+  const d = dialogoDeClaude(c.pintar());
+  await c.tamano(120, 9);
+  // Lo contestó otra petición mientras se leía.
+  if (!d) return undefined;
+  return { filas: d.filas, firma: d.firma, parcial: false };
+}
+/** Lo que hace la ventana con lo que se escribe ahí (`lib/movil.ts`); su error, si lo hay. */
+async function contestarRecortado(t, c, v) {
+  const d = await dialogoEntero(c);
+  if (v.menu !== true) return d ? "La terminal te está preguntando: contéstala primero. Tu mensaje sigue en la caja." : "";
+  if (!d) return "Esa terminal ya no te está preguntando nada.";
+  if (/^[1-9]$/.test(v.texto)) {
+    if (v.firma !== d.firma) return "Ahora te pregunta otra cosa: léela antes de contestar.";
+    c.escribir(v.texto);
+    if (c.sordo) return "No ha entrado, prueba otra vez.";
+  } else c.mandar(v.texto);
+  if (c.elegidas.length) t.estado = "a_medias";
+  return "";
+}
 function pintarMenu(t) {
   const m = menus.get(t.panel);
   pantallas.set(t.panel, m.hecho ? [`● User answered Claude's questions:`, `  ⎿  ${m.hecho}`, "", "❯ "] : pantallaDelMenu(m));
@@ -408,6 +446,26 @@ let alResponder = null;
 // La del panel 1 tiene historia larga y acaba en un cierre con su bloque de
 // compactación, que es lo que Munir no podía leer entero desde el móvil.
 const sesionLarga = [];
+// Con una conversación de verdad, enseñarla como estaba en una línea (`SESION`, más abajo).
+let ponerHasta = null;
+/** Lo de antes de un sitio, de tanda en tanda (`session_messages_antes`, `de_antes`); lo inventado cabe entero. */
+let loDeAntes = (campo) => ({ [campo]: [], desde: 0 });
+/* Como `lo_que_cambia` en movil.rs: «igual» si nada cambió, y si no, solo desde lo último
+   que el móvil ya tiene (`tras`). Lo inventado no trae en qué byte empieza: se le pone. */
+const sitios = new WeakMap();
+let nSitio = 0;
+function loQueCambia(lista, campo, sitio, consulta) {
+  const v = lista.map((x) => {
+    if (x[sitio] !== undefined) return x;
+    if (!sitios.has(x)) sitios.set(x, (nSitio += 100));
+    return { ...x, [sitio]: sitios.get(x) };
+  });
+  const firma = crypto.createHash("sha1").update(JSON.stringify(v)).digest("hex").slice(0, 16);
+  if (consulta.get("si") === firma) return { firma, igual: true };
+  const tras = Number(consulta.get("tras"));
+  const i = tras ? v.findIndex((x) => x[sitio] === tras) : -1;
+  return i < 0 ? { firma, [campo]: v } : { firma, tras, [campo]: v.slice(i) };
+}
 for (let i = 1; i <= 30; i++) {
   sesionLarga.push({ rol: "tu", texto: `Paso ${i}: sigue con el scroll`, hora: "", herramientas: [] });
   sesionLarga.push({
@@ -483,48 +541,42 @@ sesionLarga.push({
   herramientas: [],
 });
 
-// `SESION=<ruta .jsonl>` cambia esa historia por la de un transcript de verdad,
-// leído con las mismas reglas que `turnos_de` (sessions.rs): una sesión real
-// trae títulos, tablas y cientos de herramientas por turno, que el ejemplo no.
-if (process.env.SESION) {
-  const datos = fs.readFileSync(process.env.SESION);
-  const lineas = datos.subarray(Math.max(0, datos.length - 1_500_000)).toString("utf8").split("\n");
-  const fontaneria = /^\s*(<command-name>|<local-command-|<system-reminder>|<command-message>|Caveat: The messages below were generated)/;
-  // Como `lo_tuyo`: lo que llega solo, aunque vaya como un mensaje.
-  const aviso = /^\s*(<task-notification|<agent-message|<cross-session-message|<teammate-message|\[Request interrupted by user|\[adeorq\])/;
-  const turnos = [];
-  for (const l of lineas) {
-    let v;
-    try { v = JSON.parse(l); } catch { continue; }
-    const cola = v.type === "attachment" && v.attachment?.type === "queued_command" ? v.attachment : null;
-    if ((v.type !== "user" && v.type !== "assistant" && !cola) || v.isSidechain || v.isCompactSummary || v.isMeta || cola?.isMeta) continue;
-    const suyo = v.type !== "assistant";
-    const origen = (cola ?? v).origin?.kind;
-    if (suyo && origen && origen !== "human") continue;
-    const c = cola ? cola.prompt : v.message?.content;
-    const dicho = (typeof c === "string" ? c : Array.isArray(c) ? c.filter((b) => b.type === "text").map((b) => b.text).join("\n") : "").trim();
-    const texto = suyo ? dicho.replace(/<\/?pasted_content\b[^>\n]*>/g, "").trim() : dicho;
-    const usos = Array.isArray(c) ? c.filter((b) => b.type === "tool_use") : [];
-    const herramientas = usos.map((b) => b.name);
-    // Como `clasificar_uso` (sessions.rs), lo justo para ver los pasos.
-    const pasos = usos.map((b) => {
-      const mcp = /^mcp__(.+?)__(.+)$/.exec(b.name);
-      if (mcp) return { clase: "mcp", nombre: mcp[1], detalle: mcp[2] };
-      const i = b.input || {};
-      const detalle = i.description || (i.file_path ? String(i.file_path).split(/[\\/]/).pop() : "") || i.pattern || i.command || "";
-      return { clase: "herramienta", nombre: b.name, detalle: String(detalle).replace(/\s+/g, " ").slice(0, 48) };
-    });
-    if ((!texto && !herramientas.length) || (texto && fontaneria.test(texto)) || (suyo && aviso.test(texto))) continue;
-    const rol = suyo ? "tu" : "agente";
-    const ult = turnos.at(-1);
-    if (ult?.rol === rol && !suyo) {
-      if (texto) ult.texto += (ult.texto ? "\n\n" : "") + texto;
-      ult.herramientas.push(...herramientas);
-      ult.pasos = [...ult.pasos, ...pasos].slice(-30);
-    } else turnos.push({ rol, texto, hora: v.timestamp || "", herramientas, pasos: pasos.slice(-30) });
+// `SESION=<ruta .jsonl>` cambia la historia del panel 1, en sus dos caras, por la de un
+// transcript de verdad leído entero (`transcript-real.mjs`, las reglas de Rust): una
+// sesión real trae títulos, tablas y cientos de herramientas por turno, que el ejemplo
+// no. `HASTA=<línea>` la enseña como estaba al escribirse esa línea, y
+// `/api/sembrar-hasta` la mueve, que es verla crecer.
+function ponerConversacion(real) {
+  loDeAntes = (campo, antes) => {
+    const lista = campo === "turnos" ? turnosDe(real, antes - 1, 40) : piezasDe(real, antes - 1, 250);
+    return { [campo]: lista, desde: lista[0]?.[campo === "turnos" ? "pos" : "p"] ?? 0 };
+  };
+  ponerHasta = (hasta) => {
+    sesionLarga.splice(0, sesionLarga.length, ...turnosDe(real, hasta));
+    historias["s-1"] = piezasDe(real, hasta);
+    return { hasta: Math.min(hasta, real.ultima), ultima: real.ultima };
+  };
+  return ponerHasta(Number(process.env.HASTA) || Infinity);
+}
+/** Una conversación larga inventada (`/api/sembrar-larga`): `n` mensajes tuyos, con lo que el
+    agente dice y usa en cada uno, y un aviso cada siete que lo despierta. */
+function conversacionInventada(n) {
+  const lineas = [];
+  const hora = (i) => new Date(Date.now() - (n - i) * 9 * 60_000).toISOString();
+  let l = 0;
+  for (let i = 1; i <= n; i++) {
+    const usos = Array.from({ length: 6 }, (_, k) => ({ type: "tool_use", name: "Bash", input: { command: `node medir-${i}-${k}.mjs --con una-orden-bastante-larga --para que-ocupe-su-renglon` } }));
+    lineas.push({ n: (l += 3), hora: hora(i), tuyo: `Pregunta ${i}: ¿cómo va la parte ${i} del invernadero?` });
+    lineas.push({ n: (l += 2), hora: hora(i), dice: `Miro la parte ${i}.`, usos });
+    lineas.push({ n: (l += 9), hora: hora(i), dice: `La parte ${i} está lista.\n\n- El riego ${i} abre a su hora.\n- El sensor ${i} marca lo que debe.`, usos: [] });
+    if (i % 7 === 0) lineas.push({ n: (l += 1), corta: true }, { n: (l += 1), hora: hora(i), dice: `Ha terminado la tarea de fondo ${i}.`, usos: [] });
   }
-  sesionLarga.splice(0, sesionLarga.length, ...turnos.slice(-80));
-  console.log(`sesión de verdad: ${sesionLarga.length} turnos de ${process.env.SESION}`);
+  return { lineas, ultima: l };
+}
+if (process.env.SESION) {
+  const real = await leerTranscript(process.env.SESION);
+  ponerConversacion(real);
+  console.log(`sesión de verdad: ${sesionLarga.length} turnos y ${historias["s-1"].length} piezas, de ${real.ultima} líneas`);
 }
 
 function estadosDe(conv) {
@@ -575,7 +627,7 @@ http
     const url = new URL(req.url, `http://${req.headers.host}`);
     let cuerpo = "";
     req.on("data", (d) => (cuerpo += d));
-    req.on("end", () => {
+    req.on("end", async () => {
       const v = cuerpo ? JSON.parse(cuerpo) : {};
       if (url.pathname === "/" && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -626,7 +678,9 @@ http
       if (!url.pathname.startsWith("/api/")) return json(res, 404, { error: "Aquí no hay nada." });
       const llave = (req.headers.authorization || "").replace(/^Bearer /, "");
       caducar();
-      if (!((llave === CLAVE && !olvidado) || otrasClaves.has(llave))) return json(res, 401, { error: "Este aparato no está emparejado." });
+      // El vídeo no lleva la clave, lleva el pase que dio la lista (`video_compartido`).
+      const conPase = url.pathname === "/api/compartido/video" && url.searchParams.get("pase") === "de-mentira";
+      if (!((llave === CLAVE && !olvidado) || otrasClaves.has(llave) || conPase)) return json(res, 401, { error: "Este aparato no está emparejado." });
       const nombreDe = otrasClaves.get(llave) ?? "Android";
       if (fichas.has(llave)) fichas.get(llave).visto = ahora();
       const id = url.searchParams.get("id") || v.id;
@@ -711,7 +765,16 @@ http
             fondo: aspecto.foto ? { video: false, version: aspecto.foto.version } : null,
           });
         case "/api/compartidos":
-          return json(res, 200, { compartidos: compartidos.map((c) => ({ id: c.id, titulo: c.titulo, tipo: c.tipo, proyecto: c.proyecto, creado: c.creado, caduca: c.caduca, abierto: null, foto: Boolean(c.lista) })) });
+          return json(res, 200, { compartidos: compartidos.map((c) => ({ id: c.id, titulo: c.titulo, tipo: c.tipo, proyecto: c.proyecto, creado: c.creado, caduca: c.caduca, abierto: null, foto: Boolean(c.lista), contesta: c.contesta, ver: c.tipo === "video" ? `/api/compartido/video?id=${c.id}&pase=de-mentira` : undefined })) });
+        // Como `video` en compartidos.rs: a trozos de 4 MB, y sin `Range` no cabe.
+        case "/api/compartido/video": {
+          const m = /^bytes=(\d+)-$/.exec(req.headers.range || "");
+          if (!m) return json(res, 409, { error: "Este vídeo pesa más de 4 MB y se pide a trozos." });
+          const desde = Number(m[1]);
+          const trozo = VIDEO.subarray(desde, desde + 4 * 1024 * 1024);
+          res.writeHead(206, { "Content-Type": "video/mp4", "Content-Range": `bytes ${desde}-${desde + trozo.length - 1}/${VIDEO.length}`, "Cache-Control": "no-store" });
+          return res.end(trozo);
+        }
         case "/api/compartidos/quitar":
           compartidos = compartidos.filter((c) => c.id !== v.id);
           return json(res, 200, { ok: true });
@@ -905,6 +968,12 @@ http
         case "/api/sembrar-pregunta": {
           const t = terminalDe(v.panel);
           if (!t) return json(res, 404, { error: "Esa terminal ya no está." });
+          recortados.delete(t.panel);
+          if (["recortado", "color"].includes(v.cual)) {
+            await recortar(t, v.cual);
+            Object.assign(recortados.get(t.panel), { sordo: v.sordo === true, suelta: v.suelta === true });
+            return json(res, 200, { ok: true });
+          }
           menus.set(t.panel, { cual: String(v.cual), paso: "q1", cursor: 1, q1: null, marcadas: new Set(), recibido: [], hecho: null });
           t.estado = "pregunta";
           pintarMenu(t);
@@ -923,6 +992,11 @@ http
           pantallas.set(t.panel, v.filas.map(String));
           return json(res, 200, { ok: true });
         }
+        // Solo del banco: lo que le llegó a la de 9 filas, y lo que acabó en su cola.
+        case "/api/recortado-hecho": {
+          const c = recortados.get(Number(url.searchParams.get("panel")));
+          return json(res, 200, c ? { recibido: c.recibido, elegidas: c.elegidas.map((e) => e.texto || e.n), mensajes: c.mensajes } : {});
+        }
         case "/api/menu-hecho": {
           const m = menus.get(Number(url.searchParams.get("panel")));
           return json(res, 200, m ? { recibido: m.recibido, hecho: m.hecho, paso: m.paso, marcadas: [...m.marcadas] } : { recibido: [], hecho: null });
@@ -932,8 +1006,8 @@ http
         case "/api/historia": {
           const piezas = historias[url.searchParams.get("id")];
           if (!piezas) return json(res, 404, { error: "esa conversación no está en el disco" });
-          const firma = crypto.createHash("sha1").update(JSON.stringify(piezas)).digest("hex").slice(0, 16);
-          return json(res, 200, url.searchParams.get("si") === firma ? { firma, igual: true } : { firma, piezas });
+          if (url.searchParams.has("antes")) return json(res, 200, loDeAntes("piezas", Number(url.searchParams.get("antes"))));
+          return json(res, 200, loQueCambia(piezas, "piezas", "p", url.searchParams));
         }
         // Como `/api/logo` en movil.rs: solo lo que cuelga de la carpeta madre, y
         // de los proyectos de mentira solo Adeorq tiene logo.
@@ -951,7 +1025,9 @@ http
           // cambia en marcha y si tiene modos. Codex no cambia de modelo en vivo.
           const cli = cliDe(t);
           const modelos = cli === "claude" ? ["haiku", "sonnet", "opus", "fable"].map((a) => ({ alias: a, nombre: ULTIMOS[a] })) : [];
-          const filas = [...(pantallas.get(t.panel) || []), ...(linea ? [linea] : [])];
+          const recortado = recortados.get(t.panel);
+          const dialogo = recortado && await dialogoEntero(recortado);
+          const filas = recortado ? recortado.pintar() : [...(pantallas.get(t.panel) || []), ...(linea ? [linea] : [])];
           // Las de agente, con color como las manda la ventana (`historiaConColor`):
           // el «●» de cada paso en verde y su nombre en negrita, lo de debajo tenue,
           // el giro en ámbar y el «❯» en azul. Y en pantalla alternativa.
@@ -963,7 +1039,7 @@ http
             return [[f, "", 0]];
           }) : undefined;
           const esfuerzos = cli === "claude" ? ["low", "medium", "high", "xhigh", "max"] : [];
-          return json(res, 200, { ...t, cli, modelos, esfuerzos, modos: cli === "claude", alterna: t.agente, filas, ...(trozos ? { trozos } : {}) });
+          return json(res, 200, { ...t, cli, modelos, esfuerzos, modos: cli === "claude", alterna: t.agente, filas, ...(dialogo ? { dialogo } : {}), ...(trozos ? { trozos } : {}) });
         }
         // Como la ventana: lo hace el panel del PC; aquí se apunta para el banco.
         case "/api/terminal/traspaso": {
@@ -1012,6 +1088,13 @@ http
           const texto = menu ? v.texto : conMarca(v.texto);
           // La hora de este PC en segundos enteros, como movil.rs.
           const hora = Math.floor(Date.now() / 1000) * 1000;
+          const recortado = recortados.get(t.panel);
+          if (recortado) {
+            const error = await contestarRecortado(t, recortado, v);
+            if (error) return json(res, 502, { error });
+            if (!menu) recortado.mandar(texto);
+            return json(res, 202, { ok: true, hora });
+          }
           if (!menu && menus.get(t.panel) && !menus.get(t.panel).hecho) {
             return json(res, 502, { error: "La terminal te está preguntando con un menú: elige una de sus opciones." });
           }
@@ -1210,12 +1293,21 @@ http
           // Codex no escribe en `~/.claude`: su sesión no está en el disco.
           if (url.searchParams.get("id") === "s-2") return json(res, 404, { error: "esa conversación no está en el disco" });
           // Con `si`, como `/api/sesion` en movil.rs: «igual» si la firma es la de ahora.
+          if (url.searchParams.has("antes")) return json(res, 200, loDeAntes("turnos", Number(url.searchParams.get("antes"))));
           if (url.searchParams.has("si")) {
-            const firma = crypto.createHash("sha1").update(JSON.stringify(sesionLarga)).digest("hex").slice(0, 16);
-            pedidasSesion.push(url.searchParams.get("si") === firma ? "igual" : "entera");
-            return json(res, 200, url.searchParams.get("si") === firma ? { firma, igual: true } : { firma, turnos: sesionLarga });
+            const r = loQueCambia(sesionLarga, "turnos", "pos", url.searchParams);
+            pedidasSesion.push(r.igual ? "igual" : "entera");
+            return json(res, 200, r);
           }
           return json(res, 200, sesionLarga);
+        // Solo del banco: una conversación larga inventada en el panel 1.
+        case "/api/sembrar-larga": {
+          const inventada = conversacionInventada(Number(v.mensajes) || 120);
+          return json(res, 200, { ...ponerConversacion(inventada), turnos: turnosDe(inventada, Infinity, Infinity).map((t) => t.texto) });
+        }
+        // Solo del banco: la conversación de `SESION` como estaba en esa línea.
+        case "/api/sembrar-hasta":
+          return ponerHasta ? json(res, 200, ponerHasta(Number(v.linea) || Infinity)) : json(res, 409, { error: "Hace falta SESION." });
         // Solo del banco: un turno más en la conversación, como cuando el agente coge
         // de la cola lo que le mandaste o dice algo.
         case "/api/sembrar-turno":

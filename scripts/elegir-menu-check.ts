@@ -180,6 +180,12 @@ void (async () => {
   comprueba("desde la caja vacía se sube a la 1 y se elige", r2 === "elegida" && g.elegida()?.n === 1, { r2, teclas: g.teclas });
 }
 {
+  // Desde la 2.1.358 se llama «Type something else».
+  const f = menuFalso(["Rojo", "Verde", "Type something else"]);
+  const r = await elegirEnMenu(f.io, "3", rapido);
+  comprueba("«Type something else»: tampoco Intro, que mandaría la respuesta vacía", r === "elegida" && !f.teclas.includes("\r") && f.elegida() === null, { r, teclas: f.teclas });
+}
+{
   const f = menuFalso(SI_NO);
   comprueba("un número que no está en el menú no se toca", (await elegirEnMenu(f.io, "7", rapido)) === "no-es-menu" && f.teclas.length === 0, f.teclas);
   comprueba("ni una «y»", (await elegirEnMenu(f.io, "y", rapido)) === "no-es-menu" && f.teclas.length === 0, f.teclas);

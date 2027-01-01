@@ -43,6 +43,9 @@ import { claudeCommand, withEffort } from "./lanzar";
 import { historiaConColor, historiaDe, pantallaDe as filasDePantalla } from "./terminales";
 import { parseAsk } from "./reglasPantalla";
 import { elegirEnPanel } from "./elegirEnPanel";
+import { dialogoDeClaude } from "./dialogoClaude";
+import { contestarEnPanel, dialogoDelPanel } from "./dialogoPanel";
+import { esperaEnSuCaja } from "./cajaClaude";
 import { releerSesion } from "./contexto";
 import {
   arranqueDeAhora,
@@ -142,6 +145,8 @@ export interface PedidoMovil {
   cli?: unknown;
   /** Al escribir: es la respuesta a un menú del programa, no un mensaje. */
   menu?: unknown;
+  /** Con `menu`: cuál era la pregunta que se vio (`firma` de `dialogoDelPanel`). */
+  firma?: unknown;
 }
 
 /** Las teclas sueltas que el móvil puede mandar, y sus bytes. Como
@@ -159,6 +164,7 @@ const TECLAS: Record<string, string> = {
     móvil no se veía el historial de una consola (Munir, 2026-10-08); el
     móvil las pide cada 3 s, así que tampoco el búfer entero. */
 const TOPE_FILAS = 400;
+const YA_NO_PREGUNTA = "Esa terminal ya no te está preguntando nada.";
 
 const resumen = (s: PaneStatus) => ({
   panel: s.id,
@@ -228,6 +234,12 @@ function pantallaDe(panel: number): Record<string, unknown> {
   return conColor ?? { filas: historiaDe(panel, TOPE_FILAS) ?? [] };
 }
 
+/** Claude Code con su caja a la vista, sin nada que contestar. */
+function paradaEnSuCaja(panel: number): boolean {
+  const filas = filasDePantalla(panel) ?? [];
+  return esperaEnSuCaja((i) => filas[i] ?? "", filas.length);
+}
+
 async function atenderTerminal(p: PedidoMovil, exec: ConserjeExec): Promise<Record<string, unknown>> {
   if (p.clase === "terminales") return { terminales: exec.panes().map(resumen) };
   const panel = Number(p.panel);
@@ -235,7 +247,13 @@ async function atenderTerminal(p: PedidoMovil, exec: ConserjeExec): Promise<Reco
   if (!st) return { error: "Esa terminal ya no está." };
   if (p.clase === "pantalla") {
     const cli = exec.cliDe?.(panel) ?? "";
-    return { ...resumen(st), cli, modelos: modelosEnVivo(cli), esfuerzos: esfuerzosEnVivo(cli), modos: sabe(cli, "modoPlan"), ...pantallaDe(panel) };
+    // Lo que pregunta, entero, aunque en el PC salga recortado. Antes que la pantalla:
+    // leerlo puede agrandarla un instante.
+    const dialogo = await dialogoDelPanel(panel);
+    return {
+      ...resumen(st), cli, modelos: modelosEnVivo(cli), esfuerzos: esfuerzosEnVivo(cli), modos: sabe(cli, "modoPlan"), ...pantallaDe(panel),
+      ...(dialogo ? { estado: "pregunta", dialogo: { filas: dialogo.filas, firma: dialogo.firma, parcial: dialogo.parcial, faltan: dialogo.faltan } } : {}),
+    };
   }
   // «Compactar» o «Nueva con traspaso» desde el móvil: lo hace el panel, con su
   // traspaso y su campana (`useTraspaso`), como sus dos botones del PC.
@@ -275,20 +293,47 @@ async function atenderTerminal(p: PedidoMovil, exec: ConserjeExec): Promise<Reco
     // pantalla: el menú no hace caso a lo pegado y el Intro de detrás elegiría
     // la opción marcada, sea cual sea (el «2» que salió «1» del 2026-10-08).
     // El móvil lo ve con unos segundos de retraso; esto mira la pantalla de ahora.
-    const menu = p.menu !== true ? parseAsk((filasDePantalla(panel) ?? []).join("\n")) : null;
-    if (menu && !menu.options.length) return { error: "La terminal te está preguntando con un menú que hay que contestar en el PC." };
-    if (menu) return { error: "La terminal te está preguntando con un menú: elige una de sus opciones." };
+    const dialogo = dialogoDeClaude(filasDePantalla(panel));
+    const menu = dialogo ? null : parseAsk((filasDePantalla(panel) ?? []).join("\n"));
+    if (p.menu !== true) {
+      // Recortado también: el «1» de Munir del 2027-01-01 se iba a la cola, y a una
+      // pregunta suya lo pegado y el Intro la contestan.
+      if (dialogo) return { error: "La terminal te está preguntando: contéstala primero. Tu mensaje sigue en la caja." };
+      if (menu && !menu.options.length) return { error: "La terminal te está preguntando con un menú que hay que contestar en el PC." };
+      if (menu) return { error: "La terminal te está preguntando con un menú: elige una de sus opciones." };
+    }
     // El número de una opción, con flechas e Intro mirando la pantalla: con la
     // opción del cursor abierta para enmendar, el número se escribía dentro
     // (Orquio, 2026-11-30: «Yes, 11111111122221221112312212» y el permiso sin
     // contestar). Si no se ve un menú así, el número como siempre.
     if (p.menu === true && /^[1-9]$/.test(texto)) {
+      // Un diálogo de Claude Code: la tecla suelta, cuando se pueda, y mirando si ha
+      // entrado (`dialogoClaude.ts`). Con `firma`, solo si sigue siendo el que viste.
+      const firma = typeof p.firma === "string" && p.firma ? p.firma : undefined;
+      // Sin ella, la página te enseñaba otra cosa (un menú ya contestado en el PC).
+      if (dialogo && !firma) return { error: "Ahora te pregunta otra cosa: léela antes de contestar." };
+      if (firma) {
+        const c = await contestarEnPanel(panel, Number(texto), firma);
+        if (c === "otra") return { error: "Ahora te pregunta otra cosa: léela antes de contestar." };
+        if (c === "no-hay") return { error: YA_NO_PREGUNTA };
+        if (c === "no-entra") return { error: "No ha entrado, prueba otra vez." };
+        releerSesion(st.cwd);
+        return { ok: true };
+      }
+      // Con Claude y nada delante, un número suelto se quedaría escrito en su caja.
+      if (!menu && exec.cliDe?.(panel) === "claude" && paradaEnSuCaja(panel)) return { error: YA_NO_PREGUNTA };
       const r = await elegirEnPanel(panel, texto);
       if (r === "atascada") return { error: "No he podido llevar la terminal a esa opción: mírala en el PC." };
       if (r === "elegida") {
         releerSesion(st.cwd);
         return { ok: true };
       }
+    }
+    // La respuesta escrita va en la opción que se abre para escribirla. Si no se abrió,
+    // su Intro elegiría la del cursor.
+    const enCursor = dialogo?.opciones.find((o) => o.cursor)?.texto;
+    if (p.menu === true && dialogo && !dialogo.enCaja && enCursor && !/^Type something/i.test(enCursor)) {
+      return { error: "No ha entrado, prueba otra vez." };
     }
     await sendPty(panel, texto);
     releerSesion(st.cwd);
@@ -299,7 +344,7 @@ async function atenderTerminal(p: PedidoMovil, exec: ConserjeExec): Promise<Reco
   // Shift+Tab con un menú de Claude Code delante no cambia de modo: abre la
   // opción del cursor para enmendarla, y lo que se mande después se escribe ahí
   // (medido con la 2.1.332 el 2026-11-30, el «Modo» que se pulsó en Orquio).
-  if (p.tecla === "shift+tab" && parseAsk((filasDePantalla(panel) ?? []).join("\n"))) {
+  if (p.tecla === "shift+tab" && (dialogoDeClaude(filasDePantalla(panel)) || parseAsk((filasDePantalla(panel) ?? []).join("\n")))) {
     return { error: "La terminal te está preguntando: contéstala antes de cambiar de modo." };
   }
   await writePty(panel, bytes);

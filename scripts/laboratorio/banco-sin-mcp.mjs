@@ -22,6 +22,9 @@
 //    temporal). Un localizador que no aparece costaba vueltas a ciegas: la
 //    Cabina no es la pestaña de arranque, y medio botón solo sale al pasar
 //    el ratón.
+//
+// Los del móvil hablan con el doble del 4390 (o el 4392, en inglés). Con `DOBLE_MAS=10`
+// lo buscan diez puertos más allá: así `bancos-movil.mjs` lleva varios a la vez.
 import { spawn, execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -116,7 +119,9 @@ const page = ctx.pages()[0] ?? (await ctx.newPage());
 let salida = 0;
 try {
   for (const guion of guiones) {
-    const fn = (0, eval)(`(${readFileSync(guion, "utf8")})`);
+    const mas = Number(process.env.DOBLE_MAS) || 0;
+    const texto = readFileSync(guion, "utf8").replace(/127\.0\.0\.1:(439[0-2])/g, (_, p) => `127.0.0.1:${Number(p) + mas}`);
+    const fn = (0, eval)(`(${texto})`);
     const r = await fn(page);
     console.log(`── ${guion}`);
     console.log(JSON.stringify(r, null, 1));

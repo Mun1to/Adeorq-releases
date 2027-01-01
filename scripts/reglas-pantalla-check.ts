@@ -8,7 +8,8 @@
 //
 //   pnpm bancos reglas-pantalla
 
-import { estadoDelPanel, loginSegun, parseAsk, pieDePantalla, PREGUNTAS } from "../src/lib/reglasPantalla";
+import { dialogoDeClaude } from "../src/lib/dialogoClaude";
+import { DIALOGO_DE_CLAUDE, estadoDelPanel, loginSegun, parseAsk, pieDePantalla, preguntaDelPanel, PREGUNTAS } from "../src/lib/reglasPantalla";
 import { makeT } from "../src/lib/i18n";
 
 let fallos = 0;
@@ -49,6 +50,67 @@ es("su permiso de carpetas, con sus opciones", parseAsk(["Allow path access", "D
 const citado = ["● Salió «Do you want to proceed?» con", "  1. Yes", "  2. No", "", "─".repeat(40), "❯", "─".repeat(40), "  ⏵⏵ auto mode on"];
 es("un menú citado con la caja vacía debajo no es una pregunta", parseAsk(citado.join("\n")), null);
 es("con algo escrito en la caja, el diálogo sí sigue abierto", parseAsk(citado.map((l) => (l === "❯" ? "❯ 111" : l)).join("\n"))?.options.length, 2);
+
+// --- el diálogo de Claude Code 2.1.358, recortado (2027-01-01) -----------------------
+// Copiadas de un Claude Code de verdad en un ConPTY. La primera es la del vídeo de Munir:
+// con 9 filas solo enseña la opción del cursor, y el panel decía «trabajando».
+const L = "─".repeat(100);
+const PIE_358 = " tab to amend · ctrl+x r to report unwanted prompt · esc to cancel";
+const delVideo = [
+  " │ This command changes directory before running a version-control command, which can pick up untrusted hooks or",
+  " │ repository configuration from the target directory. Approve only if you trust it.",
+  " Rule Bash(git push:*) from project local settings overrides auto mode.", " /permissions to let auto mode decide", "",
+  " Do you want to proceed?", " ❯ 1. Yes", " ↑ 7 more lines", PIE_358,
+];
+const pv = parseAsk(delVideo.join("\n"));
+es("el permiso del vídeo (9 filas, una opción a la vista) cuenta como pregunta", estadoDelPanel({ exited: false, ask: pv, needsLogin: false, transcript: "a_medias" }).state, "pregunta");
+es("sin botones en el PC, que solo se ve una de sus opciones", pv?.options, []);
+ok("y el aviso del móvil no habla del panel", pv?.enElMovil === "Claude te pide permiso antes de ejecutar esto.", pv?.enElMovil);
+const AVISO = "  Send or clear your message to answer · ctrl+s to stash";
+const conBorrador = [L, " Bash command", " Sube el botón nuevo a su panel privado", " ↓ 12 more lines ", AVISO, "", L, "❯ hola", L];
+const enUnMomento = conBorrador.map((f) => (f === AVISO ? "  You can answer in a moment" : f === "❯ hola" ? "❯ Press up to edit queued messages" : f));
+const apartado = [L, " Bash command", " ↓ 12 more lines ", "  You can answer in a moment", "draft stashed".padStart(98), L, "❯ ", L];
+const dosDeCuatro = [" mkdir nueva && echo hecho", "╌".repeat(100), "", " Do you want to proceed?", " ❯ 1. Yes", " ↓ 2. Yes, and always allow access to", "      C:\\proyectos\\demo from this", "      project", " ↑ 5 more lines ", PIE_358];
+const enLaCuarta = [" mkdir nueva && echo hecho", "╌".repeat(100), "", " Do you want to proceed?", " ❯ 4. No", " ↑ 3 more lines ", PIE_358];
+const estrecho = [" │ … (+3 more lines)", " │ Rule Bash(git push:*) from project", " │ … (+2 more lines)", " /permissions to let auto mode decide", "", " Do you want to proceed?", " ❯ 1. Yes", " ↑ 17 more lines ", " tab to amend · esc to cancel"];
+const suPregunta = [L, "  Ask · Color", "", "  ¿Qué color le ponemos al botón de enviar?", "  ❯ 1. Azul", "       El de siempre", "  +3 more options", "  ↑/↓ to navigate · enter to select · esc to cancel"];
+const muyBaja = ["  ¿Qué color le ponemos al botón de enviar?", "  ❯ 1. Azul", "       El de siempre", " ↑ 2 more lines · +3 more options ", "  ↑/↓ to navigate · enter to select · esc to cancel"];
+const subido = ["❯ lab-push", "", "● Subo el botón nuevo del panel.          Waiting for your answer (ctrl+end) ↓ "];
+for (const [nombre, filas, estado] of [
+  ["el del vídeo", delVideo, "abierto"], ["con un borrador en la caja", conBorrador, "con-texto"], ["«en un momento»", enUnMomento, "momento"], ["recién apartado el borrador", apartado, "momento"],
+  ["dos opciones de cuatro", dosDeCuatro, "abierto"], ["el cursor en la cuarta", enLaCuarta, "abierto"], ["42 columnas", estrecho, "abierto"],
+  ["una pregunta suya", suPregunta, "abierto"], ["una pregunta en 6 filas", muyBaja, "abierto"], ["subido con la rueda", subido, "subido"],
+] as const) {
+  const d = dialogoDeClaude([...filas]);
+  ok(`recortado, ${nombre}: se reconoce, ${estado}`, d?.recortado === true && d.estado === estado, JSON.stringify(d && { ...d, filas: d.filas.length }));
+  es("  y en el panel, pregunta sin botones", [parseAsk(filas.join("\n"))?.options.length, parseAsk(filas.join("\n"))?.enter], [0, false]);
+}
+es("cuántas filas dice que tapa, con las que se calla dentro de la orden", [dialogoDeClaude(delVideo)?.tapadas, dialogoDeClaude(estrecho)?.tapadas], [7, 22]);
+// Entera, la pregunta de la 2.1.358 no casaba con ninguna regla: ya no lleva «Chat about this».
+const preguntaEntera = [L, "  Ask · Color", "", "  ¿Qué color le ponemos al botón de enviar?", "  ❯ 1. Azul", "       El de siempre", "    2. Verde", "       Como el de Mac", "    3. Naranja", "       Para que se vea más", "    4. Type something else", "", "  ↑/↓ to navigate · enter to select · esc to cancel"];
+es("una pregunta suya de la 2.1.358, entera: sus cuatro opciones", parseAsk(preguntaEntera.join("\n"))?.options.map((o) => `${o.n}:${o.label}`), ["1:Azul", "2:Verde", "3:Naranja", "4:Type something else"]);
+const permisoEntero = [L, " Bash command", " Crea una carpeta", "", "╌".repeat(100), " mkdir nueva", "╌".repeat(100), "", " Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", PIE_358];
+ok("recortado o entero, el mismo permiso no es otro: su firma no lleva el cursor", dialogoDeClaude(permisoEntero)?.firma === dialogoDeClaude(permisoEntero.map((f) => f.replace("❯ 1.", "  1.").replace("  2. No", "❯ 2. No")))?.firma);
+ok("y otra orden sí es otra", dialogoDeClaude(permisoEntero)?.firma !== dialogoDeClaude(permisoEntero.map((f) => f.replace("mkdir nueva", "mkdir otra")))?.firma);
+es("entero, no le falta nada", dialogoDeClaude(permisoEntero)?.incompleto, false);
+es("sin su raya de arriba, le falta el principio", dialogoDeClaude(permisoEntero.slice(5))?.incompleto, true);
+es("y con un trozo escondido por dentro, también", dialogoDeClaude(permisoEntero.map((f) => (f === " mkdir nueva" ? " │ … (+30 more lines)" : f)))?.incompleto, true);
+es("pero con sus opciones a la vista, en el PC salen los botones", parseAsk(permisoEntero.slice(5).join("\n"))?.options.length, 2);
+// Una pregunta larga: las 16 filas de encima del cursor empiezan en la opción 2.
+const larga = [L, "  Ask · Partes", "", "  ¿Qué parte va primero?", ...[1, 2, 3, 4].flatMap((n) => [`  ${n === 1 ? "❯" : " "} ${n}. Parte ${n}`, "       una fila", "       otra fila", "       y otra"]), "", "  ↑/↓ to navigate · enter to select · esc to cancel"];
+es("una pregunta larga que sí cabe tiene sus cuatro botones", preguntaDelPanel(larga.slice(-16).join("\n"), larga.join("\n"))?.options.length, 4);
+es("recortada de verdad, ninguno", preguntaDelPanel(delVideo.join("\n"), delVideo.join("\n"))?.options.length, 0);
+// Lo que NO espera respuesta: los menús que abre quien está al teclado, y un mensaje que los cita.
+const BLOQUES = "▔".repeat(100);
+for (const [nombre, filas] of [
+  ["/model", [BLOQUES, "  Select model", "", "    1. Default (recommended)  Opus 5.6", "  ❯ 2. Opus 5.5 ✔             Newer version available", "", "  ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel"]],
+  ["/theme", [BLOQUES, "  Theme", "", "    Auto (match terminal)", "  ❯ ✔ Dark mode", "", "  ↑/↓ to navigate · enter to select · esc to cancel"]],
+  ["/permissions", [BLOQUES, "  ❯ Add a new rule…", "", "  ↓ to navigate · ←/→ to switch · / to search · esc to close"]],
+  ["«Trust this folder?»", [L, " Trust this folder?", "", " ❯ No, exit", "   Yes, I trust this folder", "", " enter to confirm · esc to cancel"]],
+  ["un mensaje que cita el permiso recortado", ["● En el vídeo sale:", ...delVideo.slice(5), "", "✻ Cooked for 3s · done 16:14", "", L, "❯ ", L, "  ⏵⏵ auto mode on (shift+tab to cycle)"]],
+  ["un mensaje que cita el aviso de su caja", [`● Salía «Send or clear your message to answer».`, AVISO, "", "✻ Cooked for 3s · done 16:14", "", L, "❯ ", L]],
+  ["trabajando", ["● Sube el botón", "", "* Gitifying… (3s · ↓ 5 tokens)", "", L, "❯ ", L]],
+] as const) es(`${nombre} no espera respuesta`, dialogoDeClaude([...filas]), null);
 
 const generico = ["Select model", "Enter to confirm · Esc to exit", "❯ 1. Opus 4.7", "  2. Sonnet 5"].join("\n");
 const g = parseAsk(generico);
@@ -328,6 +390,7 @@ es("el pie son las últimas filas con algo, no las últimas de la pantalla", pie
 // puede seguir: una sin su inglés salía en español con la app en inglés (le pasó
 // a la de los comandos de Codex hasta el 2026-10-15).
 const enIngles = makeT("en");
+for (const d of Object.values(DIALOGO_DE_CLAUDE)) for (const x of [d.entero, d.recortado]) ok(`«${x.slice(0, 40)}…» tiene su inglés`, enIngles(x) !== x);
 for (const r of PREGUNTAS) ok(`la pista de «${r.test}» tiene su inglés`, enIngles(r.hint) !== r.hint);
 
 console.log(fallos ? `\n${fallos} FALLOS` : "\nTODO BIEN");

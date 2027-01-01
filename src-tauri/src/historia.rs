@@ -19,7 +19,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use crate::sessions::{es_fontaneria, lineas_entre, texto_del_contenido, transcript_de};
+use crate::sessions::{es_fontaneria, hacia_atras, lineas_entre, lo_tuyo, transcript_de};
 
 /// Una pieza del historial, en el orden del transcript.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -35,10 +35,9 @@ pub enum Pieza {
     Uso { n: String, d: String },
 }
 
-/// Lo que se lee hacia atrás de entrada, y hasta dónde se insiste si en ese
-/// trozo no cabían las piezas pedidas (casi todo un transcript son resultados).
-const TROZO: u64 = 1_500_000;
-const TOPE: u64 = 12_000_000;
+/// Hasta dónde se insiste hacia atrás si no cabían las piezas pedidas (casi todo
+/// un transcript son resultados).
+const TOPE: u64 = 48_000_000;
 /// Un mensaje muy largo del agente se corta: es la pantalla, no el archivo.
 const TOPE_TEXTO: usize = 6_000;
 
@@ -46,27 +45,15 @@ const TOPE_TEXTO: usize = 6_000;
 pub fn sumar_piezas<'a>(out: &mut Vec<Pieza>, lineas: impl Iterator<Item = &'a str>) {
     for linea in lineas {
         let Ok(v) = serde_json::from_str::<Value>(linea) else { continue };
-        let kind = v["type"].as_str().unwrap_or_default();
-        if kind != "user" && kind != "assistant" {
+        if let Some(texto) = lo_tuyo(&v) {
+            out.push(Pieza::Tu { x: recortar(&texto) });
             continue;
         }
-        // Lo de los subagentes, el resumen de una compactación y el cuerpo de
-        // una skill no los escribió nadie en esta terminal.
-        if v["isSidechain"].as_bool().unwrap_or(false)
-            || v["isCompactSummary"].as_bool().unwrap_or(false)
-            || v["isMeta"].as_bool().unwrap_or(false)
-        {
+        // Lo de los subagentes no es de esta terminal.
+        if v["type"] != "assistant" || v["isSidechain"].as_bool().unwrap_or(false) || v["isMeta"].as_bool().unwrap_or(false) {
             continue;
         }
-        let content = &v["message"]["content"];
-        let Some(bloques) = content.as_array() else {
-            // Una cadena pelada: lo que escribes tú.
-            let texto = texto_del_contenido(content);
-            if kind == "user" && !texto.is_empty() && !es_fontaneria(&texto) {
-                out.push(Pieza::Tu { x: recortar(&texto) });
-            }
-            continue;
-        };
+        let Some(bloques) = v["message"]["content"].as_array() else { continue };
         for b in bloques {
             match b["type"].as_str() {
                 Some("text") => {
@@ -74,10 +61,9 @@ pub fn sumar_piezas<'a>(out: &mut Vec<Pieza>, lineas: impl Iterator<Item = &'a s
                     if texto.is_empty() || es_fontaneria(texto) {
                         continue;
                     }
-                    let x = recortar(texto);
-                    out.push(if kind == "assistant" { Pieza::Dice { x } } else { Pieza::Tu { x } });
+                    out.push(Pieza::Dice { x: recortar(texto) });
                 }
-                Some("tool_use") if kind == "assistant" => {
+                Some("tool_use") => {
                     let (n, d) = uso_en_terminal(b["name"].as_str().unwrap_or("?"), &b["input"]);
                     out.push(Pieza::Uso { n, d });
                 }
@@ -161,17 +147,12 @@ fn piezas_de(path: &Path, max: usize) -> std::io::Result<Vec<Pieza>> {
         leidas.insert(0, l);
         return Ok(piezas);
     }
-    let mut trozo = TROZO;
-    let (mut piezas, hasta) = loop {
-        let desde = size.saturating_sub(trozo);
-        let (lineas, hasta) = lineas_entre(path, desde, size, desde > 0)?;
-        let mut piezas = Vec::new();
+    let mut piezas = Vec::new();
+    let hasta = hacia_atras(path, size, TOPE, |lineas| {
+        piezas.clear();
         sumar_piezas(&mut piezas, lineas.iter().map(String::as_str));
-        if piezas.len() >= max || desde == 0 || trozo >= TOPE {
-            break (piezas, hasta);
-        }
-        trozo = (trozo * 4).min(TOPE);
-    };
+        piezas.len() >= max
+    })?;
     if piezas.len() > max {
         piezas.drain(..piezas.len() - max);
     }
@@ -234,6 +215,30 @@ mod tests {
             r#"no es json"#,
         ]);
         assert!(p.is_empty(), "{p:?}");
+    }
+
+    /// Lo escrito con el agente a media faena (`queued_command`) va en su sitio,
+    /// y los avisos que llegan por la misma cola no los escribió nadie.
+    #[test]
+    fn lo_escrito_a_mitad_de_turno_va_en_orden() {
+        let p = piezas(&[
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"a.ts"}}]}}"#,
+            r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":"[móvil] para, así no","origin":{"kind":"human"},"humanTurn":true}}"#,
+            r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"[Image #1] mira"},{"type":"image","source":{}}],"origin":{"kind":"human"},"humanTurn":true}}"#,
+            r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":"<task-notification>x</task-notification>","origin":{"kind":"task-notification"}}}"#,
+            r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":"[adeorq] Aviso de tus terminales: hecho","origin":{"kind":"human"},"humanTurn":true}}"#,
+            r#"{"type":"user","origin":{"kind":"task-notification"},"message":{"content":"<task-notification>y</task-notification>"}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Paro."}]}}"#,
+        ]);
+        assert_eq!(
+            p,
+            vec![
+                Pieza::Uso { n: "Read".into(), d: "a.ts".into() },
+                Pieza::Tu { x: "[móvil] para, así no".into() },
+                Pieza::Tu { x: "[Image #1] mira".into() },
+                Pieza::Dice { x: "Paro.".into() },
+            ]
+        );
     }
 
     #[test]

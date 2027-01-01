@@ -144,13 +144,32 @@ async (page) => {
       tapadas: pastillas.filter((p) => p.getBoundingClientRect().right > b.right - (difumina ? 28 : 0) + 0.5).map((p) => p.textContent.trim()),
     };
   });
-  for (const ancho of [411, 360]) {
+  for (const ancho of [430, 412, 411, 390, 375, 360]) {
     await page.setViewportSize({ width: ancho, height: 800 });
     await page.waitForTimeout(400);
     const c = pasos[`carril${ancho}`] = await carril();
     debe(c.textos.length === 3, `${ancho}: trabajando salen Parar, el modelo y el modo (${c.textos})`);
     debe(c.cabe && !c.difumina && !c.tapadas.length, `${ancho}: caben las tres y ninguna sale difuminada (${JSON.stringify(c)})`);
+    debe(await page.$eval("#modelo", (m) => m.scrollWidth <= m.clientWidth), `${ancho}: el modelo y su esfuerzo se leen enteros`);
+    // Con un modelo de nombre más largo, lo que cede es el final del suyo.
+    const largo = pasos[`largo${ancho}`] = await page.evaluate(() => {
+      const m = document.getElementById("modelo"), antes = m.textContent;
+      m.textContent = "Sonnet 5.6 · extra";
+      const carril = m.parentElement.getBoundingClientRect(), auto = document.getElementById("modo").getBoundingClientRect(), r = { auto: auto.right <= carril.right + 0.5, modelo: Math.round(m.getBoundingClientRect().width) };
+      m.textContent = antes;
+      return r;
+    });
+    const cuadro = await page.$eval("#parar svg", (s) => Math.round(s.getBoundingClientRect().width));
+    debe(cuadro === 24, `${ancho}: el cuadrado de «Parar» no encoge (${cuadro})`);
+    debe(largo.auto, `${ancho}: con «Sonnet 5.6 · extra», «Auto» se sigue viendo entero (${JSON.stringify(largo)})`);
   }
+  // «Parar» se queda en su cuadrado, con su nombre para quien no lo ve y 44 px de dedo.
+  pasos.parar = await page.evaluate(() => {
+    const b = document.getElementById("parar"), r = b.getBoundingClientRect();
+    const da = (x, y) => document.elementFromPoint(x, y)?.closest("#parar") === b;
+    return { ancho: Math.round(r.width), nombre: b.innerText.trim() || b.textContent.trim(), arriba: da(r.left + r.width / 2, r.top - 5), abajo: da(r.left + r.width / 2, r.bottom + 5), antes: da(r.left - 2, r.top + 16), despues: da(r.right + 2, r.top + 16) };
+  });
+  debe(pasos.parar.ancho <= 36 && pasos.parar.nombre === "Parar" && pasos.parar.arriba && pasos.parar.abajo, `Parar es un cuadrado con nombre y sitio para el dedo (${JSON.stringify(pasos.parar)})`);
   // Con la letra más grande no caben: entonces sí se difumina, para que se vea que sigue.
   await page.evaluate(() => document.documentElement.style.setProperty("--z", "1.25"));
   await page.waitForTimeout(400);

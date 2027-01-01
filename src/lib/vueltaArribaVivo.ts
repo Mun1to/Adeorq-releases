@@ -23,6 +23,8 @@ import {
   aunParadas,
   cabe,
   compactandoEnPantalla,
+  contadorEnPantalla,
+  CORTADA_MS,
   encolar,
   ganchoEnPantalla,
   lineaPara,
@@ -33,6 +35,7 @@ import {
   porQueNoTeclea,
   porQueSeJunta,
   rearmarFondoRetirado,
+  sobreLaCaja,
   TARDA_MS,
   TIRADA_MS,
   queDeFondo,
@@ -78,6 +81,8 @@ const clis = new Map<number, string>();
 const quietas = new Set<number>();
 /** Desde cuándo está igual la pantalla de cada madre con avisos en cola. */
 const pantallas = new Map<number, { firma: string; desde: number }>();
+/** Y desde cuándo está igual lo que se ve sobre la caja de cada hija con el turno a medias. */
+const movidas = new Map<number, { firma: string; desde: number }>();
 /** Por qué no se le ha podido teclear a cada madre en la última mirada, desde
     cuándo espera su aviso más viejo y si ya se apuntó en el rastro. */
 const esperas = new Map<number, { porque: string; desde: number; apuntada: boolean }>();
@@ -184,12 +189,16 @@ function queEspera(id: number): string | undefined {
 }
 
 /** Qué tiene atascada a la hija `id`: un gancho de su CLI que no acaba, o un turno
-    cortado (sin acabar según su transcript, y ella parada en su caja). «tuya» también:
+    cortado (sin acabar según su transcript, y ella parada en su caja sin que se mueva
+    nada en su pantalla). «tuya» también:
     al cortarse, Claude Code apunta «[Request interrupted by user]» como mensaje de la
     persona, y así constaban las seis que cortó el reinicio del 11-dic-2026. */
-function atascoDe(id: number): { que: Atasco; texto?: string } | null {
+function atascoDe(id: number): { que: Atasco; texto?: string; desde?: number } | null {
   const estado = useCabina.getState().estados[id]?.state;
-  if (estado !== "a_medias" && estado !== "tuya") return null;
+  if (estado !== "a_medias" && estado !== "tuya") {
+    movidas.delete(id);
+    return null;
+  }
   // Al abrirla se preguntó por ella antes de que naciera: hasta saber qué corre
   // dentro no se lee su caja, y sin volver a preguntar no se leía nunca.
   saberCli(id);
@@ -198,8 +207,18 @@ function atascoDe(id: number): { que: Atasco; texto?: string } | null {
   enPantalla(term, (l, f) => !!(gancho = ganchoEnPantalla(l, f)));
   if (gancho) return { que: "gancho", texto: gancho };
   const lector = lectorDeCaja(clis.get(id) ?? "");
-  if (!lector || !enPantalla(term, lector.enSuCaja) || trabajaLaMadre(id) || conTrabajoDeFondo(id)) return null;
-  return { que: "cortada" };
+  if (!lector || !enPantalla(term, lector.enSuCaja) || trabajaLaMadre(id) || conTrabajoDeFondo(id)) {
+    movidas.delete(id);
+    return null;
+  }
+  const ahora = Date.now();
+  const firma = sobreLaCaja(pantallaDe(id) ?? []);
+  const antes = movidas.get(id);
+  const desde = antes?.firma === firma ? antes.desde : ahora;
+  movidas.set(id, { firma, desde });
+  // Su contador dice que trabaja, mientras corra: clavado, el programa se ha colgado.
+  if (ahora - desde < CORTADA_MS && enPantalla(term, contadorEnPantalla)) return null;
+  return { que: "cortada", desde };
 }
 
 /** Desde cuándo la hija `id` ya acabó y sigue abierta sin hacer nada, para

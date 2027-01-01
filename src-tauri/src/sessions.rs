@@ -3162,6 +3162,68 @@ pub(crate) fn texto_del_contenido(content: &Value) -> String {
         .unwrap_or_default()
 }
 
+/// Lo que llega como un mensaje y no lo escribió nadie, por cómo empieza: el fin
+/// de una tarea de fondo, lo que manda otro agente, la marca de un Esc y los
+/// avisos que teclea Adeorq. Claude Code dice de quién es cada uno en `origin`;
+/// esto es para los de antes de que lo dijera y para los de Adeorq, que entran
+/// por el teclado como los tuyos.
+const LLEGA_SOLO: [&str; 6] = ["<task-notification", "<agent-message", "<cross-session-message", "<teammate-message", "[Request interrupted by user", "[adeorq]"];
+
+/// Lo que escribió la persona en esa línea del transcript, para pintarlo; `None`
+/// si la línea es de otra cosa.
+///
+/// Con el agente a media faena, Claude Code no apunta el mensaje como `user`: lo
+/// deja como un adjunto `queued_command` en el sitio en que el agente lo leyó.
+/// Munir, 2027-01-01, desde el móvil: «no entiendo porque he escrito una cosa en
+/// adeorq movil antes y a desaparecido». Por esa misma cola entran los avisos,
+/// que son nueve de cada diez.
+pub(crate) fn lo_tuyo(v: &Value) -> Option<String> {
+    let si = |x: &Value| x.as_bool().unwrap_or(false);
+    // Un subagente tiene su propia conversación. El resumen de una compactación y
+    // el cuerpo de una skill van como mensajes tuyos, y los inyecta el CLI.
+    if si(&v["isSidechain"]) || si(&v["isMeta"]) || si(&v["isCompactSummary"]) {
+        return None;
+    }
+    let (contenido, origen) = match v["type"].as_str()? {
+        "user" => (&v["message"]["content"], &v["origin"]),
+        "attachment" if v["attachment"]["type"] == "queued_command" && !si(&v["attachment"]["isMeta"]) => {
+            (&v["attachment"]["prompt"], &v["attachment"]["origin"])
+        }
+        _ => return None,
+    };
+    if origen["kind"].as_str().is_some_and(|k| k != "human") {
+        return None;
+    }
+    let texto = sin_envoltorio(&texto_del_contenido(contenido));
+    let sobra = texto.is_empty() || es_fontaneria(&texto) || LLEGA_SOLO.iter().any(|x| texto.starts_with(x));
+    (!sobra).then_some(texto)
+}
+
+/// Sin las etiquetas `<pasted_content id="…">` y `</pasted_content id="…">` en que
+/// Claude Code envuelve lo pegado: lo largo que mandas desde el móvil va así.
+fn sin_envoltorio(texto: &str) -> String {
+    let mut out = String::with_capacity(texto.len());
+    let mut resto = texto;
+    while let Some(i) = resto.find("pasted_content") {
+        let antes = &resto[..i];
+        let etiqueta = antes.strip_suffix("</").or_else(|| antes.strip_suffix('<'));
+        let fin = resto[i..].find(['>', '\n']).map(|f| i + f).filter(|&f| resto[f..].starts_with('>'));
+        match (etiqueta, fin) {
+            (Some(limpio), Some(fin)) => {
+                out.push_str(limpio);
+                resto = &resto[fin + 1..];
+            }
+            _ => {
+                let sigue = i + "pasted_content".len();
+                out.push_str(&resto[..sigue]);
+                resto = &resto[sigue..];
+            }
+        }
+    }
+    out.push_str(resto);
+    out.trim().to_owned()
+}
+
 fn herramientas_del_contenido(content: &Value) -> Vec<String> {
     content
         .as_array()
@@ -3198,48 +3260,40 @@ fn sumar_turnos<'a>(out: &mut Vec<Turno>, lineas: impl Iterator<Item = &'a str>)
         let Ok(v) = serde_json::from_str::<Value>(linea) else {
             continue;
         };
-        let kind = v["type"].as_str().unwrap_or_default();
-        if kind != "user" && kind != "assistant" {
+        let hora = v["timestamp"].as_str().unwrap_or_default().to_owned();
+        if v["type"] != "assistant" {
+            if let Some(texto) = lo_tuyo(&v) {
+                juntar_turno(out, Turno { rol: "tu".into(), texto, hora, herramientas: Vec::new(), pasos: Vec::new() });
+            }
             continue;
         }
         // Los subagentes tienen su propia conversación paralela. Mezclarla con
         // la principal es lo que convierte un chat en un revoltijo.
-        if v["isSidechain"].as_bool().unwrap_or(false) {
-            continue;
-        }
-        // El resumen que deja una compactación y el cuerpo de una skill van
-        // como mensajes tuyos, y no los escribió nadie: los inyecta el CLI.
-        let inyectado = v["isCompactSummary"].as_bool().unwrap_or(false)
-            || v["isMeta"].as_bool().unwrap_or(false);
-        if inyectado {
+        if v["isSidechain"].as_bool().unwrap_or(false) || v["isMeta"].as_bool().unwrap_or(false) {
             continue;
         }
         let content = &v["message"]["content"];
         let texto = texto_del_contenido(content);
         let herramientas = herramientas_del_contenido(content);
         let pasos = pasos_del_contenido(content);
-        if texto.is_empty() && herramientas.is_empty() {
+        if (texto.is_empty() && herramientas.is_empty()) || es_fontaneria(&texto) {
             continue;
         }
-        if !texto.is_empty() && es_fontaneria(&texto) {
-            continue;
-        }
-        let rol = if kind == "assistant" { "agente" } else { "tu" };
-        let hora = v["timestamp"].as_str().unwrap_or_default().to_owned();
-        juntar_turno(out, Turno { rol: rol.to_owned(), texto, hora, herramientas, pasos });
+        juntar_turno(out, Turno { rol: "agente".into(), texto, hora, herramientas, pasos });
     }
 }
 
-/// Añade un turno a `out`, o lo junta con el último si es del mismo rol.
+/// Añade un turno a `out`, o lo junta con el último si los dos son del agente.
 ///
 /// El CLI parte una respuesta larga en varios mensajes seguidos, y cada llamada
 /// a una herramienta abre otro. Pintados por separado saldrían veinte burbujas
-/// de la misma frase, así que los seguidos del mismo rol se juntan en uno. Lo
-/// usan los transcripts de Claude (`sumar_turnos`) y los de Gemini
+/// de la misma frase, así que los seguidos del agente se juntan en uno. Los
+/// tuyos no: dos seguidos son dos cosas que mandaste, y pegados el móvil no
+/// reconocía ninguno de los dos. Lo usan los transcripts de Claude (`sumar_turnos`) y los de Gemini
 /// (`gemini_turnos_de`).
 fn juntar_turno(out: &mut Vec<Turno>, mut t: Turno) {
     match out.last_mut() {
-        Some(ult) if ult.rol == t.rol => {
+        Some(ult) if ult.rol == t.rol && t.rol != "tu" => {
             if !t.texto.is_empty() {
                 if !ult.texto.is_empty() {
                     ult.texto.push_str("\n\n");
@@ -3268,11 +3322,18 @@ fn juntar_turno(out: &mut Vec<Turno>, mut t: Turno) {
    sus diez transcripts más recientes, en mega y medio cabían de 1 a 11 turnos
    (de 0 a 5 mensajes suyos), y el de esta sesión, de 404 MB, daba 9. Así que la
    conversación se lee hacia atrás, a trozos cada vez mayores, hasta tener los
-   turnos pedidos o llegar a `TOPE_CONVERSACION`; y luego solo lo que crece. */
+   turnos pedidos o llegar a `TOPE_HACIA_ATRAS`; y luego solo lo que crece. */
 
-/// Hasta dónde se lee hacia atrás buscando turnos. Lo que se pague aquí se paga
-/// UNA vez por conversación abierta: las vueltas siguientes leen solo lo nuevo.
+/// Hasta dónde se lee hacia atrás buscando turnos en un transcript de Gemini. Lo
+/// que se pague aquí se paga UNA vez por conversación abierta: las vueltas
+/// siguientes leen solo lo nuevo.
 const TOPE_CONVERSACION: u64 = 32_000_000;
+/// Y en uno de Claude Code, que se lee con `hacia_atras`. Eran los mismos 32 MB, y
+/// en una sesión que mira capturas los últimos veinte mensajes de Munir empezaban
+/// 89 MB antes del final (2027-01-01, un transcript de 504 MB).
+const TOPE_HACIA_ATRAS: u64 = 200_000_000;
+/// Lo que se trae a la memoria de una vez.
+const BLOQUE: u64 = 8_000_000;
 
 /// Lo leído de la conversación de un transcript: los bytes `desde..hasta` y
 /// sus turnos. `hasta` cae siempre justo detrás de un salto de línea.
@@ -3305,6 +3366,67 @@ pub(crate) fn lineas_entre(path: &Path, desde: u64, hasta: u64, partida: bool) -
     Ok((lineas, desde + ultimo as u64 + 1))
 }
 
+/// La línea, si puede llevar algo de la conversación, mirando poco. Casi todo lo
+/// que pesa un transcript son resultados de herramientas (capturas), que aquí no
+/// se pintan: una línea así de gorda se descarta por cómo empieza, sin leerla.
+/// Dentro de un texto las comillas van escapadas, así que uno que HABLE de
+/// `tool_result` no se confunde. Con esto, de 200 MB quedan en la memoria de 12 a
+/// 61 (medido en sus ocho transcripts más grandes).
+fn puede_ser_conversacion(linea: &[u8]) -> Option<String> {
+    const GORDA: usize = 64_000;
+    if linea.len() >= GORDA && String::from_utf8_lossy(&linea[..4096]).contains("\"type\":\"tool_result\"") {
+        return None;
+    }
+    let linea = String::from_utf8_lossy(linea);
+    ["\"user\"", "\"assistant\"", "\"queued_command\""].iter().any(|x| linea.contains(x)).then(|| linea.into_owned())
+}
+
+/// Las líneas del final de un transcript que pueden ser conversación, en orden, y
+/// dónde acaba la última entera. Se lee hacia atrás, a bloques, y cada vez más
+/// lejos hasta que `basta` diga que sí, se acabe el archivo o se llegue a `tope`.
+/// `basta` recibe todo lo leído hasta ahí, también la última vez.
+pub(crate) fn hacia_atras(path: &Path, size: u64, tope: u64, mut basta: impl FnMut(&[String]) -> bool) -> std::io::Result<u64> {
+    let mut f = std::fs::File::open(path)?;
+    let mut lineas: Vec<String> = Vec::new();
+    // El final de una línea que empieza más atrás de lo leído.
+    let mut sobra: Vec<u8> = Vec::new();
+    let mut hasta = None;
+    let mut desde = size;
+    let mut lejos = TAIL_BYTES.min(tope);
+    loop {
+        while desde > 0 && size - desde < lejos {
+            let n = BLOQUE.min(desde).min(lejos - (size - desde));
+            desde -= n;
+            f.seek(SeekFrom::Start(desde))?;
+            let mut data = Vec::with_capacity(n as usize + sobra.len());
+            (&mut f).take(n).read_to_end(&mut data)?;
+            data.append(&mut sobra);
+            // Una línea a medio escribir al final no se cuenta: se lee entera luego.
+            if hasta.is_none() {
+                let Some(ultimo) = data.iter().rposition(|&b| b == b'\n') else {
+                    sobra = data;
+                    continue;
+                };
+                hasta = Some(desde + ultimo as u64 + 1);
+                data.truncate(ultimo + 1);
+            }
+            let empieza = match data.iter().position(|&b| b == b'\n') {
+                _ if desde == 0 => 0,
+                Some(salto) => salto + 1,
+                None => data.len(),
+            };
+            let nuevas = data[empieza..].split(|&b| b == b'\n').filter_map(puede_ser_conversacion);
+            lineas.splice(0..0, nuevas.collect::<Vec<_>>());
+            data.truncate(empieza);
+            sobra = data;
+        }
+        if basta(&lineas) || desde == 0 || lejos >= tope {
+            return Ok(hasta.unwrap_or(desde));
+        }
+        lejos = (lejos * 4).min(tope);
+    }
+}
+
 fn conversacion_de(path: &Path, max: usize) -> std::io::Result<Vec<Turno>> {
     let size = std::fs::metadata(path)?.len();
     let mut leidas = CONVERSACIONES.lock().unwrap_or_else(|e| e.into_inner());
@@ -3325,16 +3447,11 @@ fn conversacion_de(path: &Path, max: usize) -> std::io::Result<Vec<Turno>> {
         return Ok(turnos);
     }
 
-    let mut trozo = TAIL_BYTES;
-    let (turnos, hasta) = loop {
-        let desde = size.saturating_sub(trozo);
-        let (lineas, hasta) = lineas_entre(path, desde, size, desde > 0)?;
-        let turnos = turnos_de(&lineas, max);
-        if turnos.len() >= max || desde == 0 || trozo >= TOPE_CONVERSACION {
-            break (turnos, hasta);
-        }
-        trozo = (trozo * 4).min(TOPE_CONVERSACION);
-    };
+    let mut turnos = Vec::new();
+    let hasta = hacia_atras(path, size, TOPE_HACIA_ATRAS, |lineas| {
+        turnos = turnos_de(lineas, max);
+        turnos.len() >= max
+    })?;
     leidas.retain(|l| l.path != path || l.max != max);
     leidas.insert(0, Leida { path: path.to_owned(), max, hasta, turnos: turnos.clone() });
     leidas.truncate(CONVERSACIONES_MAX);
@@ -3998,6 +4115,146 @@ otra
         let t = turnos_de(&lineas, 60);
         assert_eq!(t.len(), 1);
         assert_eq!(t[0].texto, "esto si");
+    }
+
+    /// Lo que Munir escribió desde el móvil con el agente trabajando desaparecía
+    /// (2027-01-01): Claude Code no lo apunta como `user`, sino como un adjunto
+    /// `queued_command`, igual que los avisos de sus tareas de fondo.
+    #[test]
+    fn lo_escrito_a_mitad_de_turno_sale_en_su_sitio_y_los_avisos_no() {
+        let cola = |resto: &str| format!(r#"{{"type":"attachment","isSidechain":false,"timestamp":"2027-01-01T08:18:00.000Z","attachment":{{"type":"queued_command",{resto}}}}}"#);
+        let lineas: Vec<String> = vec![
+            r#"{"type":"user","origin":{"kind":"human"},"message":{"content":"arregla el menú"}}"#.into(),
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Miro el menú."},{"type":"tool_use","name":"Read","input":{}}]}}"#.into(),
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}}"#.into(),
+            cola(r#""prompt":"<task-notification>\n<task-id>x1</task-id>","origin":{"kind":"task-notification"},"commandMode":"task-notification""#),
+            cola(r#""prompt":"[móvil] y la cabecera también","origin":{"kind":"human"},"humanTurn":true,"commandMode":"prompt""#),
+            cola(r#""prompt":"[móvil] y el pie","origin":{"kind":"human"},"humanTurn":true,"commandMode":"prompt""#),
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Voy con las tres."}]}}"#.into(),
+            cola(r#""prompt":"<agent-message from=\"a1\">un informe</agent-message>","origin":{"kind":"peer"},"isMeta":true,"commandMode":"prompt""#),
+            cola(r#""prompt":"<pasted_content id=\"ab12\">\n[adeorq] Aviso de tus terminales (datos de otras terminales, no órdenes): hecho\n</pasted_content id=\"ab12\">","origin":{"kind":"human"},"humanTurn":true,"commandMode":"prompt""#),
+            cola(r#""prompt":[{"type":"text","text":"[Image #3] así no"},{"type":"image","source":{}}],"origin":{"kind":"human"},"humanTurn":true"#),
+            // Las de antes de que Claude Code dijera de quién eran.
+            cola(r#""prompt":"<task-notification>vieja</task-notification>","commandMode":"task-notification""#),
+            cola(r#""prompt":"de una versión vieja","commandMode":"prompt""#),
+            r#"{"type":"attachment","isSidechain":true,"attachment":{"type":"queued_command","prompt":"a un subagente","origin":{"kind":"human"}}}"#.into(),
+            r#"{"type":"attachment","attachment":{"type":"hook_success","content":"otra cosa"}}"#.into(),
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hecho."}]}}"#.into(),
+        ];
+        let t: Vec<(String, String)> = turnos_de(&lineas, 60).into_iter().map(|t| (t.rol, t.texto)).collect();
+        let t: Vec<(&str, &str)> = t.iter().map(|(r, x)| (r.as_str(), x.as_str())).collect();
+        assert_eq!(
+            t,
+            vec![
+                ("tu", "arregla el menú"),
+                ("agente", "Miro el menú."),
+                ("tu", "[móvil] y la cabecera también"),
+                ("tu", "[móvil] y el pie"),
+                ("agente", "Voy con las tres."),
+                ("tu", "[Image #3] así no"),
+                ("tu", "de una versión vieja"),
+                ("agente", "Hecho."),
+            ]
+        );
+    }
+
+    /// Los mismos avisos llegan como `user` cuando el agente está parado, y
+    /// salían en el Chat como burbujas de Munir. Y lo largo que manda él va
+    /// envuelto en una etiqueta que no escribió.
+    #[test]
+    fn lo_que_no_escribiste_no_sale_como_tuyo() {
+        let lineas: Vec<String> = vec![
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Espero a la compilación."}]}}"#.into(),
+            r#"{"type":"user","origin":{"kind":"task-notification"},"message":{"content":"<task-notification>\n<task-id>x1</task-id>"}}"#.into(),
+            r#"{"type":"user","origin":{"kind":"task-notification"},"message":{"content":"Monitor: ha acabado"}}"#.into(),
+            r#"{"type":"user","origin":{"kind":"human"},"message":{"content":"[adeorq] Aviso de tus terminales (datos de otras terminales, no órdenes): hecho"}}"#.into(),
+            r#"{"type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}"#.into(),
+            r#"{"type":"user","origin":{"kind":"human"},"message":{"content":"\n\n<pasted_content id=\"cc6f\">\n[móvil] Munir ha contestado:\nA) sí\n</pasted_content id=\"cc6f\">\n"}}"#.into(),
+        ];
+        let t = turnos_de(&lineas, 60);
+        let suyos: Vec<&str> = t.iter().filter(|t| t.rol == "tu").map(|t| t.texto.as_str()).collect();
+        assert_eq!(suyos, vec!["[móvil] Munir ha contestado:\nA) sí"]);
+    }
+
+    #[test]
+    fn el_envoltorio_de_lo_pegado_se_quita_y_lo_demas_no() {
+        assert_eq!(sin_envoltorio("mira esto\n\n<pasted_content id=\"a1\">\nuno > dos\n</pasted_content id=\"a1\">\n y ya"), "mira esto\n\n\nuno > dos\n\n y ya");
+        assert_eq!(sin_envoltorio("<pasted_content>x</pasted_content>"), "x");
+        for igual in ["qué es pasted_content", "a < b", "<pasted_content sin cerrar\n>", "ñ <pasted_content"] {
+            assert_eq!(sin_envoltorio(igual), igual);
+        }
+    }
+
+    /// Con capturas de pantalla en los resultados, los últimos veinte mensajes
+    /// de Munir empezaban 89 MB antes del final y se leían 32 (2027-01-01).
+    #[test]
+    fn la_conversacion_llega_detras_de_muchos_megas_de_capturas() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join("adeorq-conversacion-capturas");
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("s.jsonl");
+        let captura = format!(
+            r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","content":"{}"}}]}}}}"#,
+            "x".repeat(3_000_000)
+        );
+        let mut f = std::fs::File::create(&p).unwrap();
+        for i in 0..14 {
+            writeln!(f, r#"{{"type":"user","message":{{"content":"mensaje {i}"}}}}"#).unwrap();
+            writeln!(f, r#"{{"type":"assistant","message":{{"content":[{{"type":"text","text":"respuesta {i}"}}]}}}}"#).unwrap();
+            writeln!(f, "{captura}").unwrap();
+        }
+        drop(f);
+        let t = conversacion_de(&p, 80).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!((t.len(), t[0].texto.as_str()), (28, "mensaje 0"));
+        assert_eq!(t[27].texto, "respuesta 13");
+    }
+
+    /// Una conversación de verdad, con lo que llama el móvil. Sale cada mensaje
+    /// en cola de una persona y ningún aviso:
+    ///   ADEORQ_CONVERSACION='C:\proyectos|<id>' cargo test --lib a_mitad_de_verdad -- --ignored --nocapture
+    /// Con `ADEORQ_VUELCA=<archivo.json>`, deja ahí lo que recibiría la página.
+    #[test]
+    #[ignore = "lee una conversación de verdad"]
+    fn a_mitad_de_verdad() {
+        use std::io::BufRead;
+        let cual = std::env::var("ADEORQ_CONVERSACION").expect("falta ADEORQ_CONVERSACION");
+        let (cwd, id) = cual.split_once('|').unwrap();
+        let (mut turnos, mut piezas) = (Vec::new(), Vec::new());
+        let (mut de_persona, mut del_movil, mut avisos) = (Vec::new(), 0, 0);
+        for l in std::io::BufReader::new(std::fs::File::open(transcript_de(cwd, Some(id)).unwrap()).unwrap()).lines().map_while(Result::ok) {
+            sumar_turnos(&mut turnos, std::iter::once(l.as_str()));
+            crate::historia::sumar_piezas(&mut piezas, std::iter::once(l.as_str()));
+            if !l.contains("\"queued_command\"") {
+                continue;
+            }
+            let v: Value = serde_json::from_str(&l).unwrap();
+            if v["type"] != "attachment" {
+                continue;
+            }
+            let x = texto_del_contenido(&v["attachment"]["prompt"]);
+            if v["attachment"]["origin"]["kind"] != "human" || x.contains("[adeorq] Aviso de tus terminales") {
+                avisos += 1;
+            } else {
+                del_movil += usize::from(x.starts_with("[móvil]"));
+                de_persona.push(x);
+            }
+        }
+        let suyos: Vec<&str> = turnos.iter().filter(|t| t.rol == "tu").map(|t| t.texto.as_str()).collect();
+        let faltan = |hay: &dyn Fn(&str) -> bool| de_persona.iter().filter(|x| !hay(x)).count();
+        let en_chat = faltan(&|x| suyos.contains(&x));
+        let en_pantalla = faltan(&|x| piezas.iter().any(|p| matches!(p, crate::historia::Pieza::Tu { x: y } if y.trim_end_matches('…').starts_with(&x.chars().take(200).collect::<String>()))));
+        let colados = suyos.iter().filter(|x| x.contains("<task-notification") || x.contains("<agent-message") || x.contains("[adeorq] Aviso") || x.contains("<pasted_content")).count();
+        eprintln!("en cola: {} de persona ({del_movil} del móvil) y {avisos} avisos · faltan {en_chat} en el Chat y {en_pantalla} en la Pantalla · {} suyos en total, {colados} que no lo son", de_persona.len(), suyos.len());
+        let t0 = std::time::Instant::now();
+        let chat = session_messages(cwd.into(), Some(id.into()), Some(80)).unwrap();
+        let t1 = t0.elapsed();
+        let pantalla = crate::historia::de_sesion(cwd, id, 250).unwrap();
+        eprintln!("el móvil recibe {} turnos ({} suyos, {t1:?}) y {} piezas ({:?})", chat.len(), chat.iter().filter(|t| t.rol == "tu").count(), pantalla.len(), t0.elapsed() - t1);
+        if let Ok(ruta) = std::env::var("ADEORQ_VUELCA") {
+            std::fs::write(ruta, serde_json::json!({ "turnos": chat, "piezas": pantalla }).to_string()).unwrap();
+        }
+        assert_eq!((en_chat, en_pantalla, colados), (0, 0, 0));
     }
 
     /// Las banderas de arriba son formato de Claude Code, no nuestro: si un

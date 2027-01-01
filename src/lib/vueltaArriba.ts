@@ -99,8 +99,9 @@ export const ASIENTO_PREGUNTA_MS = 2000;
     parada aunque su transcript no lo diga: un turno cortado con Esc, o por un
     error de la API, no deja escrito que acabó. */
 export const QUIETA_LARGA_MS = 2 * 60_000;
-/** Lo que lleva una hija con el turno a medias y su caja vacía antes de darla por
-    cortada: su estado sale del transcript, que con la ventana tapada se relee cada minuto. */
+/** Lo que lleva una hija con el turno a medias, su caja vacía y la pantalla sin un cambio
+    antes de darla por cortada: su estado sale del transcript, que con la ventana tapada se
+    relee cada minuto, y pensar varios minutos no escribe nada en él. */
 export const CORTADA_MS = 2 * 60_000;
 /** Y lo que se espera a un gancho de su CLI. El 9-dic-2026 un Codex pasó doce
     minutos en «Running hook» y su encargo se perdió entero. */
@@ -527,6 +528,27 @@ export function compactandoEnPantalla(linea: (i: number) => string, filas: numbe
   return false;
 }
 
+/**
+ * El contador del turno de Claude Code: «* Galloping… (29s · ↓ 2.6k tokens)», en la
+ * columna 0 (o con «running PostToolUse hook ·» delante del tiempo). En una terminal de
+ * 9 filas no sale el pie, y con él se va «esc to interrupt», que era lo único que se
+ * leía: el 1-ene-2027 una que trabajaba salió nueve veces como cortada, y cada aviso
+ * despertó a su madre.
+ */
+export function contadorEnPantalla(linea: (i: number) => string, filas: number): boolean {
+  for (let i = filas - 1; i >= 0; i--) if (/^[·✢✳✶✻✽*]\s.*…\s+\((?:[^()·]+ · )?(?:\d+h )?(?:\d+m )?\d+s\b/.test(linea(i))) return true;
+  return false;
+}
+
+/** Lo que se ve por encima de la caja: lo que se mueve si trabaja. El pie no, que puede
+    llevar un reloj aunque esté parada. */
+export function sobreLaCaja(filas: string[]): string {
+  for (let i = filas.length - 2; i >= 0; i--) {
+    if (RAYA_DE_CAJA.test(filas[i]) && /^[❯>]/.test(filas[i + 1])) return filas.slice(0, i).join("\n");
+  }
+  return filas.join("\n");
+}
+
 /** La cola con las entregas de las hijas que han vuelto al trabajo marcadas como de
     antes: `entrego` se quita al empezar otro turno. */
 export function marcarSuperadas(cola: AvisoArriba[], hijas: Map<number, Hija>): AvisoArriba[] {
@@ -551,11 +573,12 @@ export function aunParadas(cola: AvisoArriba[], hijas: Map<number, Hija>): Aviso
 }
 
 /** Las hijas que llevan demasiado atascadas, y cómo quedan. `ve` dice qué la tiene
-    así ahora mismo. Una vez por atasco; la que ya entregó no debe nada. */
+    así ahora mismo y, si lo sabe, desde cuándo: que se mueva su pantalla retrasa el
+    aviso, pero no lo repite. Una vez por atasco; la que ya entregó no debe nada. */
 export function atascadas(
   hijas: Map<number, Hija>,
   ahora: number,
-  ve: (id: number) => { que: Atasco; texto?: string } | null,
+  ve: (id: number) => { que: Atasco; texto?: string; desde?: number } | null,
 ): { hijas: Map<number, Hija>; avisos: AvisoArriba[] } {
   const avisos: AvisoArriba[] = [];
   let nuevas = hijas;
@@ -570,12 +593,13 @@ export function atascadas(
       continue;
     }
     if (h.atasco?.que !== v.que) {
-      poner(id, { ...h, atasco: { que: v.que, desde: ahora, contada: false } });
+      poner(id, { ...h, atasco: { que: v.que, desde: v.desde ?? ahora, contada: false } });
       continue;
     }
-    if (h.atasco.contada || ahora - h.atasco.desde < (v.que === "gancho" ? GANCHO_MS : CORTADA_MS)) continue;
+    const desde = Math.max(h.atasco.desde, v.desde ?? 0);
+    if (h.atasco.contada || ahora - desde < (v.que === "gancho" ? GANCHO_MS : CORTADA_MS)) continue;
     poner(id, { ...h, atasco: { ...h.atasco, contada: true } });
-    avisos.push({ hija: id, nombre: h.nombre, que: v.que, texto: v.texto, desde: h.atasco.desde, cuando: ahora });
+    avisos.push({ hija: id, nombre: h.nombre, que: v.que, texto: v.texto, desde, cuando: ahora });
   }
   return { hijas: nuevas, avisos };
 }

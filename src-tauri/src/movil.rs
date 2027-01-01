@@ -1599,7 +1599,10 @@ pub fn atender(
                             casa.decisiones_cambian();
                         }
                     }
-                    Respuesta::json(202, json!({ "ok": true }))
+                    // `hora`: cuándo llegó, con el reloj del PC. El móvil enseña el
+                    // mensaje hasta que lo ve en la conversación con esa hora o
+                    // una posterior, y el reloj del teléfono puede ir distinto.
+                    Respuesta::json(202, json!({ "ok": true, "hora": reloj.1.saturating_mul(1000) }))
                 }
                 Err(e) => Respuesta::error(502, &e),
             }
@@ -4047,6 +4050,10 @@ mod tests {
             assert_eq!(atender(&pedir("POST", ruta, c, cuerpo), &g, &casa, &nada, reloj).estado, 202, "{cuerpo}");
             casa.enviados.borrow().last().cloned().unwrap()
         };
+        // Con la hora del PC: hasta verlo en la conversación con esa o una posterior, el móvil lo enseña como enviado.
+        let r = atender(&pedir("POST", "/api/terminal/escribir", c, r#"{"panel":1,"texto":"dale","arranque":77}"#), &g, &casa, &nada, reloj);
+        let r: Value = serde_json::from_slice(&r.cuerpo).unwrap();
+        assert_eq!(r["hora"], json!(reloj.1 * 1000));
         let m = manda("/api/terminal/escribir", r#"{"panel":1,"texto":"  dale  ","arranque":77}"#);
         assert_eq!((m["texto"].as_str(), m["menu"].as_bool()), (Some("[móvil] dale"), Some(false)));
         assert_eq!(manda("/api/terminal/escribir", r#"{"panel":1,"texto":"2","arranque":77}"#)["texto"], "[móvil] 2");

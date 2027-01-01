@@ -490,13 +490,20 @@ if (process.env.SESION) {
   const datos = fs.readFileSync(process.env.SESION);
   const lineas = datos.subarray(Math.max(0, datos.length - 1_500_000)).toString("utf8").split("\n");
   const fontaneria = /^\s*(<command-name>|<local-command-|<system-reminder>|<command-message>|Caveat: The messages below were generated)/;
+  // Como `lo_tuyo`: lo que llega solo, aunque vaya como un mensaje.
+  const aviso = /^\s*(<task-notification|<agent-message|<cross-session-message|<teammate-message|\[Request interrupted by user|\[adeorq\])/;
   const turnos = [];
   for (const l of lineas) {
     let v;
     try { v = JSON.parse(l); } catch { continue; }
-    if ((v.type !== "user" && v.type !== "assistant") || v.isSidechain || v.isCompactSummary || v.isMeta) continue;
-    const c = v.message?.content;
-    const texto = (typeof c === "string" ? c : Array.isArray(c) ? c.filter((b) => b.type === "text").map((b) => b.text).join("\n") : "").trim();
+    const cola = v.type === "attachment" && v.attachment?.type === "queued_command" ? v.attachment : null;
+    if ((v.type !== "user" && v.type !== "assistant" && !cola) || v.isSidechain || v.isCompactSummary || v.isMeta || cola?.isMeta) continue;
+    const suyo = v.type !== "assistant";
+    const origen = (cola ?? v).origin?.kind;
+    if (suyo && origen && origen !== "human") continue;
+    const c = cola ? cola.prompt : v.message?.content;
+    const dicho = (typeof c === "string" ? c : Array.isArray(c) ? c.filter((b) => b.type === "text").map((b) => b.text).join("\n") : "").trim();
+    const texto = suyo ? dicho.replace(/<\/?pasted_content\b[^>\n]*>/g, "").trim() : dicho;
     const usos = Array.isArray(c) ? c.filter((b) => b.type === "tool_use") : [];
     const herramientas = usos.map((b) => b.name);
     // Como `clasificar_uso` (sessions.rs), lo justo para ver los pasos.
@@ -507,10 +514,10 @@ if (process.env.SESION) {
       const detalle = i.description || (i.file_path ? String(i.file_path).split(/[\\/]/).pop() : "") || i.pattern || i.command || "";
       return { clase: "herramienta", nombre: b.name, detalle: String(detalle).replace(/\s+/g, " ").slice(0, 48) };
     });
-    if ((!texto && !herramientas.length) || (texto && fontaneria.test(texto))) continue;
-    const rol = v.type === "assistant" ? "agente" : "tu";
+    if ((!texto && !herramientas.length) || (texto && fontaneria.test(texto)) || (suyo && aviso.test(texto))) continue;
+    const rol = suyo ? "tu" : "agente";
     const ult = turnos.at(-1);
-    if (ult?.rol === rol) {
+    if (ult?.rol === rol && !suyo) {
       if (texto) ult.texto += (ult.texto ? "\n\n" : "") + texto;
       ult.herramientas.push(...herramientas);
       ult.pasos = [...ult.pasos, ...pasos].slice(-30);
@@ -1003,12 +1010,14 @@ http
           // (movil.rs), y con un menú en pantalla no se manda (la ventana, lib/movil.ts).
           const menu = v.menu === true;
           const texto = menu ? v.texto : conMarca(v.texto);
+          // La hora de este PC en segundos enteros, como movil.rs.
+          const hora = Math.floor(Date.now() / 1000) * 1000;
           if (!menu && menus.get(t.panel) && !menus.get(t.panel).hecho) {
             return json(res, 502, { error: "La terminal te está preguntando con un menú: elige una de sus opciones." });
           }
           if (teclearEnMenu(t, texto)) {
             escrito.set(t.panel, texto);
-            return json(res, 202, { ok: true });
+            return json(res, 202, { ok: true, hora });
           }
           const f = pantallas.get(t.panel);
           f[f.length - 1] += texto;
@@ -1020,7 +1029,7 @@ http
           for (const d of decisiones) {
             if (d.panel === t.panel && d.arranque === ARRANQUE && !d.respuesta && !d.descartada && !d.resuelta && !d.hablada) d.hablada = Date.now();
           }
-          return json(res, 202, { ok: true });
+          return json(res, 202, { ok: true, hora });
         }
         case "/api/escrito":
           return json(res, 200, { texto: escrito.get(Number(url.searchParams.get("panel"))) ?? null });
@@ -1207,6 +1216,11 @@ http
             return json(res, 200, url.searchParams.get("si") === firma ? { firma, igual: true } : { firma, turnos: sesionLarga });
           }
           return json(res, 200, sesionLarga);
+        // Solo del banco: un turno más en la conversación, como cuando el agente coge
+        // de la cola lo que le mandaste o dice algo.
+        case "/api/sembrar-turno":
+          sesionLarga.push({ rol: v.rol, texto: v.texto, hora: v.hora ?? new Date().toISOString(), herramientas: [], pasos: [] });
+          return json(res, 200, { ok: true });
         case "/api/pedidas-sesion":
           return json(res, 200, pedidasSesion);
         default:

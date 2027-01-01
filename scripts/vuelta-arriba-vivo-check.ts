@@ -289,6 +289,47 @@ async function main() {
   pasar(10 * MIN);
   ok("trabajando de verdad, nunca", lineasA(441).length === 0, lineasA(441).join(" | "));
 
+  // --- con 9 filas, Claude Code no pinta el pie ni, con él, «esc to interrupt» (2027-01-01) ----
+  // Leída de una 2.1.358 de verdad. Ese día llegaron nueve avisos de «cortada» sobre una
+  // terminal que trabajaba, uno cada cuatro minutos.
+  const BAJITA = (fila: string) => ["  ⎿  $ cargo test --lib", "", fila, "", "─".repeat(60), "❯ ", "─".repeat(60)];
+  const reloj = (k: number) => `* Galloping… (${k >= 20 ? `${Math.floor(k / 20)}m ` : ""}${(k % 20) * 3}s · ↓ 2.6k tokens)`;
+  await pareja(461, 462, BAJITA(reloj(1)));
+  estado(462, "a_medias");
+  for (let k = 2; k < 400; k++) {
+    pantalla(462, BAJITA(reloj(k)));
+    pasar(MIRAR_MS);
+  }
+  ok("sin sitio para el pie, su contador dice que trabaja: veinte minutos sin un aviso", lineasA(461).length === 0, lineasA(461).join(" | "));
+  // Una herramienta larga sin contador a la vista: la pantalla se mueve igual.
+  for (let k = 0; k < 100; k++) {
+    pantalla(462, BAJITA(`  compilando ${k}`));
+    pasar(MIRAR_MS);
+  }
+  ok("ni con la salida de una orden moviéndose", lineasA(461).length === 0, lineasA(461).join(" | "));
+  pantalla(462, BAJITA("  ⎿  Interrupted · What should Claude do instead?"));
+  pasar(2 * MIN - MIRAR_MS);
+  ok("se corta de verdad: antes de dos minutos, no", lineasA(461).length === 0);
+  pasar(3 * MIRAR_MS);
+  ok("y a los dos, se avisa", lineasA(461).length === 1 && lineasA(461)[0].includes("cortada a mitad de su turno"), lineasA(461).join(" | "));
+  // Estirar la ventana cambia lo que se ve, y no es noticia.
+  pantalla(462, [...BAJITA("  ⎿  Interrupted · What should Claude do instead?"), "", "  ? for shortcuts"]);
+  pasar(5 * MIN);
+  ok("una vez: cambiar de tamaño no la cuenta otra vez", lineasA(461).length === 1, lineasA(461).join(" | "));
+  // Le dicen que siga, trabaja y se vuelve a cortar: eso sí.
+  for (let k = 0; k < 20; k++) {
+    pantalla(462, BAJITA(reloj(k)));
+    pasar(MIRAR_MS);
+  }
+  pantalla(462, BAJITA("  ⎿  API Error: 500"));
+  pasar(2 * MIN + 3 * MIRAR_MS);
+  ok("si vuelve a trabajar y se corta otra vez, se cuenta otra vez", lineasA(461).length === 2, lineasA(461).join(" | "));
+  // El contador parado no es trabajar: el programa se ha quedado colgado.
+  await pareja(471, 472, BAJITA(reloj(7)));
+  estado(472, "a_medias");
+  pasar(3 * MIN);
+  ok("con el contador clavado, se avisa", lineasA(471).length === 1, lineasA(471).join(" | "));
+
   await pareja(451, 452, QUIETA);
   vivo.alEntregar({ hija: 452, madre: 451, estado: "hecho", resumen: "Hero nuevo, con su banco en verde.", ms: 31 });
   pasar(10 * MIN);

@@ -1,11 +1,11 @@
 {
-  "version": "0.9.288",
-  "notes": "On the phone, reading back no longer jumps and the history no longer disappears. Choose the microphone you dictate with, and hear fewer finished sounds",
-  "pub_date": "2026-12-31T22:52:15Z",
+  "version": "0.9.289",
+  "notes": "What you send from the phone while an agent works no longer vanishes, the chat goes further back, and no more false notices about stopped terminals",
+  "pub_date": "2027-01-01T13:46:51Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzRuOUlUcy9IM0VZcUFqV3B1WitpVmFhczRwL0s2c2JqWTREUDgyZlZaZnAxbXViQzVNenE2Q25WRDJUejRlYThxTkVKcDgybUNUaGxlZTNVUnVQb0FJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NzU3NDcwCWZpbGU6QWRlb3JxXzAuOS4yODhfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODgKNVI2dGpiTW9MQ21KS0I3cnU1K3M2NVRTTmRoRzd4aVRHL1lUQlBmUURtM3V4Qy9ORHk3U2Qybk50V2JDZ3BMS05xU080NHVaK0lNRDIyaENRODBLQVE9PQo=",
-      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.288/Adeorq_0.9.288_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTVZMdEE0TjNNLzFQUklwSC9jWlR5cmU0RmRFME9RdXZvOG5SWDNFSmxnUVZqT1YvdjZ5b0pKUzFybkJ5bnZ5eEZZTVRTYWNjcnRXS3ozUzZCR3NSMHNSUGtvdjcyM3dNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODExMjAwCWZpbGU6QWRlb3JxXzAuOS4yODlfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4yODkKVTVxSTM5Qy9Ia0pCUGNVTUEwcjRkWUxZMy8ydDlPcEk2UHY3OWYwWU8zcFlBSldBZ3ZTbkJqUmV1TEJnVVdEaHdpakpXS0FkaEVDVS9NUEVKNXVnQ3c9PQo=",
+      "url": "https://github.com/Mun1to/Adeorq-releases/releases/download/v0.9.289/Adeorq_0.9.289_x64-setup.exe"
     }
   }
 }

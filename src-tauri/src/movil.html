@@ -626,6 +626,12 @@
     border: 1px solid color-mix(in srgb, var(--acento) 32%, transparent);
   }
   #conversa .turno[data-rol="agente"] .burbuja, #hilo .turno[data-rol="agente"] .burbuja, #sesion .turno[data-rol="agente"] .burbuja { max-width: 100%; }
+  /* Lo que has mandado y aún no sale en la conversación que lee el PC. */
+  .turno.por-llegar { flex-direction: column; align-items: flex-end; }
+  .por-llegar small { max-width: 84%; margin-top: 6px; color: color-mix(in srgb, var(--tinta) 78%, transparent); font-size: calc(14px * var(--z)); line-height: 1.4; text-align: right; }
+  .por-llegar .mandos-mandado { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+  /* «Díselo abajo» sobra si ya se lo has dicho y no ha entrado. */
+  #mandados:not(:empty) + .ahora .invita { display: none; }
   .burbuja p { margin: 0 0 10px; }
   .burbuja p:last-child, .burbuja ul:last-child, .burbuja ol:last-child { margin-bottom: 0; }
   .burbuja ul, .burbuja ol { margin: 0 0 10px; padding-left: 22px; }
@@ -675,7 +681,7 @@
   .pasos li b { flex: none; font-weight: 650; color: var(--tinta); }
   .pasos li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pasos .antes { font-style: italic; }
-  .chip-img { display: inline-block; padding: 0 9px; margin-right: 4px; border-radius: var(--r-pastilla); font-size: calc(12.5px * var(--z)); border: 1px solid var(--borde-fuerte); color: var(--suave); }
+  .chip-img { display: inline-block; padding: 0 9px; margin-right: 4px; border-radius: var(--r-pastilla); font-size: calc(14px * var(--z)); border: 1px solid var(--borde-fuerte); color: color-mix(in srgb, var(--tinta) 78%, transparent); }
   .pensando { display: flex; align-items: center; gap: 10px; color: var(--suave); margin: 18px 0 6px; font-size: calc(14px * var(--z)); }
   .solo-lectura { font-size: calc(13px * var(--z)); color: var(--suave); text-align: center; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--borde); background: var(--capa); }
 
@@ -1014,6 +1020,20 @@
   .teclas::-webkit-scrollbar { display: none; }
   /* «Parar» (Esc) se distingue: corta lo que está haciendo el agente. */
   .mandos-term .parar { color: var(--mal); border-color: color-mix(in srgb, var(--mal) 45%, transparent); }
+  /* En un móvil, solo su cuadrado rojo: con la palabra y el micrófono al lado no cabían
+     las tres (faltaban 41 px a 360, 11 a 390 y 22 a 412) y «Auto» salía tapado. El dedo
+     tiene sus 44 px, que se llevan el aire de alrededor: el carril recorta lo que se
+     le sale, así que lo tiene dentro. */
+  @media (max-width: 440px) {
+    .mandos .mandos-term { margin: -6px 0 -6px -5px; padding: 6px 0 6px 5px; }
+    .mandos-term .pastilla.parar { position: relative; width: 34px; padding: 0; justify-content: center; }
+    .mandos-term .parar svg { width: 24px; height: 24px; }
+    .mandos-term .parar span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .mandos-term .parar::after { content: ""; position: absolute; inset: -7px -6px; }
+    /* Y si aún falta («Sonnet 5.6 · extra», otro modo), cede el final del esfuerzo, no «Auto». */
+    .mandos-term #modelo { display: block; flex: 0 1 auto; min-width: calc(92px * var(--z)); overflow: hidden; text-overflow: ellipsis; }
+    .mandos-term #modelo[hidden] { display: none; }
+  }
   /* Modelo, esfuerzo y modo: pastillas finas y sin iconos (Munir, 2026-10-16:
      «quita la estrella», «solo deja Auto», y la 3). La que tiene su barra
      abierta, en azul. */
@@ -1024,9 +1044,9 @@
      cabían por 16 px: menos aire dentro y entre ellas, y caben. Si con la letra
      de otro teléfono faltara algún píxel, el carril se difumina y se desliza. */
   @media (max-width: 400px) {
-    .mandos { gap: 4px; padding-inline: 6px; }
-    .mandos .pastillas { gap: 4px; }
-    .mandos .pastilla, .mandos-term .pastilla { padding: 0 9px; gap: 5px; }
+    .mandos { gap: 4px; padding-inline: 5px; }
+    .mandos .pastillas { gap: 3px; }
+    .mandos .pastilla, .mandos-term .pastilla { padding: 0 8px; gap: 5px; }
   }
   /* Poco alto: el móvil en horizontal, o con el teclado fuera. La cabecera con
      Chat y Pantalla, la decisión, el aviso de compactar, los adjuntos y la caja
@@ -1960,6 +1980,13 @@ const EN = {
   "Pantalla": "Screen",
   "Lo de antes de esta pantalla está en el {chat}.": "What came before this screen is in the {chat}.",
   "Ir al final": "Go to the end",
+  "Foto": "Photo",
+  "Archivo": "File",
+  "Enviado.": "Sent.",
+  "Enviado. Lo lee en cuanto acabe este paso.": "Sent. It reads it as soon as this step ends.",
+  "Aún no ha entrado en la conversación.": "It has not entered the conversation yet.",
+  "Ver la pantalla": "See the screen",
+  "Volver a escribirlo": "Write it again",
   "Ir al final: hay algo nuevo": "Go to the end: there is something new",
   "Escríbele a esta terminal": "Write to this terminal",
   "Texto para la terminal": "Text for the terminal",
@@ -2736,6 +2763,8 @@ function entradas() {
       const ms = Date.now() - nacio.get(clave);
       return ms < ENTRADA_MS ? ` nuevo" style="animation-delay:-${ms}ms` : "";
     },
+    /** Lo que ya se estaba viendo de otra manera: no entra desde abajo. */
+    ya(clave) { if (!nacio.has(clave)) nacio.set(clave, 0); },
     pintado() { primera = false; },
   };
 }
@@ -3740,6 +3769,45 @@ function borrador(clave, caja) {
   caja.addEventListener("input", guardar);
   return guardar;
 }
+/* Lo que mandas a una terminal se queda a la vista hasta que sale en la conversación
+   que lee el PC (Munir, 2027-01-01: «he escrito una cosa en adeorq movil antes y a
+   desaparecido»). Con el agente a media faena, Claude Code lo tiene en cola hasta que
+   acaba el paso, y pueden ser minutos. Va guardado en el aparato, para que recargar no
+   lo quite. De cada uno: `hora`, la del PC al recibirlo (la del mensaje cuando llega es
+   siempre igual o posterior), `cuando`, la de aquí, y `de`, a qué conversación fue.
+   `visto` es la hora del último que llegó: dos iguales seguidos («sigue», «sigue») no
+   se dan los dos por llegados con el primero. */
+const MANDADOS = "adeorq-movil-mandados";
+const MANDADO_CADUCA_MS = 24 * 3600 * 1000;
+function guardarMandados(clave, suyo) {
+  const todos = leerGuardado(MANDADOS);
+  todos[clave] = suyo;
+  for (const [k, v] of Object.entries(todos)) {
+    v.lista = (v.lista || []).filter((m) => Date.now() - m.cuando < MANDADO_CADUCA_MS).slice(-20);
+    if (!v.lista.length) delete todos[k];
+  }
+  try { localStorage.setItem(MANDADOS, JSON.stringify(todos)); } catch (_) {}
+}
+const losMandados = (clave) => ({ visto: 0, lista: [], ...leerGuardado(MANDADOS)[clave] });
+/** Lo mandado que no está en `turnos` (se olvida lo que sí está) y los turnos que han llegado. */
+function porLlegar(clave, de, turnos) {
+  const suyo = losMandados(clave);
+  const horaDe = (t) => Date.parse(t.hora) || 0;
+  const empieza = turnos.length ? horaDe(turnos[0]) : 0;
+  const igual = (a, b) => (norma(a) || norma(b) ? norma(a) === norma(b) : a.trim() === b.trim());
+  const llegados = [];
+  const lista = suyo.lista.filter((m) => {
+    if (m.de !== de) return true;
+    const t = turnos.find((x) => x.rol === "tu" && horaDe(x) >= m.hora && horaDe(x) > suyo.visto && igual(sinMarca(x.texto), m.texto));
+    // Lo que llega ya empieza después de él: pasó, y es de más arriba de lo que cabe.
+    if (!t) return empieza <= m.hora;
+    suyo.visto = horaDe(t);
+    llegados.push(t);
+    return false;
+  });
+  if (lista.length !== suyo.lista.length) guardarMandados(clave, { ...suyo, lista });
+  return { quedan: lista.filter((m) => m.de === de), llegados };
+}
 const USADOS = "adeorq-movil-usados";
 // Los proyectos que tocaste para plegar o desplegar: lo tuyo manda sobre lo de
 // fábrica (abierto solo el de lo que tienes delante).
@@ -4574,14 +4642,14 @@ function pintarHilo() {
   for (const t of conv?.turnos || []) {
     // Cada respuesta de Adeo lleva su enlace de informar de un problema.
     const informe = t.rol === "conserje";
-    html += `<div class="turno${ent.de(claveDeTurno(t))}${informe ? " con-informe" : ""}" data-rol="${t.rol === "tu" ? "tu" : "agente"}"><div class="burbuja">${md(t.rol === "tu" ? sinMarca(t.texto) : t.texto)}</div>${informe ? enlaceInformar("") : ""}</div>`;
+    html += `<div class="turno${ent.de(claveDeTurno(t))}${informe ? " con-informe" : ""}" data-rol="${t.rol === "tu" ? "tu" : "agente"}"><div class="burbuja">${t.rol === "tu" ? loTuyoHtml(t.texto) : md(t.texto)}</div>${informe ? enlaceInformar("") : ""}</div>`;
     if (t.rol === "conserje") {
       for (const w of conv.trabajos.filter((x) => x.turno === t.n)) { html += tarjeta(w, ent); colocadas.add(claveDe(w)); }
     }
   }
   for (const w of (conv?.trabajos || []).filter((x) => !colocadas.has(claveDe(x)))) html += tarjeta(w, ent);
   if (e.pendiente && !(conv?.turnos || []).some((t) => t.rol === "tu" && sinMarca(t.texto) === e.pendiente)) {
-    html += `<div class="turno${ent.de(`tu:${e.pendiente}`)}" data-rol="tu"><div class="burbuja">${md(e.pendiente)}</div></div>`;
+    html += `<div class="turno${ent.de(`tu:${e.pendiente}`)}" data-rol="tu"><div class="burbuja">${loTuyoHtml(e.pendiente)}</div></div>`;
   }
   // Solo cuenta como «ya estaba» lo pintado con la conversación delante.
   if (conv) ent.pintado();
@@ -7737,7 +7805,7 @@ function ahoraHtml(a) {
     return `<div class="ahora-cab">${m}${tr("Te pregunta")}${botonCerrarPregunta()}</div>${menuHtml(a, "ahora-que")}`;
   }
   if (a.tipo === "espera") return `<div class="ahora-cab">${m}<span><b>${tr("Es tu turno:")}</b> ${tr("{que}. Contéstale abajo.", { que: esc(a.que) })}</span></div>${a.cerrada ? `<button class="mini ver-preg" type="button">${tr("Ver la pregunta")}</button>` : ""}`;
-  if (a.tipo === "termino") return `<div class="ahora-cab">${m}<span><b>${tr("Ha terminado.")}</b> ${tr("Si quieres que siga, díselo abajo.")}</span></div>`;
+  if (a.tipo === "termino") return `<div class="ahora-cab">${m}<span><b>${tr("Ha terminado.")}</b> <span class="invita">${tr("Si quieres que siga, díselo abajo.")}</span></span></div>`;
   if (a.tipo === "quieta") return `<div class="ahora-cab">${m}<span>${tr("Quieta, esperando a que le digas algo.")}</span></div>`;
   if (a.tipo === "cerrada") return `<div class="ahora-cab">${m}<span>${esc(a.que)}</span></div>`;
   return `<div class="ahora-cab">${m}${tr("Trabajando")}${a.tiempo ? ` · ${esc(a.tiempo)}` : ""}</div>${a.que ? `<div class="ahora-que">${esc(a.que)}</div>` : ""}${a.det ? `<div class="ahora-det">${esc(a.det)}</div>` : ""}`;
@@ -7943,7 +8011,7 @@ function pintarTerminal() {
         <div class="aviso-ctx" id="aviso-ctx" role="status" hidden></div>
       </header>
       <div class="lee">
-      <main class="cuerpo" id="conversa" hidden><div id="turnos"></div><div class="ahora" id="ahora" hidden></div></main>
+      <main class="cuerpo" id="conversa" hidden><div id="turnos"></div><div id="mandados"></div><div class="ahora" id="ahora" hidden></div></main>
       <main class="cuerpo" id="marco">
         <p class="nota-pantalla" id="nota-pantalla" hidden>${tr("Lo de antes de esta pantalla está en el {chat}.", { chat: "<button data-ir-chat>Chat</button>" })}</p>
         <pre class="pantalla" id="pantalla"></pre>
@@ -7959,7 +8027,7 @@ function pintarTerminal() {
           <div class="mandos">
             ${CLIP}
             <div class="pastillas mandos-term">
-              <button class="pastilla parar" data-tecla="esc" id="parar" hidden>${ICONO.parar}${tr("Parar")}</button>
+              <button class="pastilla parar" data-tecla="esc" id="parar" hidden>${ICONO.parar}<span>${tr("Parar")}</span></button>
               <button class="pastilla" type="button" id="modelo" hidden aria-expanded="false" aria-controls="elegir" title="${tr("Con qué modelo trabaja esta terminal")}"></button>
               <button class="pastilla" data-tecla="shift+tab" id="modo" hidden title="${tr("Shift+Tab: pasa al siguiente modo de Claude Code")}">${tr("Modo")}</button>
             </div>
@@ -8104,7 +8172,48 @@ function pintarTerminal() {
   });
   // El Chat.
   const elChat = document.getElementById("conversa");
+  // Lo que le has mandado y aún no sale en los turnos pintados, debajo de ellos.
+  const claveMandados = `t:${e.arranque}:${e.panel}`;
+  const TARDA_EN_LLEGAR_MS = 20000;
+  let turnosPintados = [];
+  const ponerMandados = () => {
+    const el = document.getElementById("mandados");
+    if (!el || !charla.de) return;
+    const { quedan, llegados } = porLlegar(claveMandados, charla.de, turnosPintados);
+    for (const t of llegados) ent.ya(claveDeUnTurno(t));
+    const html = quedan.map((m) => {
+      const dice = estaTrabajando(ultima) ? tr("Enviado. Lo lee en cuanto acabe este paso.")
+        : Date.now() - m.cuando < TARDA_EN_LLEGAR_MS ? tr("Enviado.")
+          : `${tr("Aún no ha entrado en la conversación.")}<span class="mandos-mandado"><button class="mini" type="button" data-ver-pantalla>${tr("Ver la pantalla")}</button><button class="mini" type="button" data-reescribir="${m.cuando}">${tr("Volver a escribirlo")}</button></span>`;
+      return `<div class="turno por-llegar${ent.de(`mandado|${m.cuando}`)}" data-rol="tu"><div class="burbuja">${loTuyoHtml(m.texto)}</div><small>${dice}</small></div>`;
+    }).join("");
+    if (el.dataset.html === html) return;
+    el.dataset.html = html;
+    el.innerHTML = html;
+  };
+  elChat.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-ver-pantalla]")) {
+      e.cara = "pantalla";
+      pintado.pantalla = null;
+      cargar();
+      return;
+    }
+    const b = ev.target.closest("[data-reescribir]");
+    if (!b) return;
+    // Vuelve a la caja, y no se manda solo: si se quedó escrito en la del PC, llegaría dos veces.
+    const suyo = losMandados(claveMandados);
+    const m = suyo.lista.find((x) => String(x.cuando) === b.dataset.reescribir);
+    guardarMandados(claveMandados, { ...suyo, lista: suyo.lista.filter((x) => x !== m) });
+    sinMover(elChat, ponerMandados);
+    if (!m) return;
+    texto.value = [texto.value.trim(), m.texto].filter(Boolean).join("\n");
+    texto.dispatchEvent(new Event("input"));
+    texto.focus();
+  });
   const pintarCharla = () => {
+    // Antes que los turnos: el que llega sustituye al que esperaba, sin entrar otra vez.
+    turnosPintados = charla.turnos;
+    ponerMandados();
     const lista = document.getElementById("turnos");
     // Repintar cerraba los pasos que tenías abiertos: se recuerdan por su hora.
     const abiertos = new Set([...lista.querySelectorAll("details.pasos[open]")].map((d) => d.dataset.k));
@@ -8166,6 +8275,7 @@ function pintarTerminal() {
       // «Pantalla» se quedaba la última aunque la terminal ya hubiera seguido.
       // Y en el Chat va antes que el transcript: se ve aunque este tarde o falle.
       pintarAhora(a, activo);
+      ponerMandados();
     });
 
     if (ahora === "pantalla") {
@@ -8195,6 +8305,7 @@ function pintarTerminal() {
     if (charla.de !== de) {
       Object.assign(charla, { de, firma: "", turnos: [] });
       pintado.conversa = null;
+      turnosPintados = [];
     }
     let r;
     try {
@@ -8455,7 +8566,16 @@ function pintarTerminal() {
       // Un número suelto con un menú del programa delante lo elige (sin marca ni
       // Intro); si no, es un mensaje, y el PC le pone la marca y su Intro.
       const alMenu = menuDelPrograma && !texto.dataset.hablado && /^[1-9]$/.test(txt);
-      await api("POST", "/api/terminal/escribir", { panel: e.panel, arranque: e.arranque, texto: txt, ...(alMenu ? { menu: true } : {}) });
+      const r = await api("POST", "/api/terminal/escribir", { panel: e.panel, arranque: e.arranque, texto: txt, ...(alMenu ? { menu: true } : {}) });
+      const el = visible();
+      const cerca = el && loQueQueda(el) < 60;
+      // Una orden («/compact», «!ls») no es un mensaje y no sale en la conversación.
+      if (!alMenu && ultima?.conversa && ultima.cli === "claude" && !/^[/!]/.test(txt)) {
+        const suyo = losMandados(claveMandados);
+        suyo.lista.push({ texto: txt, de: deQuien(ultima), hora: r.hora ?? Date.now() - 60000, cuando: Date.now() });
+        guardarMandados(claveMandados, suyo);
+        sinMover(elChat, ponerMandados);
+      }
       texto.value = "";
       guardarBorrador();
       adj.vaciar();
@@ -8463,8 +8583,7 @@ function pintarTerminal() {
       salioBien();
       reaccionaMascota("ahora", "enviado");
       // Subido un dedo, lo que acabas de mandar se ve llegar; leyendo más arriba, no te mueve.
-      const el = visible();
-      if (el && loQueQueda(el) < 60) irAlFinal();
+      if (cerca) irAlFinal();
       enSeguida();
     } catch (err) {
       fallo(tr("No se ha mandado: {e}", { e: err.message }));
@@ -8522,11 +8641,27 @@ function resumenHerramientas(lista) {
     los que llegan desde el último pintado entran desde abajo; un turno se
     reconoce por su hora (o por cómo empieza, si no la trae), no por su sitio
     en la lista, que son «los últimos 80» y se corre con cada turno nuevo. */
+/* Lo que escribiste, para leerlo. Lo que adjuntas viaja como su ruta en el PC, que es
+   lo que lee el agente, y en la burbuja salían cuatro renglones de «C:\\Users\\…\\pastes\\
+   movil-…jpg» (2027-01-01): aquí, «Foto», o el nombre si es otra cosa. «[Image #1]» es
+   como apunta Claude Code una imagen pegada en su caja. */
+const ADJUNTO = /"(?:[a-z]:)?[\\/][^"\n]*[\\/]pastes[\\/](?:movil|pegado)-\d+[-.]([\w.-]*\w)"|(?:[a-z]:)?[\\/][^\s"]*[\\/]pastes[\\/](?:movil|pegado)-\d+[-.]([\w.-]*\w)/gi;
+function loTuyoHtml(texto) {
+  const van = [];
+  const dicho = sinMarca(texto).replace(ADJUNTO, (ruta, a, b) => {
+    const nombre = a ?? b;
+    van.push(/\.(?:jpe?g|png|webp|gif|heic|avif|bmp)"?$/i.test(ruta) ? tr("Foto") : nombre || tr("Archivo"));
+    return `[adjunto ${van.length - 1}]`;
+  });
+  return md(dicho)
+    .replace(/\[adjunto (\d+)\]/g, (tal, i) => (van[i] === undefined ? tal : `<span class="chip-img">${esc(van[i])}</span>`))
+    .replace(/\[Image #(\d+)\]/g, (_, n) => `<span class="chip-img">${tr("imagen {n}", { n })}</span>`);
+}
+const claveDeUnTurno = (t) => `${t.rol}|${t.hora || t.texto.slice(0, 48)}`;
 const turnosHtml = (turnos, ent) => {
   const html = turnos.map((t) => {
-    // «[Image #1]» es como Claude Code apunta una imagen pegada: aquí, una etiqueta.
-    const texto = md(t.rol === "tu" ? sinMarca(t.texto) : t.texto).replace(/\[Image #(\d+)\]/g, (_, n) => `<span class="chip-img">${tr("imagen {n}", { n })}</span>`);
-    const llega = ent ? ent.de(`${t.rol}|${t.hora || t.texto.slice(0, 48)}`) : "";
+    const texto = t.rol === "tu" ? loTuyoHtml(t.texto) : md(t.texto);
+    const llega = ent ? ent.de(claveDeUnTurno(t)) : "";
     return `<div class="turno${llega}" data-rol="${t.rol === "tu" ? "tu" : "agente"}"><div class="burbuja">${texto}${pasosHtml(t)}</div></div>`;
   }).join("");
   ent?.pintado();

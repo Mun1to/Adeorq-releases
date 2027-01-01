@@ -12,6 +12,7 @@ import type { PaneStatus, WorkState } from "../src/lib/pty";
 import {
   alCambiarHijas,
   atascadas,
+  contadorEnPantalla,
   CORTADA_MS,
   GANCHO_MS,
   ganchoEnPantalla,
@@ -23,6 +24,7 @@ import {
   FONDO_DESPIERTA_MS,
   JUNTAR_MS,
   porQueSeJunta,
+  sobreLaCaja,
   esEstadoEntrega,
   lineaPara,
   MAX_LINEA,
@@ -608,6 +610,13 @@ ok("si queda una fuera, en singular", unaFuera.includes("y 1 más (mírala en ge
   es("mientras siga así, su aviso sigue en cola", aunParadas(x.avisos, x.hijas).length, 1);
   es("y si arranca antes de contarlo, se retira", aunParadas(x.avisos, atascadas(x.hijas, t0 + CORTADA_MS * 2, () => null).hijas), []);
   ok("la despierta al momento", porQueSeJunta(x.avisos, t0 + CORTADA_MS, true) === null);
+  // El contador del turno: filas de verdad de la 2.1.358, leídas en una terminal de 9 filas.
+  const corre = (...l: string[]) => contadorEnPantalla((i) => l[i] ?? "", l.length);
+  for (const l of ["* Galloping… (29s · ↓ 2.6k tokens)", "✻ Unfurling… (5m 18s · deep in thought with xhigh effort)", "· Fixing the menu… (1h 2m 3s)", "✻ Galloping… (running PostToolUse hook · 13m 48s · ↓ 5.9k tokens)"]) ok(`trabaja: ${l}`, corre("  ⎿  $ ls", "", l, "", "────────────", "❯ ", "────────────"));
+  for (const l of ["✻ Cogitated for 5m 18s · done 7:58", "✻ Waiting for 1 background agent to finish", "  * Galloping… (29s · ↓ 2.6k tokens)", "● Leí «* Galloping… (29s)» en su pantalla", "✻ Baked for 8m 40s · done 7:32 · 1 shell still running"]) ok(`no trabaja: ${l}`, !corre(l, "", "────────────", "❯ ", "────────────"));
+  const CAJA = ["────────────", "❯ ", "────────────"];
+  es("el reloj del pie no mueve lo de arriba", sobreLaCaja(["● Hecho.", ...CAJA, "  12:01:03"]), sobreLaCaja(["● Hecho.", ...CAJA, "  12:01:06"]));
+  ok("y lo de arriba sí, aunque lleve rayas", sobreLaCaja(["● uno", "  ────────────", "  a", ...CAJA]) !== sobreLaCaja(["● uno", "  ────────────", "  b", ...CAJA]));
   const g = lineaPara(mira(hija(), "gancho", 0, GANCHO_MS).avisos, undefined, t0 + 6 * 60_000);
   ok("el gancho sale con su nombre y sus minutos", g.includes("lleva 6 min parada en un gancho de su CLI (Running PreToolUse hook)"), g);
   const ve = (...f: string[]) => ganchoEnPantalla((i) => f[i] ?? "", f.length);

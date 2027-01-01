@@ -610,6 +610,11 @@ Era el paso 5 de abajo y el único punto en que los rivales iban por delante
     en su caja vacía. Es lo que deja un reinicio de Adeorq, un Esc o un fallo de la API; «tuya» porque
     Claude Code apunta «[Request interrupted by user]» como mensaje de la persona. El 11-dic seis
     quedaron así y nadie avisó. No se les escribe solas: su madre decide si siguen.
+    Desde el 1-ene-2027 cuenta solo si además lo que se ve sobre su caja no ha cambiado en esos dos
+    minutos, y el contador del turno (`contadorEnPantalla`) es trabajar mientras corra. Aquel día la
+    Cabina tenía las terminales a 9 filas, y con tan pocas Claude Code no pinta el pie, que era donde se
+    leía «esc to interrupt»: una que trabajaba salió nueve veces como cortada. Un contador clavado sí
+    se avisa, y cambiar de tamaño la ventana no repite el aviso.
   - **En un gancho de su CLI** (`GANCHO_MS`, cinco minutos): `ganchoEnPantalla` lee la fila de estado
     («Running PreToolUse hook» en Codex) y el aviso dice cuál. Un Codex perdió así un encargo entero.
   - **La orden por la que pide permiso**, entera, con su motivo: `orden_pendiente.rs` la lee del

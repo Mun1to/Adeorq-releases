@@ -1,4 +1,21 @@
 {
+  "0.9.289": [
+    {
+      "vista": "ajustes",
+      "ajustes": "movil",
+      "donde": [
+        ".movil-cab"
+      ],
+      "es": {
+        "titulo": "Lo que mandas desde el móvil ya no desaparece",
+        "texto": "Con el agente trabajando, tu mensaje se queda a la vista como enviado hasta que lo lee, y luego sigue en su sitio. El Chat llega más atrás y ya no mezcla avisos automáticos con lo tuyo. Y una foto se dice «Foto»."
+      },
+      "en": {
+        "titulo": "What you send from the phone no longer vanishes",
+        "texto": "While the agent works, your message stays in view as sent until it is read, and then keeps its place. The Chat goes further back and no longer mixes automatic notices with your words. A photo reads “Photo”."
+      }
+    }
+  ],
   "0.9.288": [
     {
       "vista": "ajustes",
